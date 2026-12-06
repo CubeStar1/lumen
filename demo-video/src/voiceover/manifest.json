@@ -1,0 +1,110 @@
+{
+  "title": {
+    "file": "title.mp3",
+    "seconds": 4.31,
+    "hash": "5246085a8b0919bc",
+    "mock": false
+  },
+  "motivation": {
+    "file": "motivation.mp3",
+    "seconds": 11.5,
+    "hash": "001126c129cc3a1c",
+    "mock": false
+  },
+  "recognition": {
+    "file": "recognition.mp3",
+    "seconds": 11.34,
+    "hash": "bf0ba719e4fa7383",
+    "mock": false
+  },
+  "geometry": {
+    "file": "geometry.mp3",
+    "seconds": 8.15,
+    "hash": "5c7a24d14c2d2649",
+    "mock": false
+  },
+  "building": {
+    "file": "building.mp3",
+    "seconds": 12.23,
+    "hash": "8f771aca5199331d",
+    "mock": false
+  },
+  "architecture": {
+    "file": "architecture.mp3",
+    "seconds": 13.98,
+    "hash": "1cb318f435437819",
+    "mock": false
+  },
+  "pipeline": {
+    "file": "pipeline.mp3",
+    "seconds": 14.55,
+    "hash": "fc8bc4dde530ec41",
+    "mock": false
+  },
+  "evaluation": {
+    "file": "evaluation.mp3",
+    "seconds": 13.12,
+    "hash": "fbb513648dedb208",
+    "mock": false
+  },
+  "closing": {
+    "file": "closing.mp3",
+    "seconds": 3.89,
+    "hash": "41c583ce3dadbe75",
+    "mock": false
+  },
+  "demo-pick": {
+    "file": "demo-pick.mp3",
+    "seconds": 4.86,
+    "hash": "6c6284ed74644faf",
+    "mock": false
+  },
+  "demo-wait": {
+    "file": "demo-wait.mp3",
+    "seconds": 4,
+    "hash": "d38bfaf81ecb3fbc",
+    "mock": false
+  },
+  "demo-detail": {
+    "file": "demo-detail.mp3",
+    "seconds": 6.22,
+    "hash": "11a2b91e9352ab78",
+    "mock": false
+  },
+  "demo-place": {
+    "file": "demo-place.mp3",
+    "seconds": 6.45,
+    "hash": "8186fa711dad1881",
+    "mock": false
+  },
+  "demo-walk": {
+    "file": "demo-walk.mp3",
+    "seconds": 6.06,
+    "hash": "d01835b0c7448fd1",
+    "mock": false
+  },
+  "demo-edit": {
+    "file": "demo-edit.mp3",
+    "seconds": 6.14,
+    "hash": "bd965de4cafefeb2",
+    "mock": false
+  },
+  "demo-edited": {
+    "file": "demo-edited.mp3",
+    "seconds": 4.16,
+    "hash": "ccc3fd738f2b1490",
+    "mock": false
+  },
+  "demo-window": {
+    "file": "demo-window.mp3",
+    "seconds": 3.19,
+    "hash": "33627fcedeafa842",
+    "mock": false
+  },
+  "demo-done": {
+    "file": "demo-done.mp3",
+    "seconds": 3.74,
+    "hash": "81c5ca0a1c82fd3a",
+    "mock": false
+  }
+}

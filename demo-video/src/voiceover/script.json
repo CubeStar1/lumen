@@ -1,0 +1,60 @@
+{
+  "scenes": {
+    "title": "This is Lumen, an augmented reality floor plan visualizer.",
+    "motivation": "A floor plan is precise, but reading it as a space takes training. Lumen turns a single photograph of a plan into a 3D model that you can place in the room, at true scale.",
+    "recognition": "First, a vision-language model reads the photograph and returns every wall, door, room label and printed dimension. Those dimensions give us the scale, so the plan comes out in metres.",
+    "geometry": "The cleaned plan is then built in Unity. Walls are extruded, doors and windows are cut in, and floors are textured by room type.",
+    "building": "The same pipeline handles whole buildings. Each floor plan on a drawing sheet is found, read separately and aligned to the floor below. Here, that gives three levels joined by a curved staircase.",
+    "architecture": "The system has three parts. The iPad app, built in Unity with ARKit, handles rendering and placement. A FastAPI server on a laptop runs the geometry pipeline, and calls an OpenAI vision model for the extraction.",
+    "pipeline": "Reconstruction runs in seven stages: extraction, scale estimation, normalisation, a wall graph that recovers each room, validation with one retry, a shared frame for every level, and finally the 3D build.",
+    "evaluation": "Against four hand-annotated plans, the final pipeline reaches a wall F1 of 0.99 and a room IoU of 0.92, and places doors and windows to within three centimetres.",
+    "closing": "Lumen. See the house before it's built. Thank you."
+  },
+  "demo": [
+    {
+      "id": "demo-pick",
+      "at": 0.6,
+      "text": "Here is the app running on an iPad. We choose a photo of a two-bedroom plan."
+    },
+    {
+      "id": "demo-wait",
+      "at": 7.2,
+      "text": "Reading the plan takes about thirty seconds, so that part is sped up."
+    },
+    {
+      "id": "demo-detail",
+      "at": 42.0,
+      "text": "The plan is saved with its rooms, areas and footprint. From here, we open it in AR."
+    },
+    {
+      "id": "demo-place",
+      "at": 49.0,
+      "text": "ARKit detects a flat surface, and the model is placed on it as a tabletop view, with each room labelled."
+    },
+    {
+      "id": "demo-walk",
+      "at": 69.5,
+      "text": "Walk-through mode puts you inside the plan at full scale, with game-style controls to move between rooms."
+    },
+    {
+      "id": "demo-edit",
+      "at": 97,
+      "text": "Changes can be requested in plain language. Here, we ask for the second bedroom to be made bigger."
+    },
+    {
+      "id": "demo-edited",
+      "at": 137,
+      "text": "The model is rebuilt in place, and bedroom two is now larger."
+    },
+    {
+      "id": "demo-window",
+      "at": 149,
+      "text": "A second request adds a window to bedroom one."
+    },
+    {
+      "id": "demo-done",
+      "at": 179.5,
+      "text": "Once the change is applied, the updated model is placed again."
+    }
+  ]
+}

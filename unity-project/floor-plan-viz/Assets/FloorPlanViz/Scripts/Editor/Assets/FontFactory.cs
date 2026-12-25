@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Reflection;
+using FloorPlanViz.UI;
 using TMPro;
 using UnityEditor;
 using UnityEngine;
@@ -7,7 +8,7 @@ using UnityEngine.TextCore.LowLevel;
 
 namespace FloorPlanViz.Editor
 {
-    /// <summary>Creates the TextMeshPro font assets: Inter with its weights linked, and the icon font.</summary>
+    /// <summary>Creates the TextMeshPro font assets: Inter with its weights linked, the icon font, and the serif the app's name is set in.</summary>
     static class FontFactory
     {
         const string Common = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×²–—…’‘“”•°";
@@ -23,6 +24,8 @@ namespace FloorPlanViz.Editor
             return regular;
         }
 
+        public static TMP_FontAsset Brand() => Create("InstrumentSerif-Regular", 128, 512, Theme.AppName);
+
         public static TMP_FontAsset Icons()
         {
             var glyphs = typeof(UI.Icons).GetFields(BindingFlags.Public | BindingFlags.Static)
@@ -30,12 +33,24 @@ namespace FloorPlanViz.Editor
             return Create("MaterialIconsRound-Regular", 64, 512, string.Concat(glyphs), extension: "otf");
         }
 
+        /// <summary>Adds characters that have come into use since the font asset was made.</summary>
+        static TMP_FontAsset WithCharacters(TMP_FontAsset asset, string characters)
+        {
+            if (characters.All(c => asset.HasCharacter(c)))
+                return asset;
+            if (!asset.TryAddCharacters(characters, out var missing))
+                Debug.LogWarning($"{asset.name} has no glyphs for: {string.Join(", ", missing.Select(c => $"U+{(int)c:X4}"))}");
+            EditorUtility.SetDirty(asset);
+            AssetDatabase.SaveAssets();
+            return asset;
+        }
+
         static TMP_FontAsset Create(string fontName, int samplingSize, int atlasSize, string characters = Common, string extension = "ttf")
         {
             var path = $"{ProjectPaths.Fonts}/{fontName} SDF.asset";
             var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(path);
             if (existing != null)
-                return existing;
+                return WithCharacters(existing, characters);
 
             var font = AssetDatabase.LoadAssetAtPath<Font>($"{ProjectPaths.Fonts}/{fontName}.{extension}");
             var asset = TMP_FontAsset.CreateFontAsset(font, samplingSize, samplingSize / 10, GlyphRenderMode.SDFAA,

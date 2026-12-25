@@ -5,6 +5,11 @@ namespace FloorPlanViz.UI
 {
     public static class Format
     {
+        const float TabletWidth = 600f;
+
+        /// <summary>Whether a page this wide, in points, should be laid out for a phone.</summary>
+        public static bool IsPhoneWidth(float width) => width < TabletWidth;
+
         public static string Rooms(int count) => count == 1 ? "1 room" : $"{count} rooms";
 
         public static string Area(float squareMetres) => $"{squareMetres:0.#} m²";

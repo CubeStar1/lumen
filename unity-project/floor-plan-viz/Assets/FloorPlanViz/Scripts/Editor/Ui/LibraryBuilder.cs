@@ -8,167 +8,219 @@ namespace FloorPlanViz.Editor
 {
     static class LibraryBuilder
     {
-        public const float MaxWidth = 680f;
-        const float BarHeight = 46f;
-        const float RowHeight = 76f;
-        const int PlaceholderRows = 4;
-        const float Thumbnail = 56f;
+        const float MaxWidth = 1500f;
+        const int PhoneSide = 20;
+        const int TabletSide = 32;
+        const float BarHeight = 76f;
+        const float CardRadius = 16f;
+        const int PlaceholderCards = 8;
 
         public static LibraryScreen Build(Transform root)
         {
             var screen = Page<LibraryScreen>("Library", root);
-            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(20, 20, 0, 40), 0f, MaxWidth);
-            Stretch((RectTransform)scroll.transform, top: BarHeight);
-            var (bar, barTitle) = NavigationBar(screen.transform, scroll, BarHeight, 34f);
-            barTitle.text = "Floor Plans";
-            var settings = IconButton("SettingsButton", bar, Icons.Settings, 40f, 26f, Theme.Accent, Color.clear);
-            Place((RectTransform)settings.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), Vector2.one * 40f);
+            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(PhoneSide, PhoneSide, 12, 104), 16f, MaxWidth, TabletSide);
+            var pull = AddPull(scroll);
 
-            Label("Title", content, "Floor Plans", TextStyle.LargeTitle, Theme.Label, wrap: false);
-            var (connectionButton, badge) = Connection(content);
-            Spacer(content, 20f);
-
-            var (newPlan, sample) = StartCard(content);
-            Spacer(content, 12f);
-
-            var (refresh, loading) = ListHeader(content);
-            var list = Card("PlanList", content, clip: true);
-            Column(list, Pad(0), 0f);
-            var row = BuildRow(list);
-
+            var (banner, bannerText, bannerButton) = Banner(content);
+            var grid = Node("Plans", content);
+            grid.gameObject.AddComponent<CardGrid>();
+            var card = BuildCard(grid);
             var placeholders = Placeholders(content);
+            var message = Message(screen.transform);
+            var floating = FloatingNewPlan(screen.transform);
 
-            var message = Card("Message", content);
-            Column(message, Pad(28, 28, 28, 28), 6f, TextAnchor.MiddleCenter).childForceExpandWidth = true;
-            Icon("Icon", message, Icons.Apartment, 40f, Theme.TertiaryLabel);
-            var messageTitle = Label("Title", message, "No plans yet", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center);
-            var messageDetail = Label("Detail", message, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Center);
+            var (bar, _) = NavigationBar(screen.transform, scroll, BarHeight, 0f);
+            var title = Wordmark(bar, 46f);
+            Place(title.rectTransform, Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
+            var views = Segmented("Views", bar, vertical: false, onGlass: false);
+            var settings = IconButton("SettingsButton", bar, Icons.Settings, 44f, 24f, Theme.Accent, Color.clear);
+            var newPlan = TextButton("NewPlanButton", bar, "New plan", ButtonStyle.Filled, Icons.Add, 44f, 22f);
 
-            list.gameObject.SetActive(false);
-            message.gameObject.SetActive(false);
-            placeholders.SetActive(false);
+            var layout = screen.gameObject.AddComponent<LibraryLayout>();
+            SerializedWiring.Set(layout, "bar", bar);
+            SerializedWiring.Set(layout, "scroll", (RectTransform)scroll.transform);
+            SerializedWiring.Set(layout, "title", title);
+            SerializedWiring.Set(layout, "viewSwitch", (RectTransform)views.transform);
+            SerializedWiring.Set(layout, "settings", (RectTransform)settings.transform);
+            SerializedWiring.Set(layout, "newPlan", (RectTransform)newPlan.transform);
+            SerializedWiring.Set(layout, "floatingNewPlan", floating.gameObject);
 
+            SerializedWiring.Set(screen, "layout", layout);
             SerializedWiring.Set(screen, "settingsButton", settings);
-            SerializedWiring.Set(screen, "connectionButton", connectionButton);
-            SerializedWiring.Set(screen, "connection", badge);
-            SerializedWiring.Set(screen, "newPlanButton", newPlan);
-            SerializedWiring.Set(screen, "sampleButton", sample);
-            SerializedWiring.Set(screen, "refreshButton", refresh);
-            SerializedWiring.Set(screen, "listGroup", list);
-            SerializedWiring.Set(screen, "rowTemplate", row);
-            SerializedWiring.Set(screen, "listCard", list.gameObject);
-            SerializedWiring.Set(screen, "messageCard", message.gameObject);
-            SerializedWiring.Set(screen, "messageTitle", messageTitle);
-            SerializedWiring.Set(screen, "messageDetail", messageDetail);
-            SerializedWiring.Set(screen, "loadingIndicator", loading);
+            SerializedWiring.Set(screen, "newPlanButtons", new[] { newPlan, floating });
+            SerializedWiring.Set(screen, "viewSwitch", views);
+            SerializedWiring.Set(screen, "scroll", scroll);
+            SerializedWiring.Set(screen, "pull", pull);
+            SerializedWiring.Set(screen, "grid", grid);
+            SerializedWiring.Set(screen, "cardTemplate", card);
             SerializedWiring.Set(screen, "placeholders", placeholders);
+            SerializedWiring.Set(screen, "banner", banner);
+            SerializedWiring.Set(screen, "bannerText", bannerText);
+            SerializedWiring.Set(screen, "bannerButton", bannerButton);
+            SerializedWiring.Set(screen, "message", message);
             return screen;
         }
 
-        /// <summary>Grey shapes where the plans will be, breathing while the list loads.</summary>
+        static PullToRefresh AddPull(MomentumScroll scroll)
+        {
+            var top = new Vector2(0.5f, 1f);
+            var holder = Place(Node("RefreshSpinner", scroll.viewport), top, top, top, new Vector2(0f, -14f), Vector2.one * 26f);
+            holder.SetAsFirstSibling();
+            var group = holder.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            Stretch(ActivityIndicator("Spinner", holder, 26f, Theme.SecondaryLabel).rectTransform);
+            var pull = scroll.gameObject.AddComponent<PullToRefresh>();
+            SerializedWiring.Set(pull, "scroll", scroll);
+            SerializedWiring.Set(pull, "spinner", group);
+            return pull;
+        }
+
+        /// <summary>Says that the server can't be reached, above plans that were loaded while it could.</summary>
+        static (GameObject banner, TMP_Text detail, Button settings) Banner(Transform parent)
+        {
+            var card = Card("OfflineBanner", parent);
+            Row(card, Pad(16, 8, 10, 10), 12f);
+            Icon("Icon", card, Icons.CloudOff, 24f, Theme.Orange);
+            var copy = Node("Copy", card);
+            Size(copy, width: 0f, flexibleWidth: 1f);
+            Column(copy, Pad(0), 1f);
+            Label("Title", copy, "Server offline", TextStyle.Headline, Theme.Label, wrap: false);
+            var detail = Label("Detail", copy, "", TextStyle.Footnote, Theme.SecondaryLabel);
+            var settings = TextButton("SettingsButton", card, "Settings", ButtonStyle.Plain, height: 44f, radius: 10f);
+            Size(settings, width: 104f, height: 44f);
+            card.gameObject.SetActive(false);
+            return (card.gameObject, detail, settings);
+        }
+
+        static PlanCard BuildCard(Transform parent)
+        {
+            var root = Node("PlanCard", parent);
+            root.gameObject.AddComponent<CanvasGroup>();
+            var body = Stretch(Node("Body", root));
+            var background = Fill(body, Theme.Surface, CardRadius);
+            DropShadow(body, 12f, 0.1f);
+            var button = Pressable(body, background, 1f);
+            body.gameObject.AddComponent<PressFeedback>();
+            var hold = body.gameObject.AddComponent<LongPress>();
+
+            var frame = Node("Frame", body);
+            var drawing = Picture("Drawing", frame, PictureFit.Contain, radius: 0f);
+            Stretch(drawing.rectTransform, 12f, 10f, 12f, 10f);
+            var placeholder = Icon("Placeholder", frame, Icons.Apartment, 40f, Theme.TertiaryLabel);
+            Stretch(placeholder.rectTransform);
+            BottomSeparator(frame, 0f);
+            var cover = Picture("Cover", frame, PictureFit.Fill, CardRadius);
+            SerializedWiring.Set(cover, "squareBottom", true);
+            var (badge, floors) = FloorsBadge(frame);
+
+            var caption = Node("Caption", body);
+            Stretch(caption, 14f, 0f, 14f, 0f);
+            Column(caption, Pad(0, 0, 10, 0), 1f);
+            var title = Label("Title", caption, "Plan", TextStyle.Headline, Theme.Label, wrap: false);
+            var detail = Label("Detail", caption, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
+            var date = Label("Date", caption, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
+
+            var menu = IconButton("MenuButton", caption, Icons.MoreHoriz, 44f, 22f, Theme.SecondaryLabel, Color.clear);
+            menu.GetComponent<LayoutElement>().ignoreLayout = true;
+            Place((RectTransform)menu.transform, Vector2.one, Vector2.one, Vector2.one, new Vector2(12f, 0f), Vector2.one * 44f);
+
+            var split = body.gameObject.AddComponent<PictureSplit>();
+            SerializedWiring.Set(split, "picture", frame);
+            SerializedWiring.Set(split, "caption", caption);
+
+            var card = root.gameObject.AddComponent<PlanCard>();
+            SerializedWiring.Set(card, "button", button);
+            SerializedWiring.Set(card, "hold", hold);
+            SerializedWiring.Set(card, "menuButton", menu);
+            SerializedWiring.Set(card, "drawing", drawing);
+            SerializedWiring.Set(card, "cover", cover);
+            SerializedWiring.Set(card, "placeholder", placeholder.gameObject);
+            SerializedWiring.Set(card, "floorsBadge", badge);
+            SerializedWiring.Set(card, "floorsText", floors);
+            SerializedWiring.Set(card, "titleText", title);
+            SerializedWiring.Set(card, "detailText", detail);
+            SerializedWiring.Set(card, "dateText", date);
+            return card;
+        }
+
+        static (GameObject badge, TMP_Text text) FloorsBadge(Transform parent)
+        {
+            var badge = Place(Node("Floors", parent), Vector2.up, Vector2.up, Vector2.up, new Vector2(10f, -10f), new Vector2(0f, 24f));
+            Fill(badge, Theme.Glass, 12f);
+            Row(badge, Pad(10, 10, 0, 0), 0f, TextAnchor.MiddleCenter);
+            FitContent(badge, horizontal: true, vertical: false);
+            var text = Label("Label", badge, "", TextStyle.Footnote, Theme.OnGlass, TextAlignmentOptions.Center, wrap: false);
+            text.fontWeight = FontWeight.SemiBold;
+            return (badge.gameObject, text);
+        }
+
+        /// <summary>Grey shapes where the cards will be, breathing while the plans load.</summary>
         static GameObject Placeholders(Transform parent)
         {
-            var card = Card("Placeholders", parent);
-            Column(card, Pad(0), 0f);
-            card.gameObject.AddComponent<CanvasGroup>();
-            card.gameObject.AddComponent<Canvas>();
-            card.gameObject.AddComponent<Pulse>();
-            for (var i = 0; i < PlaceholderRows; i++)
+            var grid = Node("Placeholders", parent);
+            grid.gameObject.AddComponent<CardGrid>();
+            grid.gameObject.AddComponent<CanvasGroup>();
+            grid.gameObject.AddComponent<Canvas>();
+            grid.gameObject.AddComponent<Pulse>();
+            for (var i = 0; i < PlaceholderCards; i++)
             {
-                var row = Node("Row", card);
-                Size(row, height: RowHeight);
-                void Bar(float left, float top, float width, float height, float radius) =>
-                    Fill(Place(Node("Bar", row), Vector2.up, Vector2.up, Vector2.up, new Vector2(left, -top), new Vector2(width, height)), Theme.Fill, radius);
-                Bar(16f, 10f, Thumbnail, Thumbnail, 10f);
-                Bar(16f + Thumbnail + 12f, 18f, 150f - i * 14f, 14f, 7f);
-                Bar(16f + Thumbnail + 12f, 42f, 206f - i * 9f, 12f, 6f);
+                var body = Card("Card", grid, CardRadius);
+                var frame = Node("Frame", body);
+                Fill(frame, Theme.Fill, CardRadius);
+                var caption = Stretch(Node("Caption", body), 14f, 0f, 14f, 0f);
+                void Bar(float top, float share, float height) =>
+                    Fill(Place(Node("Bar", caption), Vector2.up, new Vector2(share, 1f), Vector2.up, new Vector2(0f, -top), new Vector2(0f, height)), Theme.Fill, height / 2f);
+                Bar(16f, 0.7f, 14f);
+                Bar(42f, 0.5f, 11f);
+                var split = body.gameObject.AddComponent<PictureSplit>();
+                SerializedWiring.Set(split, "picture", frame);
+                SerializedWiring.Set(split, "caption", caption);
             }
-            return card.gameObject;
+            grid.gameObject.SetActive(false);
+            return grid.gameObject;
         }
 
-        public static (Button button, ConnectionBadge badge) Connection(Transform parent)
+        static MessagePanel Message(Transform parent)
         {
-            var rect = Node("Connection", parent);
-            Size(rect, height: 26f);
-            var hit = HitArea(rect);
-            var button = Pressable(rect, hit, 0.6f);
-            Row(rect, Pad(0), 7f);
-            var dot = Circle("Dot", rect, 8f, Theme.TertiaryLabel);
-            var label = Label("Label", rect, "Connecting…", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-            var badge = rect.gameObject.AddComponent<ConnectionBadge>();
-            SerializedWiring.Set(badge, "dot", dot);
-            SerializedWiring.Set(badge, "label", label);
-            return (button, badge);
+            var middle = Vector2.one * 0.5f;
+            var column = Place(Node("Message", parent), middle, middle, middle, new Vector2(0f, -10f), new Vector2(340f, 0f));
+            Column(column, Pad(0), 8f, TextAnchor.MiddleCenter);
+            FitContent(column, horizontal: false, vertical: true);
+
+            var badgeRow = Node("BadgeRow", column);
+            Row(badgeRow, Pad(0, 0, 0, 12), 0f, TextAnchor.MiddleCenter);
+            var badge = Node("Badge", badgeRow);
+            Size(badge, width: 88f, height: 88f);
+            Fill(badge, Theme.AccentTint, 24f);
+            var icon = Icon("Icon", badge, Icons.ViewInAr, 46f, Theme.Accent);
+            Stretch(icon.rectTransform);
+
+            var title = Label("Title", column, "", TextStyle.Title1, Theme.Label, TextAlignmentOptions.Center);
+            var detail = Label("Detail", column, "", TextStyle.Body, Theme.SecondaryLabel, TextAlignmentOptions.Center);
+            Spacer(column, 14f);
+            var primary = TextButton("PrimaryButton", column, "", ButtonStyle.Filled);
+            var secondary = TextButton("SecondaryButton", column, "", ButtonStyle.Tinted);
+
+            var panel = column.gameObject.AddComponent<MessagePanel>();
+            SerializedWiring.Set(panel, "iconText", icon);
+            SerializedWiring.Set(panel, "titleText", title);
+            SerializedWiring.Set(panel, "detailText", detail);
+            SerializedWiring.Set(panel, "primaryButton", primary);
+            SerializedWiring.Set(panel, "primaryLabel", primary.GetComponentInChildren<TMP_Text>());
+            SerializedWiring.Set(panel, "secondaryButton", secondary);
+            SerializedWiring.Set(panel, "secondaryLabel", secondary.GetComponentInChildren<TMP_Text>());
+            column.gameObject.SetActive(false);
+            return panel;
         }
 
-        static (Button newPlan, Button sample) StartCard(Transform parent)
+        static Button FloatingNewPlan(Transform parent)
         {
-            var card = Card("StartCard", parent, 16f);
-            Column(card, Pad(16, 16, 18, 16), 14f);
-
-            var header = Node("Header", card);
-            Row(header, Pad(0), 14f, TextAnchor.MiddleLeft);
-            var badge = Node("Badge", header);
-            Size(badge, width: 52f, height: 52f);
-            Fill(badge, Theme.AccentTint, 14f);
-            Stretch(Icon("Icon", badge, Icons.ViewInAr, 28f, Theme.Accent).rectTransform);
-
-            var copy = Node("Copy", header);
-            Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 2f, TextAnchor.MiddleLeft);
-            Label("Title", copy, "Turn a floor plan into 3D", TextStyle.Headline, Theme.Label);
-            Label("Detail", copy, "Choose a photo or scan of a 2D plan, then place the model in your room.",
-                TextStyle.Subhead, Theme.SecondaryLabel);
-
-            var newPlan = TextButton("NewPlanButton", card, "Choose a photo", ButtonStyle.Filled, Icons.AddPhoto);
-            var sample = TextButton("SampleButton", card, "Try the sample plan", ButtonStyle.Tinted, Icons.Science);
-            return (newPlan, sample);
-        }
-
-        static (Button refresh, GameObject loading) ListHeader(Transform parent)
-        {
-            var row = Node("ListHeader", parent);
-            Row(row, Pad(16, 4, 20, 6), 6f, TextAnchor.LowerLeft);
-            var title = Label("Title", row, "RECENT PLANS", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-            Size(title, width: 0f, flexibleWidth: 1f);
-            var loading = ActivityIndicator("Loading", row, 18f, Theme.SecondaryLabel);
-            var refresh = IconButton("RefreshButton", row, Icons.Refresh, 28f, 20f, Theme.Accent, Color.clear);
-            return (refresh, loading.gameObject);
-        }
-
-        static PlanRow BuildRow(Transform parent)
-        {
-            var rect = Node("PlanRow", parent);
-            Size(rect, height: RowHeight);
-            var background = Fill(rect, Theme.Surface);
-            var button = Pressable(rect, background);
-            Row(rect, Pad(16, 12, 6, 6), 12f);
-
-            var frame = Node("Thumbnail", rect);
-            Size(frame, width: Thumbnail, height: Thumbnail);
-            Fill(frame, Theme.Fill, 10f);
-            Stretch(Icon("Placeholder", frame, Icons.Apartment, 26f, Theme.TertiaryLabel).rectTransform);
-            var picture = Stretch(Node("Picture", frame)).gameObject.AddComponent<RoundedPicture>();
-            picture.raycastTarget = false;
-
-            var copy = Node("Copy", rect);
-            Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 1f, TextAnchor.MiddleLeft);
-            var title = Label("Title", copy, "Plan", TextStyle.Headline, Theme.Label, wrap: false);
-            var detail = Label("Detail", copy, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
-            var date = Label("Date", copy, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-
-            Icon("Chevron", rect, Icons.ChevronRight, 22f, Theme.TertiaryLabel);
-            var separator = BottomSeparator(rect, 16f + Thumbnail + 12f);
-
-            var row = rect.gameObject.AddComponent<PlanRow>();
-            SerializedWiring.Set(row, "button", button);
-            SerializedWiring.Set(row, "titleText", title);
-            SerializedWiring.Set(row, "detailText", detail);
-            SerializedWiring.Set(row, "dateText", date);
-            SerializedWiring.Set(row, "thumbnail", picture);
-            SerializedWiring.Set(row, "separator", separator);
-            return row;
+            var bottom = new Vector2(0.5f, 0f);
+            var button = TextButton("FloatingNewPlan", parent, "New plan", ButtonStyle.Filled, Icons.Add, 52f, 26f);
+            var rect = Place((RectTransform)button.transform, bottom, bottom, bottom, new Vector2(0f, 14f), new Vector2(164f, 52f));
+            DropShadow(rect, 14f, 0.28f);
+            OwnCanvas(rect);
+            return button;
         }
     }
 }

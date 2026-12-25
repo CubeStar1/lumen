@@ -5,13 +5,13 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>Downloads plan thumbnails once and keeps them for the session.</summary>
-    public sealed class ThumbnailCache
+    /// <summary>Downloads small copies of the drawings plans were read from, once each, and keeps them for the session.</summary>
+    public sealed class DrawingCache
     {
         readonly PlanApiClient api;
         readonly Dictionary<string, Texture2D> textures = new();
 
-        public ThumbnailCache(PlanApiClient api)
+        public DrawingCache(PlanApiClient api)
         {
             this.api = api;
         }

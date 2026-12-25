@@ -3,8 +3,9 @@ import re
 import shutil
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
+from itertools import count
 from pathlib import Path
 
 from floorplan.errors import PlanNotFoundError
@@ -39,10 +40,9 @@ class PlanStore:
         was read from, when they were photographed one by one."""
         now = datetime.now(UTC)
         plan_id = uuid.uuid4().hex[:12]
-        record = _record(
-            plan_id, default_name(plan), now, now, image is not None, bool(level_images), plan
-        )
         with self._lock:
+            name = distinct_name(default_name(plan), {s.name for s in self.summaries()})
+            record = _record(plan_id, name, now, now, image is not None, bool(level_images), plan)
             folder = self._root / plan_id
             folder.mkdir(parents=True)
             if image is not None:
@@ -77,9 +77,8 @@ class PlanStore:
         )
 
     def rename(self, plan_id: str, name: str) -> PlanRecord:
-        return self._update(
-            plan_id, lambda r: r.model_copy(update={"name": name.strip(), "updated_at": _now()})
-        )
+        """Changes the name only: the plan itself is no newer, so it keeps its place in the list."""
+        return self._update(plan_id, lambda r: r.model_copy(update={"name": name.strip()}))
 
     def delete(self, plan_id: str) -> None:
         with self._lock:
@@ -130,6 +129,13 @@ def default_name(plan: PlanResponse) -> str:
     rooms = [room for room in plan.geometry.rooms if not room.outdoor]
     bedrooms = sum(1 for room in rooms if room.type == RoomType.BEDROOM)
     return f"{bedrooms}-bedroom plan" if bedrooms else f"{len(rooms)}-room plan"
+
+
+def distinct_name(name: str, taken: Collection[str]) -> str:
+    """The name, numbered if another plan already has it: "2-bedroom plan 2"."""
+    if name not in taken:
+        return name
+    return next(numbered for n in count(2) if (numbered := f"{name} {n}") not in taken)
 
 
 def _record(

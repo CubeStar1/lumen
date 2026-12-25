@@ -3,6 +3,23 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V11: Lumen, and a new home page (2026-12-25)
+
+The app is now called **Lumen** (`Theme.AppName`, `PlayerSettings.productName`; the bundle id is unchanged). Checked in the Editor, **not yet on a
+device**. 174 Unity tests and 182 backend tests pass.
+
+- **Home page.** A grid of cards (`CardGrid`, 2 to 4 columns) under a bar that stays put. `LibraryLayout` fits the controls to a tablet or a phone.
+  Pull down to refresh; the server is only mentioned when it is offline.
+- **Covers.** `PlanStage.Photograph` takes a still of each model while the page is at rest; `CoverStore` keeps them on the device by plan and time of
+  last change. The original drawing shows until then, or whenever *Drawing* is picked.
+- **Card menu** (⋯ or press and hold): view in AR, rename, delete with a confirmation. `PopoverMenu` replaced the action sheet everywhere.
+- **Opening a plan** grows its picture into the page (`PictureFlight`, in step with `PageStack`).
+- **Backend.** New plans that would share a name are numbered; renaming no longer changes `updated_at`.
+
+Gotchas:
+- Run Unity tests with the scene saved: with unsaved changes a dialog opens and every CLI command times out until it is answered.
+- Changing the product name moves the Editor's `PlayerPrefs`, so the server address has to be entered again.
+
 ## V10: visual and app polish (2026-12-25)
 
 Plan and reasoning: [PLAN_POLISH.md](PLAN_POLISH.md). Checked in the Editor (XR Simulation and a stand-in server), **not yet on a device**.

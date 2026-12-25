@@ -8,6 +8,7 @@ namespace FloorPlanViz.Editor
 {
     static class DetailBuilder
     {
+        const float MaxWidth = 680f;
         const float NavHeight = 50f;
         const float BottomBarHeight = 78f;
         const float PlanHeight = 330f;
@@ -21,7 +22,7 @@ namespace FloorPlanViz.Editor
         {
             var screen = Page<PlanDetailScreen>("PlanDetail", root);
             Fill(Stretch(Node("Back", screen.transform), bottom: -Overhang, top: -Overhang), Theme.Background);
-            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(20, 20, 4, 24), 12f, LibraryBuilder.MaxWidth);
+            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(20, 20, 4, 24), 12f, MaxWidth);
             Stretch((RectTransform)scroll.transform, top: NavHeight, bottom: BottomBarHeight);
 
             var title = Label("Title", content, "Plan", TextStyle.Title1, Theme.Label);
@@ -35,6 +36,7 @@ namespace FloorPlanViz.Editor
             var outline = Stretch(Node("Outline", planCard), 14f, 14f, 14f, 14f).gameObject.AddComponent<PlanOutlineGraphic>();
             outline.raycastTarget = false;
             var outlineGroup = outline.gameObject.AddComponent<CanvasGroup>();
+            var cover = Picture("Cover", planCard, PictureFit.Height, radius: 0f);
             var picture = Stretch(Node("Preview", planCard)).gameObject.AddComponent<UnityEngine.UI.RawImage>();
             picture.enabled = false;
             var preview = picture.gameObject.AddComponent<PlanPreview>();
@@ -85,6 +87,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "levelPicker", levels);
             SerializedWiring.Set(screen, "viewPicker", views);
             SerializedWiring.Set(screen, "preview", preview);
+            SerializedWiring.Set(screen, "cover", cover);
             SerializedWiring.Set(screen, "outline", outline);
             SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
             SerializedWiring.Set(screen, "original", original);
@@ -206,7 +209,7 @@ namespace FloorPlanViz.Editor
             Fill(Stretch(Node("Back", bar), bottom: -HomeIndicator), Theme.Background).raycastTarget = true;
             var column = Stretch(Node("Column", bar));
             Column(column, Pad(20, 20, 12, 16), 0f, TextAnchor.UpperCenter);
-            Responsive(column, LibraryBuilder.MaxWidth, 20);
+            Responsive(column, MaxWidth, 20);
             Fill(Place(Node("Separator", bar), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, Hairline)), Theme.Separator);
             return TextButton("ViewButton", column, "View in AR", ButtonStyle.Filled, Icons.ViewInAr);
         }

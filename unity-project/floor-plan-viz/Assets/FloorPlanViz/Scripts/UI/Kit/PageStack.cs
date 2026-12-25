@@ -5,7 +5,8 @@ namespace FloorPlanViz.UI
 {
     /// <summary>
     /// Slides one page over another like UINavigationController: the new page comes in from the right while the one beneath drifts left and
-    /// dims, and a drag from the left edge pulls it back.
+    /// dims, and a drag from the left edge pulls it back. A page can also fade in over the other in place, while a <see cref="PictureFlight"/>
+    /// carries a picture between them.
     /// </summary>
     public sealed class PageStack : MonoBehaviour
     {
@@ -23,6 +24,8 @@ namespace FloorPlanViz.UI
         float goal;
         float velocity;
         bool isHeld;
+        bool isFading;
+        CanvasGroup topGroup;
 
         /// <summary>The top page has been dragged off the screen by hand.</summary>
         public event Action Popped;
@@ -30,11 +33,16 @@ namespace FloorPlanViz.UI
         /// <summary>Whether a page is still sliding.</summary>
         public bool IsMoving => isHeld || shown != goal;
 
+        /// <summary>How far the top page has come in, from 0 to 1.</summary>
+        public float Shown => shown;
+
         float Width => ((RectTransform)transform).rect.width;
 
-        public void Push(bool animate = true) => Go(1f, animate);
+        void Awake() => topGroup = top.GetComponent<CanvasGroup>();
 
-        public void Pop(bool animate = true) => Go(0f, animate);
+        public void Push(bool animate = true, bool fade = false) => Go(1f, animate, fade);
+
+        public void Pop(bool animate = true, bool fade = false) => Go(0f, animate, fade);
 
         /// <summary>Takes both pages off the screen, for the full-screen views.</summary>
         public void HideAll()
@@ -48,6 +56,7 @@ namespace FloorPlanViz.UI
         public void Hold()
         {
             isHeld = true;
+            isFading = false;
             velocity = 0f;
             root.Cut(true);
         }
@@ -69,9 +78,10 @@ namespace FloorPlanViz.UI
                 Popped?.Invoke();
         }
 
-        void Go(float target, bool animate)
+        void Go(float target, bool animate, bool fade)
         {
             goal = target;
+            isFading = fade;
             root.Cut(true);
             top.Cut(true);
             if (!animate)
@@ -103,15 +113,17 @@ namespace FloorPlanViz.UI
 
         void Place()
         {
-            ((RectTransform)top.transform).anchoredPosition = new Vector2((1f - shown) * Width, 0f);
-            ((RectTransform)root.transform).anchoredPosition = new Vector2(-shown * Width * Parallax, 0f);
+            var width = isFading ? 0f : Width;
+            ((RectTransform)top.transform).anchoredPosition = new Vector2((1f - shown) * width, 0f);
+            ((RectTransform)root.transform).anchoredPosition = new Vector2(-shown * width * Parallax, 0f);
+            topGroup.alpha = isFading ? Mathf.SmoothStep(0f, 1f, shown) : 1f;
             Dress();
         }
 
         void Dress()
         {
             dim.alpha = shown * DimAmount;
-            dim.gameObject.SetActive(top.gameObject.activeSelf && shown is > 0f and < 1f);
+            dim.gameObject.SetActive(!isFading && top.gameObject.activeSelf && shown is > 0f and < 1f);
             edgeShadow.gameObject.SetActive(dim.gameObject.activeSelf);
             edgeShadow.anchoredPosition = new Vector2((1f - shown) * Width, 0f);
         }

@@ -15,11 +15,15 @@ namespace FloorPlanViz.UI
         public const string ChevronRight = "";
         public const string Close = "";
         public const string CloudOff = "";
+        public const string Delete = "\ue872";
         public const string Deck = "";
         public const string Dining = "";
         public const string DoorFront = "";
         public const string Gamepad = "";
+        public const string Edit = "\ue3c9";
         public const string Error = "";
+        public const string Image = "\ue3f4";
+        public const string ImageSet = "\ue413";
         public const string Kitchen = "";
         public const string Layers = "";
         public const string Label = "";

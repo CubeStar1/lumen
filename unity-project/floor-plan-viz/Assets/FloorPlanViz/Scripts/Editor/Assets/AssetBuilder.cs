@@ -19,6 +19,7 @@ namespace FloorPlanViz.Editor
         public Sprite Spinner;
         public TMP_FontAsset Font;
         public TMP_FontAsset IconFont;
+        public TMP_FontAsset BrandFont;
     }
 
     /// <summary>Creates or updates the project's generated assets. Safe to run repeatedly.</summary>
@@ -47,6 +48,7 @@ namespace FloorPlanViz.Editor
             Spinner = LoadOr("Spinner", () => TextureFactory.Sprite("Spinner", 128, (x, y, s) => SpinnerRing(x, y, s, 12f))),
             Font = FontFactory.Text(),
             IconFont = FontFactory.Icons(),
+            BrandFont = FontFactory.Brand(),
         };
 
         public static MaterialPalette Palette()

@@ -60,6 +60,9 @@ namespace FloorPlanViz.Lighting
             public bool IsReady => Colour != null;
         }
 
+        /// <summary>Whether the current setting's light is baked and in use.</summary>
+        public bool IsReady => volumes.TryGetValue(setting, out var volume) && volume.IsReady;
+
         public Vector3 TowardsSun => daylight.SunDirection;
 
         public Color SunColour => new(daylight.Sun.x, daylight.Sun.y, daylight.Sun.z);

@@ -1,3 +1,4 @@
+using System.Threading;
 using FloorPlanViz.Data;
 using FloorPlanViz.Model;
 using UnityEngine;
@@ -19,6 +20,9 @@ namespace FloorPlanViz.Stage
         const float PreviewRise = 1.3f;
         const float WorkingDrift = 7f;
         const float PreviewDrift = 9f;
+        const float PreviewYaw = 32f;
+        const float PreviewPitch = 42f;
+        const float PreviewZoom = 1.12f;
 
         static readonly Color Night = new(0.006f, 0.012f, 0.032f);
         static readonly Color Paper = new(0.925f, 0.933f, 0.95f);
@@ -84,8 +88,11 @@ namespace FloorPlanViz.Stage
             await Awaitable.WaitForSecondsAsync(RevealSeconds + AdmireSeconds, token);
         }
 
-        /// <summary>Draws the plan's model into a texture of this size, building it first if it isn't already on the stage.</summary>
-        public void ShowPreview(BuildingGeometry shown, int width, int height)
+        /// <summary>
+        /// Draws the plan's model into a texture of this size, building it first if it isn't already on the stage. A new model rises from the
+        /// ground if <paramref name="rises"/>, or else is there at once, as <see cref="Photograph"/> shows it.
+        /// </summary>
+        public void ShowPreview(BuildingGeometry shown, int width, int height, bool rises)
         {
             scenery.SetActive(true);
             var isNew = Load(shown);
@@ -96,9 +103,57 @@ namespace FloorPlanViz.Stage
             stageCamera.Raise = 0f;
             stageCamera.Drift = PreviewDrift;
             stageCamera.View.enabled = true;
-            stageCamera.Frame(32f, 42f, 1.12f, cut: true);
-            if (isNew)
+            stageCamera.Frame(PreviewYaw, PreviewPitch, PreviewZoom, cut: true);
+            if (isNew && rises)
                 model.Effects.Reveal(PreviewRise);
+        }
+
+        /// <summary>
+        /// Takes a still of a plan's model from where its preview starts, then clears the stage. The light is worked out in the background
+        /// meanwhile. Returns null if the stage was needed for something else before the picture was taken.
+        /// </summary>
+        public async Awaitable<Texture2D> Photograph(BuildingGeometry subject, int width, int height, CancellationToken cancellation)
+        {
+            Hide();
+            scenery.SetActive(true);
+            SetMood(isWorking: false);
+            Load(subject, waitForLight: false);
+            var sitter = model;
+            var film = RenderTexture.GetTemporary(new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4, sRGB = true });
+            try
+            {
+                while (!sitter.Light.IsReady)
+                {
+                    await Awaitable.NextFrameAsync(cancellation);
+                    if (model != sitter)
+                        return null;
+                }
+                Expose(film);
+                Clear();
+                var pixels = await AsyncGPUReadback.RequestAsync(film, 0, TextureFormat.RGBA32);
+                cancellation.ThrowIfCancellationRequested();
+                var picture = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = "Plan cover", wrapMode = TextureWrapMode.Clamp };
+                picture.LoadRawTextureData(pixels.GetData<byte>());
+                picture.Apply(false);
+                return picture;
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(film);
+                if (model != null && model == sitter)
+                    Clear();
+            }
+        }
+
+        /// <summary>Draws the stage once, now, without switching its camera on.</summary>
+        void Expose(RenderTexture film)
+        {
+            var view = stageCamera.View;
+            view.targetTexture = film;
+            stageCamera.Raise = 0f;
+            stageCamera.Frame(PreviewYaw, PreviewPitch, PreviewZoom, cut: true);
+            RenderPipeline.SubmitRenderRequest(view, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
+            view.targetTexture = null;
         }
 
         /// <summary>Clears the stage: nothing is drawn and the model is gone.</summary>
@@ -136,7 +191,7 @@ namespace FloorPlanViz.Stage
             stageCamera.View.GetUniversalAdditionalCameraData().renderPostProcessing = isWorking;
         }
 
-        bool Load(BuildingGeometry wanted)
+        bool Load(BuildingGeometry wanted, bool waitForLight = true)
         {
             if (model != null && ReferenceEquals(geometry, wanted))
             {
@@ -151,7 +206,8 @@ namespace FloorPlanViz.Stage
             var centre = (wanted.Bounds.Min.ToVector2() + wanted.Bounds.Max.ToVector2()) / 2f;
             model.transform.localScale = Vector3.one * scale;
             model.transform.localPosition = new Vector3(-centre.x, model.BaseThickness, -centre.y) * scale;
-            model.Light.Finish();
+            if (waitForLight)
+                model.Light.Finish();
             return true;
         }
 

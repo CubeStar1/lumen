@@ -20,6 +20,7 @@ namespace FloorPlanViz.UI
         [SerializeField] SegmentedControl levelPicker;
         [SerializeField] SegmentedControl viewPicker;
         [SerializeField] PlanPreview preview;
+        [SerializeField] RoundedPicture cover;
         [SerializeField] PlanOutlineGraphic outline;
         [SerializeField] CanvasGroup outlineGroup;
         [SerializeField] UploadedPicture original;
@@ -37,7 +38,7 @@ namespace FloorPlanViz.UI
         [SerializeField] MomentumScroll scroll;
 
         public event Action BackRequested;
-        public event Action MoreRequested;
+        public event Action<RectTransform> MoreRequested;
         public event Action ViewRequested;
 
         /// <summary>Asks for furniture in the empty rooms of the level with this index.</summary>
@@ -74,7 +75,7 @@ namespace FloorPlanViz.UI
         void Awake()
         {
             backButton.onClick.AddListener(() => BackRequested?.Invoke());
-            moreButton.onClick.AddListener(() => MoreRequested?.Invoke());
+            moreButton.onClick.AddListener(() => MoreRequested?.Invoke((RectTransform)moreButton.transform));
             viewButton.onClick.AddListener(() => ViewRequested?.Invoke());
             furnishButton.onClick.AddListener(() => FurnishRequested?.Invoke(levels[shownLevel].Index));
             clearFurnitureButton.onClick.AddListener(() => ClearFurnitureRequested?.Invoke());
@@ -88,14 +89,27 @@ namespace FloorPlanViz.UI
 
         View Selected => (View)viewPicker.Selected;
 
-        public void Show(PlanDocument document)
+        /// <summary>Where the plan's picture sits on the page.</summary>
+        public RectTransform PictureArea => (RectTransform)preview.transform;
+
+        public bool ShowsModel => Selected == View.Model && preview.IsReady;
+
+        /// <summary>Shows a plan. A picture of its model, if there is one, stands in until the model itself is ready.</summary>
+        public void Show(PlanDocument document, Texture picture = null)
         {
+            if (picture != null)
+                viewPicker.Select((int)View.Model);
+            cover.Picture = picture;
             Refresh(document, level: 0);
             scroll.JumpToTop();
         }
 
         /// <summary>Shows a changed plan without losing the user's place.</summary>
-        public void Refresh(PlanDocument document) => Refresh(document, shownLevel);
+        public void Refresh(PlanDocument document)
+        {
+            cover.Picture = null;
+            Refresh(document, shownLevel);
+        }
 
         void Refresh(PlanDocument document, int level)
         {
@@ -116,7 +130,7 @@ namespace FloorPlanViz.UI
             sizeValue.text = Format.Size(size.x, size.y);
             ShowLevel(level);
             ShowNotes(document);
-            preview.Show(geometry);
+            preview.Show(geometry, makesEntrance: cover.Picture == null);
             ShowView();
         }
 
@@ -124,16 +138,17 @@ namespace FloorPlanViz.UI
         void ShowView()
         {
             preview.SetShown(Selected == View.Model);
+            cover.gameObject.SetActive(Selected == View.Model);
             original.gameObject.SetActive(Selected == View.Original);
             if (Selected == View.Plan)
                 outline.Draw();
         }
 
-        /// <summary>The floor plan stands in until the model is ready, then clears for it.</summary>
+        /// <summary>Without a picture of the model, the floor plan stands in until the model is ready, then clears for it.</summary>
         protected override void Update()
         {
             base.Update();
-            var isCovered = Selected == View.Original || (Selected == View.Model && preview.IsReady);
+            var isCovered = Selected == View.Original || (Selected == View.Model && (preview.IsReady || cover.Picture != null));
             outlineGroup.alpha = Mathf.MoveTowards(outlineGroup.alpha, isCovered ? 0f : 1f, Time.unscaledDeltaTime * OutlineFade);
         }
 

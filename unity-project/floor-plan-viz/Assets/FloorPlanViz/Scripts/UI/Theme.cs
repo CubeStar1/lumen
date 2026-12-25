@@ -2,9 +2,14 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>iOS system colours (light appearance) used across the app.</summary>
+    /// <summary>The app's name, and the iOS system colours (light appearance) used across it.</summary>
     public static class Theme
     {
+        public const string AppName = "Lumen";
+
+        /// <summary>The ink of the app's name.</summary>
+        public static readonly Color Brand = Hex(0x101B2D);
+
         public static readonly Color Background = Hex(0xF2F2F7);
         public static readonly Color Surface = Color.white;
         public static readonly Color Label = Hex(0x1C1C1E);

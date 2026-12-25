@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -26,10 +27,18 @@ namespace FloorPlanViz.UI
         float pointerStart;
         bool isDragging;
 
+        /// <summary>The finger has let go, with the content pulled this far below its top.</summary>
+        public event Action<float> Released;
+
         /// <summary>Whether the content is moving, by finger or by momentum.</summary>
         public bool IsMoving => isDragging || speed != 0f;
 
+        /// <summary>How far below the top the content comes to rest, to leave room for something above it.</summary>
+        public float TopInset { get; set; }
+
         float Limit => Mathf.Max(0f, content.rect.height - viewport.rect.height);
+
+        float Within(float place) => Mathf.Clamp(place, -TopInset, Limit);
 
         public void JumpToTop()
         {
@@ -70,6 +79,7 @@ namespace FloorPlanViz.UI
             var oldest = samples.Peek();
             var elapsed = Time.unscaledTime - oldest.time;
             speed = elapsed > 0.001f ? Mathf.Clamp((position - oldest.position) / elapsed, -MaxSpeed, MaxSpeed) : 0f;
+            Released?.Invoke(-position);
         }
 
         public override void OnScroll(PointerEventData eventData)
@@ -95,11 +105,11 @@ namespace FloorPlanViz.UI
                 return;
             }
 
-            var edge = Mathf.Clamp(position, 0f, Limit);
+            var edge = Within(position);
             if (speed == 0f && Mathf.Approximately(position, edge))
                 return;
             var delta = Time.unscaledDeltaTime;
-            if (position < 0f || position > Limit)
+            if (position != edge)
             {
                 position = Motion.Spring(position, edge, ref speed, SpringResponse, delta);
                 if (Motion.IsSettled(position, edge, speed, 0.3f))
@@ -143,7 +153,7 @@ namespace FloorPlanViz.UI
         /// <summary>Where the content shows when it has been pulled this far: past an end it follows the finger less and less.</summary>
         float Stretch(float pulled)
         {
-            var edge = Mathf.Clamp(pulled, 0f, Limit);
+            var edge = Within(pulled);
             var size = Mathf.Max(1f, viewport.rect.height);
             var over = Mathf.Abs(pulled - edge);
             return edge + Mathf.Sign(pulled - edge) * (1f - 1f / (over * RubberBand / size + 1f)) * size;
@@ -151,7 +161,7 @@ namespace FloorPlanViz.UI
 
         float Unstretch(float shown)
         {
-            var edge = Mathf.Clamp(shown, 0f, Limit);
+            var edge = Within(shown);
             var size = Mathf.Max(1f, viewport.rect.height);
             var over = Mathf.Min(Mathf.Abs(shown - edge), size * 0.95f);
             return edge + Mathf.Sign(shown - edge) * (1f / (1f - over / size) - 1f) * size / RubberBand;

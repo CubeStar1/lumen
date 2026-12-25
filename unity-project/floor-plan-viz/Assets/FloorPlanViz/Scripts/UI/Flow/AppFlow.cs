@@ -9,7 +9,7 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>The app's navigation: Library → Plan detail → AR, with the sheets and dialogs on top.</summary>
+    /// <summary>The app's navigation: Library → Plan detail → AR, with the menus, sheets and dialogs on top.</summary>
     public sealed class AppFlow : MonoBehaviour
     {
         const int MaxImageSize = 2048;
@@ -24,6 +24,7 @@ namespace FloorPlanViz.UI
         [SerializeField] TextAsset samplePlan;
         [SerializeField] GameObject backdrop;
         [SerializeField] PageStack pages;
+        [SerializeField] PictureFlight flight;
         [SerializeField] PlanStage stage;
         [SerializeField] GenerationScreen generation;
         [SerializeField] RequestRunner requests;
@@ -34,33 +35,40 @@ namespace FloorPlanViz.UI
         [SerializeField] ArHud hud;
         [SerializeField] EditSheet editSheet;
         [SerializeField] SettingsSheet settingsSheet;
-        [SerializeField] ActionSheet actionSheet;
+        [SerializeField] PopoverMenu menu;
         [SerializeField] PromptDialog promptDialog;
         [SerializeField] PictureViewer pictureViewer;
         [SerializeField] Toast toast;
 
         PlanApiClient api;
-        ThumbnailCache thumbnails;
+        DrawingCache drawings;
+        CoverStore covers;
+        LibraryArt art;
         PlanDocument current;
         CancellationTokenSource libraryLoad;
+        string libraryServer;
+        bool isArFromLibrary;
         (ConnectionState state, string detail) connection = (ConnectionState.Checking, "Connecting…");
 
         void Awake()
         {
             Application.targetFrameRate = DisplayRefreshRate();
             api = new PlanApiClient(apiSettings);
-            thumbnails = new ThumbnailCache(api);
+            drawings = new DrawingCache(api);
+            covers = new CoverStore(api, stage);
+            art = new LibraryArt(library, pages, covers, drawings);
 
             library.NewPlanRequested += ChooseNewPlan;
-            library.SampleRequested += () => OpenDetail(PlanDocument.Sample(PlanJson.Deserialize<PlanResponse>(samplePlan.text)));
+            library.SampleRequested += OpenSample;
             library.SettingsRequested += () => settingsSheet.Show(apiSettings.BaseUrl, connection.state, connection.detail);
             library.RefreshRequested += RefreshLibrary;
             library.PlanSelected += OpenSaved;
+            library.PlanMenuRequested += ShowCardMenu;
 
             detail.BackRequested += ShowLibrary;
             pages.Popped += LeavePlan;
             detail.MoreRequested += ShowPlanActions;
-            detail.ViewRequested += EnterAr;
+            detail.ViewRequested += () => EnterAr(current, fromLibrary: false);
             detail.FurnishRequested += FurnishLevel;
             detail.ClearFurnitureRequested += RemoveSuggestedFurniture;
             detail.LoadPicture = api.ImageAsync;
@@ -92,7 +100,8 @@ namespace FloorPlanViz.UI
         void OnDestroy()
         {
             libraryLoad?.Cancel();
-            thumbnails.Clear();
+            drawings.Clear();
+            covers.Clear();
         }
 
         void ShowPages(bool visible)
@@ -102,9 +111,13 @@ namespace FloorPlanViz.UI
                 pages.HideAll();
         }
 
+        /// <summary>Back to the library. The model shrinks into its card where both can be seen; otherwise the page slides away.</summary>
         void ShowLibrary()
         {
-            pages.Pop();
+            var card = detail.ShowsModel ? library.CardWithModelInView(current.Id) : null;
+            pages.Pop(fade: card != null);
+            if (card != null)
+                flight.Begin(stage.Preview, card.PictureArea, detail.PictureArea);
             LeavePlan();
         }
 
@@ -116,11 +129,17 @@ namespace FloorPlanViz.UI
             RefreshLibrary();
         }
 
+        /// <summary>Stops work on the library's pictures, as the stage they are taken on is needed.</summary>
+        void PauseLibrary() => libraryLoad?.Cancel();
+
         async void RefreshLibrary()
         {
-            libraryLoad?.Cancel();
+            PauseLibrary();
             libraryLoad = new CancellationTokenSource();
             var token = libraryLoad.Token;
+            if (libraryServer != apiSettings.BaseUrl)
+                library.Clear();
+            libraryServer = apiSettings.BaseUrl;
             library.ShowLoading();
             SetConnection(ConnectionState.Checking, "Connecting…");
             try
@@ -128,14 +147,15 @@ namespace FloorPlanViz.UI
                 var health = await api.HealthAsync(token);
                 SetConnection(ConnectionState.Online, $"Connected · {health.Model}");
                 var plans = await api.ListAsync(token);
-                library.ShowPlans(plans, id => thumbnails.GetAsync(id, token));
+                library.ShowPlans(plans);
+                await art.FillAsync(plans, token);
             }
             catch (System.OperationCanceledException)
             {
             }
             catch (PlanApiException error)
             {
-                SetConnection(ConnectionState.Offline, "Server offline · Tap to change");
+                SetConnection(ConnectionState.Offline, "Server offline");
                 library.ShowUnavailable(error.Message);
             }
         }
@@ -143,15 +163,17 @@ namespace FloorPlanViz.UI
         void SetConnection(ConnectionState state, string text)
         {
             connection = (state, text);
-            library.SetConnection(state, text);
             settingsSheet.SetStatus(state, text);
         }
 
-        void ChooseNewPlan() =>
-            actionSheet.Show("New plan",
-                new SheetAction("Single floor plan", () => PickAndParse(ParseKind.Floor)),
-                new SheetAction("Whole building · one sheet", () => PickAndParse(ParseKind.Sheet)),
-                new SheetAction("Whole building · photo per floor", () => PickAndParse(ParseKind.Photos)));
+        void ChooseNewPlan(RectTransform button) =>
+            menu.Show(button,
+                new MenuAction("Single floor plan", Icons.Image, () => PickAndParse(ParseKind.Floor)),
+                new MenuAction("Building, all on one sheet", Icons.Apartment, () => PickAndParse(ParseKind.Sheet)),
+                new MenuAction("Building, a photo per floor", Icons.ImageSet, () => PickAndParse(ParseKind.Photos)),
+                new MenuAction("Try the sample plan", Icons.Science, OpenSample));
+
+        void OpenSample() => OpenDetail(PlanDocument.Sample(PlanJson.Deserialize<PlanResponse>(samplePlan.text)));
 
         async void PickAndParse(ParseKind kind)
         {
@@ -163,6 +185,7 @@ namespace FloorPlanViz.UI
         /// <summary>Sends the photos to be read while the 3D scene plays with the first of them, then shows the plan they become.</summary>
         async void Parse(ParseKind kind, List<Texture2D> images)
         {
+            PauseLibrary();
             var jpegs = images.Select(image => image.EncodeToJPG(JpegQuality)).ToList();
             ShowPages(false);
             stage.Read(images[0]);
@@ -173,7 +196,7 @@ namespace FloorPlanViz.UI
             {
                 await Unveil(PlanDocument.From(saved));
                 Release();
-                toast.Show("Saved to your plans", ToastKind.Success);
+                toast.Show($"Saved as “{saved.Name}”", ToastKind.Success, "Rename", () => AskForName(saved.Id, current?.Name ?? saved.Name));
             }, () =>
             {
                 Release();
@@ -227,41 +250,66 @@ namespace FloorPlanViz.UI
                 saved => OpenDetail(PlanDocument.From(saved)));
         }
 
+        /// <summary>Opens a plan's page. Its picture grows out of its card where there is one in view; otherwise the page slides in.</summary>
         void OpenDetail(PlanDocument document, bool animate = true)
         {
+            PauseLibrary();
             current = document;
-            pages.Push(animate);
-            detail.Show(document);
+            var card = animate ? library.CardWithModelInView(document.Id) : null;
+            pages.Push(animate, fade: card != null);
+            detail.Show(document, card != null ? card.Cover : null);
+            if (card != null)
+                flight.Begin(card.Cover, card.PictureArea, detail.PictureArea);
         }
 
-        void ShowPlanActions()
+        void ShowCardMenu(PlanSummary plan, RectTransform button) =>
+            menu.Show(button,
+                new MenuAction("View in AR", Icons.ViewInAr, () => ViewSavedInAr(plan.Id)),
+                RenameAction(plan.Id, plan.Name),
+                DeleteAction(plan.Id, plan.Name));
+
+        void ShowPlanActions(RectTransform button) =>
+            menu.Show(button, RenameAction(current.Id, current.Name), DeleteAction(current.Id, current.Name));
+
+        MenuAction RenameAction(string id, string name) => new("Rename", Icons.Edit, () => AskForName(id, name));
+
+        MenuAction DeleteAction(string id, string name) =>
+            new("Delete", Icons.Delete, () => promptDialog.Warn($"Delete “{name}”?", "The plan and its drawing will be gone for good.", "Delete",
+                () => DeletePlan(id)), destructive: true);
+
+        void AskForName(string id, string name) => promptDialog.Ask("Rename plan", name, "Save", chosen => RenamePlan(id, chosen));
+
+        async void ViewSavedInAr(string id)
         {
-            actionSheet.Show(current.Name,
-                new SheetAction("Rename", () => promptDialog.Show("Rename plan", current.Name, "Save", RenamePlan)),
-                new SheetAction("Delete plan", DeletePlan, destructive: true));
+            await requests.Run("Opening plan", token => api.GetAsync(id, token), saved => EnterAr(PlanDocument.From(saved), fromLibrary: true));
         }
 
-        async void RenamePlan(string name)
+        async void RenamePlan(string id, string name)
         {
-            var document = current;
-            await requests.Run("Renaming", token => api.RenameAsync(document.Id, name, token), saved =>
+            await requests.Run("Renaming", token => api.RenameAsync(id, name, token), saved =>
             {
-                document.Name = saved.Name;
-                detail.SetName(saved.Name);
+                if (current?.Id == id)
+                {
+                    current.Name = saved.Name;
+                    detail.SetName(saved.Name);
+                }
+                else
+                    RefreshLibrary();
             });
         }
 
-        async void DeletePlan()
+        async void DeletePlan(string id)
         {
-            var id = current.Id;
             await requests.Run("Deleting", async token =>
             {
                 await api.DeleteAsync(id, token);
                 return true;
             }, _ =>
             {
-                thumbnails.Forget(id);
-                ShowLibrary();
+                pages.Pop();
+                LeavePlan();
+                drawings.Forget(id);
+                covers.Forget(id);
                 toast.Show("Plan deleted", ToastKind.Success);
             });
         }
@@ -295,8 +343,11 @@ namespace FloorPlanViz.UI
             });
         }
 
-        void EnterAr()
+        void EnterAr(PlanDocument document, bool fromLibrary)
         {
+            PauseLibrary();
+            current = document;
+            isArFromLibrary = fromLibrary;
             ShowPages(false);
             stage.Clear();
             hud.SetVisible(true);
@@ -309,7 +360,13 @@ namespace FloorPlanViz.UI
             ar.Exit();
             hud.Cut(false);
             ShowPages(true);
-            OpenDetail(current, animate: false);
+            if (!isArFromLibrary)
+            {
+                OpenDetail(current, animate: false);
+                return;
+            }
+            pages.Pop(animate: false);
+            LeavePlan();
         }
 
         async void ApplyEdit(string instruction)
@@ -357,7 +414,6 @@ namespace FloorPlanViz.UI
         {
             settingsSheet.SetVisible(false);
             apiSettings.BaseUrl = url;
-            thumbnails.Clear();
             RefreshLibrary();
         }
     }

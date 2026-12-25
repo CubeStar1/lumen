@@ -188,6 +188,15 @@ namespace FloorPlanViz.Editor
             return edge;
         }
 
+        public static RoundedPicture Picture(string name, Transform parent, PictureFit fit, float radius)
+        {
+            var picture = Stretch(Node(name, parent)).gameObject.AddComponent<RoundedPicture>();
+            picture.raycastTarget = false;
+            SerializedWiring.Set(picture, "fit", (int)fit);
+            SerializedWiring.Set(picture, "radius", radius);
+            return picture;
+        }
+
         public static TMP_Text Label(string name, Transform parent, string content, TextStyle style, Color colour,
             TextAlignmentOptions alignment = TextAlignmentOptions.Left, bool wrap = true)
         {
@@ -212,6 +221,17 @@ namespace FloorPlanViz.Editor
             };
             if (!wrap)
                 text.gameObject.AddComponent<LayoutElement>().minHeight = Mathf.Ceil(text.fontSize * LineHeight);
+            return text;
+        }
+
+        /// <summary>The app's name in its own typeface.</summary>
+        public static TMP_Text Wordmark(Transform parent, float size)
+        {
+            var text = Label("Wordmark", parent, Theme.AppName, TextStyle.LargeTitle, Theme.Brand, wrap: false);
+            text.font = assets.BrandFont;
+            text.fontSize = size;
+            text.fontWeight = FontWeight.Regular;
+            text.characterSpacing = -1f;
             return text;
         }
 
@@ -358,7 +378,8 @@ namespace FloorPlanViz.Editor
         /// A vertical scroll view whose content column is padded to stay readable on wide screens. The content has a canvas of its own, so
         /// scrolling moves it without redrawing it, and it isn't clipped: pages fill the screen, and their bars cover what runs under them.
         /// </summary>
-        public static (MomentumScroll scroll, RectTransform content) Scroll(string name, Transform parent, RectOffset padding, float spacing, float maxWidth)
+        public static (MomentumScroll scroll, RectTransform content) Scroll(string name, Transform parent, RectOffset padding, float spacing, float maxWidth,
+            int tabletSide = 0)
         {
             var root = Stretch(Node(name, parent));
             var scroll = root.gameObject.AddComponent<MomentumScroll>();
@@ -368,7 +389,7 @@ namespace FloorPlanViz.Editor
             var content = Place(Node("Content", viewport), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
             OwnCanvas(content);
             Column(content, padding, spacing);
-            Responsive(content, maxWidth, padding.left);
+            Responsive(content, maxWidth, padding.left, tabletSide);
             FitContent(content, horizontal: false, vertical: true);
 
             scroll.viewport = viewport;
@@ -416,11 +437,12 @@ namespace FloorPlanViz.Editor
             return (bar, title);
         }
 
-        public static void Responsive(Component layoutHost, float maxWidth, int minSide)
+        public static void Responsive(Component layoutHost, float maxWidth, int minSide, int tabletSide = 0)
         {
             var padding = layoutHost.gameObject.AddComponent<ResponsivePadding>();
             SerializedWiring.Set(padding, "maxWidth", maxWidth);
             SerializedWiring.Set(padding, "minSide", minSide);
+            SerializedWiring.Set(padding, "tabletSide", Mathf.Max(minSide, tabletSide));
         }
 
         public static T Page<T>(string name, Transform parent) where T : AppScreen

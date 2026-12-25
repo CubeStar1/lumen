@@ -22,6 +22,7 @@ namespace FloorPlanViz.UI
         CanvasGroup group;
         Canvas canvas;
         BuildingGeometry wanted;
+        bool rises;
         bool isTurning;
         float speed;
 
@@ -35,9 +36,13 @@ namespace FloorPlanViz.UI
             canvas = GetComponentInParent<Canvas>().rootCanvas;
         }
 
-        /// <summary>Shows this plan's model once the page has stopped moving, as building it takes a few frames' time.</summary>
-        public void Show(BuildingGeometry geometry)
+        /// <summary>
+        /// Shows this plan's model once the page has stopped moving, as building it takes a few frames' time. It builds itself up if
+        /// <paramref name="makesEntrance"/>; it shouldn't where a picture of it is already on the page.
+        /// </summary>
+        public void Show(BuildingGeometry geometry, bool makesEntrance)
         {
+            rises = makesEntrance;
             wanted = geometry;
             image.enabled = false;
             group.alpha = 0f;
@@ -64,7 +69,8 @@ namespace FloorPlanViz.UI
         {
             var size = ((RectTransform)transform).rect.size * canvas.scaleFactor;
             var fit = Mathf.Min(1f, MaxPixels / Mathf.Max(size.x, size.y));
-            stage.ShowPreview(wanted, Mathf.Max(16, Mathf.RoundToInt(size.x * fit)), Mathf.Max(16, Mathf.RoundToInt(size.y * fit)));
+            stage.ShowPreview(wanted, Mathf.Max(16, Mathf.RoundToInt(size.x * fit)), Mathf.Max(16, Mathf.RoundToInt(size.y * fit)),
+                rises);
             image.texture = stage.Preview;
             image.enabled = true;
             wanted = null;

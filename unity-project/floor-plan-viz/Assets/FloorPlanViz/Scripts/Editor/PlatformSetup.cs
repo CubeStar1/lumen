@@ -34,7 +34,7 @@ namespace FloorPlanViz.Editor
         static void ConfigurePlayer()
         {
             PlayerSettings.companyName = "thecubestar";
-            PlayerSettings.productName = "Floor Plan AR";
+            PlayerSettings.productName = UI.Theme.AppName;
             PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.iOS, BundleId);
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.iOS.targetOSVersionString = MinimumIosVersion;

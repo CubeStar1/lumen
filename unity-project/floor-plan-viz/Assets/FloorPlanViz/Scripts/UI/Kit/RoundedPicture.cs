@@ -3,13 +3,27 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A picture that fills its frame, cropped to it, with rounded corners drawn as geometry. Unlike a mask, it batches with its neighbours.</summary>
+    public enum PictureFit
+    {
+        /// <summary>Covers the frame, cropping whatever doesn't fit.</summary>
+        Fill,
+
+        /// <summary>Shows the whole picture, leaving the rest of the frame empty.</summary>
+        Contain,
+
+        /// <summary>As tall as the frame. A wider frame is filled by the picture's own edges, which suits a subject on a plain background.</summary>
+        Height,
+    }
+
+    /// <summary>A picture in a frame with rounded corners drawn as geometry. Unlike a mask, it batches with its neighbours.</summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class RoundedPicture : MaskableGraphic
     {
         const int CornerSteps = 6;
 
         [SerializeField] float radius = 10f;
+        [SerializeField] bool squareBottom;
+        [SerializeField] PictureFit fit;
 
         Texture picture;
 
@@ -34,9 +48,10 @@ namespace FloorPlanViz.UI
             if (picture == null)
                 return;
             var rect = rectTransform.rect;
-            var frame = rect.width / Mathf.Max(rect.height, 1f);
             var aspect = (float)picture.width / picture.height;
-            var crop = aspect > frame ? new Vector2(frame / aspect, 1f) : new Vector2(1f, aspect / frame);
+            if (fit == PictureFit.Contain)
+                rect = Within(rect, aspect);
+            var crop = Crop(rect.width / Mathf.Max(rect.height, 1f), aspect);
 
             void Add(Vector2 point)
             {
@@ -45,9 +60,9 @@ namespace FloorPlanViz.UI
             }
 
             Add(rect.center);
-            var inset = Mathf.Min(radius, rect.width / 2f, rect.height / 2f);
             for (var corner = 0; corner < 4; corner++)
             {
+                var inset = squareBottom && corner >= 2 ? 0f : Mathf.Min(radius, rect.width / 2f, rect.height / 2f);
                 var pivot = new Vector2(corner is 0 or 3 ? rect.xMax - inset : rect.xMin + inset, corner < 2 ? rect.yMax - inset : rect.yMin + inset);
                 for (var i = 0; i <= CornerSteps; i++)
                 {
@@ -58,6 +73,20 @@ namespace FloorPlanViz.UI
             var rim = vh.currentVertCount - 1;
             for (var i = 0; i < rim; i++)
                 vh.AddTriangle(0, 1 + (i + 1) % rim, 1 + i);
+        }
+
+        /// <summary>The share of the picture's width and height that the frame shows.</summary>
+        Vector2 Crop(float frame, float aspect) => fit switch
+        {
+            PictureFit.Contain => Vector2.one,
+            PictureFit.Height => new Vector2(frame / aspect, 1f),
+            _ => aspect > frame ? new Vector2(frame / aspect, 1f) : new Vector2(1f, aspect / frame),
+        };
+
+        static Rect Within(Rect frame, float aspect)
+        {
+            var size = new Vector2(Mathf.Min(frame.width, frame.height * aspect), Mathf.Min(frame.height, frame.width / aspect));
+            return new Rect(frame.center - size / 2f, size);
         }
     }
 }

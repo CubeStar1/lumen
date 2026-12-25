@@ -99,6 +99,7 @@ namespace FloorPlanViz.Editor
             dimGroup.blocksRaycasts = false;
             var shadow = UiKit.EdgeShadow(pages);
             var detail = DetailBuilder.Build(pages, stage, stack);
+            var flight = AddFlight(pages, stack);
             SerializedWiring.Set(stack, "root", library);
             SerializedWiring.Set(stack, "top", detail);
             SerializedWiring.Set(stack, "dim", dimGroup);
@@ -110,7 +111,7 @@ namespace FloorPlanViz.Editor
             app.AddComponent<FrameRateGuard>();
             var editSheet = OverlayBuilder.Edit(overlays);
             var settingsSheet = OverlayBuilder.Settings(overlays);
-            var actionSheet = OverlayBuilder.Actions(overlays);
+            var menu = OverlayBuilder.Menu(overlays);
             var promptDialog = OverlayBuilder.Prompt(overlays);
             var pictureViewer = OverlayBuilder.Picture(overlays);
             var generation = OverlayBuilder.Generation(overlays);
@@ -135,6 +136,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(flow, "samplePlan", AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectPaths.SamplePlan));
             SerializedWiring.Set(flow, "backdrop", backdrop);
             SerializedWiring.Set(flow, "pages", stack);
+            SerializedWiring.Set(flow, "flight", flight);
             SerializedWiring.Set(flow, "stage", stage);
             SerializedWiring.Set(flow, "generation", generation);
             SerializedWiring.Set(flow, "requests", requests);
@@ -144,12 +146,12 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(flow, "hud", hud);
             SerializedWiring.Set(flow, "editSheet", editSheet);
             SerializedWiring.Set(flow, "settingsSheet", settingsSheet);
-            SerializedWiring.Set(flow, "actionSheet", actionSheet);
+            SerializedWiring.Set(flow, "menu", menu);
             SerializedWiring.Set(flow, "promptDialog", promptDialog);
             SerializedWiring.Set(flow, "pictureViewer", pictureViewer);
             SerializedWiring.Set(flow, "toast", toast);
 
-            foreach (var hidden in new AppScreen[] { detail, hud, editSheet, settingsSheet, actionSheet, promptDialog, pictureViewer, generation, processing, toast })
+            foreach (var hidden in new AppScreen[] { detail, hud, editSheet, settingsSheet, menu, promptDialog, pictureViewer, generation, processing, toast })
                 hidden.gameObject.SetActive(false);
 
             EditorSceneManager.SaveScene(scene, ProjectPaths.MainScene);
@@ -215,6 +217,20 @@ namespace FloorPlanViz.Editor
             pages.gameObject.AddComponent<SafeAreaPanel>();
             var overlays = UiKit.Stretch(UiKit.Node("Overlays", canvas.transform));
             return (backdrop.gameObject, pages, overlays);
+        }
+
+        static PictureFlight AddFlight(Transform pages, PageStack stack)
+        {
+            var layer = UiKit.Stretch(UiKit.Node("PictureFlight", pages));
+            layer.gameObject.AddComponent<Canvas>();
+            var middle = Vector2.one * 0.5f;
+            var picture = UiKit.Picture("Picture", layer, PictureFit.Height, radius: 16f);
+            UiKit.Place(picture.rectTransform, middle, middle, middle, Vector2.zero, Vector2.zero);
+            var flight = layer.gameObject.AddComponent<PictureFlight>();
+            SerializedWiring.Set(flight, "stack", stack);
+            SerializedWiring.Set(flight, "picture", picture);
+            layer.gameObject.SetActive(false);
+            return flight;
         }
 
         static T GetOrAdd<T>(GameObject host) where T : Component =>

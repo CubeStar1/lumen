@@ -86,6 +86,22 @@ def test_saved_plan_can_be_fetched_renamed_and_deleted(client):
     assert client.get(f"/plans/{plan_id}").status_code == 404
 
 
+def test_plans_that_would_share_a_name_are_numbered(client):
+    names = [upload(client)["name"] for _ in range(3)]
+
+    assert names == [names[0], f"{names[0]} 2", f"{names[0]} 3"]
+
+
+def test_renaming_keeps_a_plans_place_in_the_list(client):
+    first = upload(client)
+    second = upload(client)
+
+    renamed = client.patch(f"/plans/{first['id']}", json={"name": "Flat"}).json()
+
+    assert renamed["updated_at"] == first["updated_at"]
+    assert [p["id"] for p in client.get("/plans").json()] == [second["id"], first["id"]]
+
+
 def test_thumbnail_is_served(client):
     plan_id = upload(client)["id"]
 

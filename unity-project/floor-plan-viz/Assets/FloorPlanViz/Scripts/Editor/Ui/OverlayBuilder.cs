@@ -12,6 +12,8 @@ namespace FloorPlanViz.Editor
         const float AlertWidth = 280f;
         const float SheetSlide = -260f;
         const float AlertScale = 1.12f;
+        const float MenuWidth = 268f;
+        const float MenuScale = 0.72f;
 
         static readonly string[] Suggestions =
         {
@@ -49,7 +51,7 @@ namespace FloorPlanViz.Editor
             Heading(card, "Server", "The computer running the Floor Plan backend. It needs to be on the same Wi-Fi as this device.");
             var field = TextField("ServerField", card, "http://192.168.1.10:8000", multiline: false, height: 46f);
             field.keyboardType = TouchScreenKeyboardType.URL;
-            var (_, badge) = LibraryBuilder.Connection(card);
+            var badge = Connection(card);
             var (test, done) = ButtonPair(card, "Test connection", "Done", ButtonStyle.Tinted);
 
             Wire(screen, host, new Vector2(0f, SheetSlide));
@@ -61,30 +63,54 @@ namespace FloorPlanViz.Editor
             return screen;
         }
 
-        public static ActionSheet Actions(Transform root)
+        static ConnectionBadge Connection(Transform parent)
         {
-            var (screen, safe, dismiss) = Overlay<ActionSheet>("ActionSheet", root, Theme.Scrim);
-            var host = BottomHost(safe, 520f, 8);
+            var rect = Node("Connection", parent);
+            Size(rect, height: 26f);
+            Row(rect, Pad(0), 7f);
+            var badge = rect.gameObject.AddComponent<ConnectionBadge>();
+            SerializedWiring.Set(badge, "dot", Circle("Dot", rect, 8f, Theme.TertiaryLabel));
+            SerializedWiring.Set(badge, "label", Label("Label", rect, "Connecting…", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false));
+            return badge;
+        }
 
-            var group = Card("Group", host, 14f, Theme.Surface.WithAlpha(0.97f), clip: true);
-            Column(group, Pad(0), 0f);
-            var title = Label("Title", group, "", TextStyle.Footnote, Theme.SecondaryLabel, TextAlignmentOptions.Center, wrap: false);
-            title.margin = new Vector4(16f, 14f, 16f, 14f);
+        public static PopoverMenu Menu(Transform root)
+        {
+            var (screen, safe, dismiss) = Overlay<PopoverMenu>("Menu", root, Color.black.WithAlpha(0.08f));
+            var middle = Vector2.one * 0.5f;
+            var origin = Place(Node("Origin", safe), middle, middle, middle, Vector2.zero, Vector2.zero);
+            var panel = Place(Node("Panel", origin), middle, middle, Vector2.one, Vector2.zero, new Vector2(MenuWidth, 0f));
+            Fill(panel, Theme.Surface, 14f);
+            DropShadow(panel, 26f, 0.26f);
+            Column(panel, Pad(0), 0f);
+            FitContent(panel, horizontal: false, vertical: true);
+            var list = Card("List", panel, 14f, clip: true);
+            Column(list, Pad(0), 0f);
 
-            var template = SheetButton(group, "Action", FontWeight.Regular);
-            Fill(Place(Node("Separator", template.transform), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, Hairline)), Theme.Separator);
-
-            var cancelCard = Card("CancelCard", host, 14f, clip: true);
-            Column(cancelCard, Pad(0), 0f);
-            var cancel = SheetButton(cancelCard, "Cancel", FontWeight.SemiBold);
-
-            Wire(screen, host, new Vector2(0f, SheetSlide));
-            SerializedWiring.Set(screen, "titleText", title);
-            SerializedWiring.Set(screen, "actionGroup", group);
-            SerializedWiring.Set(screen, "actionTemplate", template);
-            SerializedWiring.Set(screen, "cancelButton", cancel);
+            Wire(screen, panel, Vector2.zero, MenuScale);
+            SerializedWiring.Set(screen, "origin", origin);
+            SerializedWiring.Set(screen, "panel", panel);
+            SerializedWiring.Set(screen, "list", list);
+            SerializedWiring.Set(screen, "rowTemplate", MenuItem(list));
             SerializedWiring.Set(screen, "dismissArea", dismiss);
             return screen;
+        }
+
+        static MenuRow MenuItem(Transform parent)
+        {
+            var rect = Node("Row", parent);
+            Size(rect, height: 48f);
+            var button = Pressable(rect, Fill(rect, Theme.Surface), 0.92f);
+            Row(rect, Pad(16, 14, 0, 0), 10f);
+            var label = Label("Label", rect, "", TextStyle.Body, Theme.Label, wrap: false);
+            Size(label, width: 0f, flexibleWidth: 1f);
+            var icon = Icon("Icon", rect, Icons.Edit, 22f, Theme.Label);
+            var row = rect.gameObject.AddComponent<MenuRow>();
+            SerializedWiring.Set(row, "button", button);
+            SerializedWiring.Set(row, "labelText", label);
+            SerializedWiring.Set(row, "iconText", icon);
+            SerializedWiring.Set(row, "separator", BottomSeparator(rect, 0f));
+            return row;
         }
 
         public static PromptDialog Prompt(Transform root)
@@ -94,6 +120,7 @@ namespace FloorPlanViz.Editor
             var body = Node("Body", card);
             Column(body, Pad(16, 16, 20, 16), 14f);
             var title = Label("Title", body, "Rename", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center);
+            var message = Label("Message", body, "", TextStyle.Footnote, Theme.Label, TextAlignmentOptions.Center);
             var field = TextField("Field", body, "Name", multiline: false, height: 38f, radius: 8f);
 
             Separator(card);
@@ -112,6 +139,7 @@ namespace FloorPlanViz.Editor
 
             Wire(screen, card, Vector2.zero, AlertScale);
             SerializedWiring.Set(screen, "titleText", title);
+            SerializedWiring.Set(screen, "messageText", message);
             SerializedWiring.Set(screen, "field", field);
             SerializedWiring.Set(screen, "cancelButton", cancel);
             SerializedWiring.Set(screen, "confirmButton", confirm);
@@ -236,9 +264,6 @@ namespace FloorPlanViz.Editor
         public static Toast ToastBanner(Transform root)
         {
             var screen = Page<Toast>("Toast", root);
-            var group = screen.GetComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            group.interactable = false;
             var safe = SafeArea(screen.transform);
 
             var host = Place(Node("Host", safe), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
@@ -252,8 +277,14 @@ namespace FloorPlanViz.Editor
             var icon = Icon("Icon", card, Icons.CheckCircle, 22f, Theme.Green);
             var message = Label("Message", card, "", TextStyle.Subhead, Theme.Label);
             Size(message, width: 0f, flexibleWidth: 1f);
+            var action = TextButton("ActionButton", card, "", ButtonStyle.Tinted, height: 34f, radius: 17f);
+            Size(action, width: 88f, height: 34f);
+            var actionLabel = action.GetComponentInChildren<TMP_Text>();
+            actionLabel.fontSize = 15f;
 
             Wire(screen, host, new Vector2(0f, 60f));
+            SerializedWiring.Set(screen, "actionButton", action);
+            SerializedWiring.Set(screen, "actionLabel", actionLabel);
             SerializedWiring.Set(screen, "iconText", icon);
             SerializedWiring.Set(screen, "messageText", message);
             return screen;
@@ -342,16 +373,6 @@ namespace FloorPlanViz.Editor
             var row = Node("Buttons", parent);
             Row(row, Pad(0, 0, 6, 0), 10f, TextAnchor.MiddleCenter, expand: true);
             return (TextButton("SecondaryButton", row, secondary, secondaryStyle), TextButton("PrimaryButton", row, primary, ButtonStyle.Filled));
-        }
-
-        static UButton SheetButton(Transform parent, string label, FontWeight weight)
-        {
-            var button = TextButton(label + "Button", parent, label, ButtonStyle.Plain, height: 56f, radius: 0f);
-            var text = button.GetComponentInChildren<TMP_Text>();
-            text.fontSize = 20f;
-            text.fontWeight = weight;
-            text.characterSpacing = -0.8f;
-            return button;
         }
 
         static void Wire(AppScreen screen, RectTransform panel, Vector2 slideFrom, float scaleFrom = 1f)

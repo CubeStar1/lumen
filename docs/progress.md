@@ -3,6 +3,31 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V13: Lumen, the assistant (2026-12-25)
+
+"Edit with AI" was one instruction in a sheet. It is now a conversation about the plan, on its page and in AR.
+
+- **Backend, `assistant/`:** `agent.py` runs the model with tools for up to 8 rounds; `tools.py` holds the tools, whose docstrings
+  are the prompt; `workbench.py` is the copy of the plan they work on; `digest.py` describes the plan; `conversation.py` runs one answer
+  per plan in the background. The app polls (0.35 s), so an answer survives leaving the page or the app.
+- **Versions** (`versions.py`) replace the one-step `previous.json`. They form a tree: going back never loses anything.
+  `changes.py` says what differs between two versions in plain words.
+- **Chats:** a plan can have many, each in `chats/<id>.json` and each knowing only its own past, which keeps the model's context small.
+  Its title is its first message. The single `chat.json` of the first build is moved in as the first chat when it is next read.
+- **Placing furniture** by request uses the same solver as furnishing (`RoomSolver`), which can now work around standing pieces.
+  `geometry/reshape.py` moves a wall with its doors, the walls that meet it and the furniture against it.
+- **App, `UI/Chat/`:** `ChatView` is a log and a message box, used by the page and by `ArChat`. `Conversation` follows the server,
+  `AssistantFlow` puts changed plans up, compares and changes versions. `EditSheet`, `WorkPill` and `/plans/{id}/edit` are gone.
+- The sample plan is saved to the server the first time something is asked about it (`POST /plans`).
+
+Checked: 205 backend and 182 EditMode tests, and in the Editor with a scripted model at iPad and iPhone sizes and in simulated AR.
+The user has tried it with the real model, before there were several chats.
+
+Gotchas:
+- Only a change of walls may go through `prepare_floor`: cleaning a saved floor again can shift other rooms slightly.
+- Plans with `derive_walls` true can't have a wall moved; the tool points the model to `redraw_floor`.
+- An `AppScreen`'s `slidingPanel` must not be something `DetailLayout` resizes, or it springs back to its first position.
+
 ## V12: the plan page as a workspace (2026-12-25)
 
 Checked in the Editor at iPad (both ways up) and iPhone sizes against a stand-in server, **not yet on a device**.

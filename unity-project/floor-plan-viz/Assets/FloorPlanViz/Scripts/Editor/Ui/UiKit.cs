@@ -346,6 +346,20 @@ namespace FloorPlanViz.Editor
             return button;
         }
 
+        /// <summary>A text field without a background of its own, which grows with what is typed. Return sends; the caller listens to onSubmit.</summary>
+        public static TMP_InputField GrowingTextField(string name, Transform parent, Color ink, Color faint)
+        {
+            const float line = 22f;
+            var field = TextField(name, parent, "", multiline: true, height: line);
+            field.GetComponent<Image>().color = Color.clear;
+            field.lineType = TMP_InputField.LineType.MultiLineSubmit;
+            Stretch(field.textViewport);
+            field.textComponent.color = ink;
+            field.placeholder.color = faint;
+            field.gameObject.AddComponent<GrowingField>();
+            return field;
+        }
+
         public static TMP_InputField TextField(string name, Transform parent, string placeholder, bool multiline, float height, float radius = 10f)
         {
             var rect = Node(name, parent);

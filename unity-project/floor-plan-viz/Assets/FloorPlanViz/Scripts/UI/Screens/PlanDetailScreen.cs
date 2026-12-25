@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using FloorPlanViz.Data;
+using FloorPlanViz.Model;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -10,7 +11,7 @@ namespace FloorPlanViz.UI
 {
     /// <summary>
     /// A plan's page: its 3D model, floor plan or original drawing, beside a panel of details. Picking a room, in the picture or in the list,
-    /// brings it forward in both.
+    /// brings it forward in both. The panel gives way to the conversation with the assistant, whose message box is always at hand.
     /// </summary>
     public sealed class PlanDetailScreen : AppScreen
     {
@@ -35,9 +36,14 @@ namespace FloorPlanViz.UI
         [SerializeField] UploadedPicture original;
         [SerializeField] OverviewPanel overview;
         [SerializeField] RoomPanel roomPanel;
-        [SerializeField] CanvasGroup panelGroup;
         [SerializeField] Button viewButton;
-        [SerializeField] Button editButton;
+        [SerializeField] ChatView chat;
+        [SerializeField] ChatPanel chatPanel;
+        [SerializeField] ChatsPanel chatsPanel;
+        [SerializeField] VersionsPanel versionsPanel;
+        [SerializeField] CompareBar compareBar;
+        [SerializeField] GameObject ideasRow;
+        [SerializeField] ChatOption ideaTemplate;
 
         enum View
         {
@@ -50,16 +56,29 @@ namespace FloorPlanViz.UI
         PlanDocument shown;
         int shownLevel;
         (int level, RoomData room)? picked;
+        VersionLog versions;
+        RowPool<ChatOption> ideas;
 
         public event Action BackRequested;
         public event Action<RectTransform> MoreRequested;
         public event Action ViewRequested;
-        public event Action EditRequested;
 
         /// <summary>Asks for furniture in the empty rooms of the level with this index, or of every level.</summary>
         public event Action<int?> FurnishRequested;
 
         public event Action<RectTransform> FurnitureMenuRequested;
+
+        /// <summary>The list of the plan's versions is wanted; it is given back with <see cref="ShowVersions"/>.</summary>
+        public event Action VersionsRequested;
+
+        public event Action<int> VersionPicked;
+
+        /// <summary>The list of the plan's chats is wanted; it is given back with <see cref="ShowChats"/>.</summary>
+        public event Action ChatsRequested;
+
+        public event Action NewChatRequested;
+        public event Action<ChatSummary> ChatPicked;
+        public event Action<ChatSummary> ChatDeleteRequested;
 
         /// <summary>The original drawing has been tapped, to be seen larger.</summary>
         public event Action<Texture> PictureOpened;
@@ -74,8 +93,14 @@ namespace FloorPlanViz.UI
         /// <summary>The level on show, or the lowest while all of them are.</summary>
         int NearestLevel => Mathf.Max(shownLevel, 0);
 
-        /// <summary>The index of the level a change should apply to, as the backend numbers it.</summary>
-        public int EditedLevel => levels[picked?.level ?? NearestLevel].Index;
+        public ChatView Chat => chat;
+
+        public CompareBar CompareBar => compareBar;
+
+        /// <summary>What a message is about: the room that is picked out, or the level on show, as the backend numbers it.</summary>
+        public (int? level, RoomRef room) Subject => picked is { } pick
+            ? (levels[pick.level].Index, new RoomRef { Level = levels[pick.level].Index, Id = pick.room.Id, Name = RoomLabel.TitleCase(pick.room.Name) })
+            : (shownLevel == AllLevels ? null : levels[shownLevel].Index, null);
 
         /// <summary>Where the plan's picture sits on the page.</summary>
         public RectTransform PictureArea => (RectTransform)preview.transform;
@@ -87,7 +112,6 @@ namespace FloorPlanViz.UI
             backButton.onClick.AddListener(() => BackRequested?.Invoke());
             moreButton.onClick.AddListener(() => MoreRequested?.Invoke((RectTransform)moreButton.transform));
             viewButton.onClick.AddListener(() => ViewRequested?.Invoke());
-            editButton.onClick.AddListener(() => EditRequested?.Invoke());
             levelPicker.Changed += segment => ShowLevel(segment == 0 ? AllLevels : levels.Count - segment);
             viewPicker.Changed += _ => ShowView();
             original.Opened += picture => PictureOpened?.Invoke(picture);
@@ -102,6 +126,33 @@ namespace FloorPlanViz.UI
             overview.FurnitureMenuRequested += button => FurnitureMenuRequested?.Invoke(button);
             roomPanel.BackRequested += () => Pick(null);
             roomPanel.StepRequested += Step;
+
+            layout.Arranged += () =>
+            {
+                ShowToolbar();
+                ShowIdeas();
+            };
+            chat.Composer.Focused += () =>
+            {
+                OpenChat();
+                layout.RaiseSheet();
+            };
+            chat.Said += _ =>
+            {
+                OpenChat();
+                layout.LowerSheet();
+            };
+            chat.Composer.SubjectCleared += () => Pick(null);
+            chatPanel.CloseRequested += CloseChat;
+            chatPanel.VersionsRequested += () => VersionsRequested?.Invoke();
+            chatPanel.ChatsRequested += () => ChatsRequested?.Invoke();
+            chatPanel.NewRequested += () => NewChatRequested?.Invoke();
+            chatsPanel.BackRequested += () => chatsPanel.SetVisible(false);
+            chatsPanel.NewRequested += () => NewChatRequested?.Invoke();
+            chatsPanel.Picked += summary => ChatPicked?.Invoke(summary);
+            chatsPanel.DeleteRequested += summary => ChatDeleteRequested?.Invoke(summary);
+            versionsPanel.BackRequested += () => versionsPanel.SetVisible(false);
+            versionsPanel.Picked += version => VersionPicked?.Invoke(version);
         }
 
         void OnDisable() => original.Release();
@@ -114,8 +165,12 @@ namespace FloorPlanViz.UI
             cover.Picture = picture;
             toolbar.Restore();
             layout.LowerSheet();
-            SetWorking(false);
             Forget();
+            chatPanel.Cut(false);
+            chatsPanel.Cut(false);
+            versionsPanel.Cut(false);
+            compareBar.Cut(false);
+            layout.IsChatting = false;
             Load(document, document.Plan.Geometry.Levels.Count > 1 ? AllLevels : 0);
             overview.JumpToTop();
         }
@@ -125,16 +180,17 @@ namespace FloorPlanViz.UI
         {
             cover.Picture = null;
             var before = picked;
-            Forget();
-            Load(document, shownLevel);
-            if (before is not { } last || last.level >= levels.Count)
-                return;
-            var same = levels[last.level].Rooms.FirstOrDefault(r => r.Id == last.room.Id);
+            picked = null;
+            outline.Highlighted = null;
+            Load(document, shownLevel, isChange: true);
+            var same = before is { } last && last.level < levels.Count ? levels[last.level].Rooms.FirstOrDefault(r => r.Id == last.room.Id) : null;
             if (same != null)
-                Pick((last.level, same));
+                Pick((before.Value.level, same));
+            else if (before != null)
+                roomPanel.SetVisible(false);
         }
 
-        void Load(PlanDocument document, int level)
+        void Load(PlanDocument document, int level, bool isChange = false)
         {
             shown = document;
             var geometry = document.Plan.Geometry;
@@ -144,25 +200,116 @@ namespace FloorPlanViz.UI
             levelPicker.gameObject.SetActive(IsBuilding);
             levelPicker.SetSegments(levels.Select(l => Format.LevelLabel(l.Name)).Append("All").Reverse().ToList(), level == AllLevels ? 0 : levels.Count - level);
             viewPicker.SetSegments(document.HasImage ? ViewsWithOriginal : Views, viewPicker.Selected);
-            preview.Show(geometry, makesEntrance: cover.Picture == null);
+            if (isChange)
+                preview.Replace(geometry);
+            else
+                preview.Show(geometry, makesEntrance: cover.Picture == null);
             ShowLevel(level);
             ShowView();
         }
 
         public void SetName(string name) => overview.SetName(name);
 
-        /// <summary>Holds the panel while a change to the plan is worked out.</summary>
-        public void SetWorking(bool working)
+        /// <summary>The sample plan has been given a place on the server, and can now do what other plans can.</summary>
+        public void ShowSaved()
         {
-            panelGroup.interactable = !working;
-            panelGroup.alpha = working ? 0.5f : 1f;
+            moreButton.gameObject.SetActive(true);
+            overview.Show(shown, ShownLevels(), IsBuilding);
+        }
+
+        public void ShowChat(IReadOnlyList<ChatMessage> messages, string title, int version)
+        {
+            chat.Show(messages, version);
+            chatPanel.SetTitle(title);
+        }
+
+        public void ShowChats(IReadOnlyList<ChatSummary> chats, string current) => chatsPanel.Show(chats, current);
+
+        public void ShowVersions(VersionLog log)
+        {
+            versions = log;
+            OpenChat();
+            versionsPanel.Show(log);
+        }
+
+        /// <summary>Ticks the version that is on show, if the list of them is open.</summary>
+        public void MarkVersion(int version)
+        {
+            if (!versionsPanel.IsVisible)
+                return;
+            versions.Current = version;
+            versionsPanel.Show(versions);
+        }
+
+        /// <summary>Clears the way to look at the model, with a switch for the two plans to compare.</summary>
+        public void BeginComparison()
+        {
+            viewPicker.Select((int)View.Model, notify: true);
+            layout.LowerSheet();
+            compareBar.Open();
+        }
+
+        /// <summary>Moves in on a room of the level with this index, unless one is picked out already.</summary>
+        public void GoToRoom(int levelIndex, string roomId)
+        {
+            var level = levels.FindIndex(l => l.Index == levelIndex);
+            var room = level < 0 ? null : levels[level].Rooms.FirstOrDefault(r => r.Id == roomId);
+            if (room != null && picked == null)
+                Pick((level, room));
+        }
+
+        /// <summary>A phone has no room for the model's toolbar beside a conversation.</summary>
+        void ShowToolbar() => toolbar.gameObject.SetActive(Selected == View.Model && !(layout.IsSheet && chatPanel.IsVisible));
+
+        void ShowIdeas() => ideasRow.SetActive(!chatPanel.IsVisible && !layout.IsSheet);
+
+        /// <summary>Brings the chat to the front, over the plan's details and the lists of chats and versions.</summary>
+        public void OpenChat()
+        {
+            chatPanel.SetVisible(true);
+            chatsPanel.SetVisible(false);
+            versionsPanel.SetVisible(false);
+            layout.IsChatting = true;
+            ShowSubject();
+        }
+
+        void CloseChat()
+        {
+            chatPanel.SetVisible(false);
+            chatsPanel.SetVisible(false);
+            versionsPanel.SetVisible(false);
+            layout.IsChatting = false;
+            layout.LowerSheet();
+            ShowSubject();
+            if (picked is { } pick)
+                roomPanel.Show(pick.room, levels[pick.level], IsBuilding);
+            else
+                roomPanel.SetVisible(false);
+        }
+
+        /// <summary>Says what the next message would be about, with a few ideas for it.</summary>
+        void ShowSubject()
+        {
+            var composer = chat.Composer;
+            if (picked is { } pick)
+                composer.SetSubject(RoomStyle.Icon(pick.room.Type), RoomLabel.TitleCase(pick.room.Name), isRoom: true);
+            else if (shownLevel == AllLevels || !IsBuilding)
+                composer.SetSubject(Icons.Home, IsBuilding ? "Whole building" : "Whole plan", isRoom: false);
+            else
+                composer.SetSubject(Icons.Layers, levels[shownLevel].Name, isRoom: false);
+
+            var texts = ChatIdeas.For(shown.Plan.Geometry, picked?.room);
+            chat.ShowIdeas(texts);
+            ideas ??= new RowPool<ChatOption>(ideaTemplate);
+            ideas.Show(texts, (row, text, _) => row.Bind(text, true, chat.Say));
+            ShowIdeas();
         }
 
         void ShowView()
         {
             var isModel = Selected == View.Model;
             preview.SetShown(isModel);
-            toolbar.gameObject.SetActive(isModel);
+            ShowToolbar();
             cover.gameObject.SetActive(isModel);
             original.gameObject.SetActive(Selected == View.Original);
             if (Selected != View.Plan)
@@ -192,6 +339,7 @@ namespace FloorPlanViz.UI
             if (shown.HasImage)
                 PointToOriginal(shown.Id, shown.HasLevelImages ? levels[first].Index : null);
             DressModel();
+            ShowSubject();
         }
 
         List<(int index, LevelGeometry level)> ShownLevels() =>
@@ -239,11 +387,13 @@ namespace FloorPlanViz.UI
             DressModel();
             if (preview.IsReady)
                 preview.Bring(choice?.level ?? 0, choice?.room);
-            if (choice is { } room)
-            {
-                roomPanel.Show(room.room, levels[room.level], IsBuilding);
+            ShowSubject();
+            if (choice != null)
                 layout.LowerSheet();
-            }
+            if (chatPanel.IsVisible)
+                return;
+            if (choice is { } room)
+                roomPanel.Show(room.room, levels[room.level], IsBuilding);
             else
                 roomPanel.SetVisible(false);
         }

@@ -1,7 +1,11 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 
+from shapely.geometry import Point as ShapelyPoint
+from shapely.geometry import Polygon
+
 from floorplan.geometry.vec import Vec, add, dot, length, normalized, scale, sub, vec
-from floorplan.models import EXTERIOR, Opening, OpeningSpec, OpeningType, Wall
+from floorplan.models import EXTERIOR, Opening, OpeningSpec, OpeningType, Room, RoomSpec, Wall
 
 MAX_DISTANCE = 0.4
 MISMATCH_PENALTY = 0.25
@@ -11,6 +15,7 @@ MAX_WIDTH = 3.0
 DOOR_HEAD = 2.1
 WINDOW_SILL = 0.9
 WINDOW_HEAD = 2.1
+PROBE = 0.3
 
 
 @dataclass(frozen=True)
@@ -40,6 +45,25 @@ def attach_openings(
     for wall in walls:
         wall.openings.sort(key=lambda o: o.offset)
     return warnings
+
+
+def rooms_beside(rooms: Sequence[Room | RoomSpec], walls: list[Wall]) -> dict[str, list[str]]:
+    """The rooms on either side of every opening that is on a wall. The outside is left out."""
+    outlines = {r.id: Polygon([vec(p) for p in r.polygon]) for r in rooms if len(r.polygon) >= 3}
+    beside: dict[str, list[str]] = {}
+    for wall in walls:
+        start = vec(wall.start)
+        along = normalized(sub(vec(wall.end), start))
+        reach = wall.thickness / 2 + PROBE
+        for opening in wall.openings:
+            centre = add(start, scale(along, opening.offset))
+            spots = [add(centre, scale((-along[1], along[0]), side)) for side in (reach, -reach)]
+            found = [
+                next((i for i, o in outlines.items() if o.covers(ShapelyPoint(spot))), None)
+                for spot in spots
+            ]
+            beside[opening.id] = [room for room in found if room is not None]
+    return beside
 
 
 def _best_wall(

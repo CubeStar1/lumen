@@ -31,6 +31,31 @@ class NothingToUndoError(FloorPlanError):
         super().__init__("There is no change to undo.")
 
 
+class VersionNotFoundError(FloorPlanError):
+    def __init__(self, version: int):
+        super().__init__(f"The plan has no version {version}.")
+
+
+class PlanChangedError(FloorPlanError):
+    def __init__(self):
+        super().__init__("The plan was changed in the meantime, so this was not saved.")
+
+
+class AssistantBusyError(FloorPlanError):
+    def __init__(self):
+        super().__init__("The assistant is still working on this plan.")
+
+
+class ChatNotFoundError(FloorPlanError):
+    def __init__(self, chat_id: str):
+        super().__init__(f"The plan has no conversation with id '{chat_id}'.")
+
+
+class MessageNotFoundError(FloorPlanError):
+    def __init__(self, message_id: str):
+        super().__init__(f"No message with id '{message_id}'.")
+
+
 class LevelNotFoundError(FloorPlanError):
     def __init__(self, level: int):
         super().__init__(f"The plan has no level {level}.")

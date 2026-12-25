@@ -5,11 +5,14 @@ import pytest
 from factories import two_room_drawing
 from fastapi.testclient import TestClient
 from PIL import Image
+from test_assistant import ScriptedChat, rename, says
 from test_service import ScriptedModel
 
+from floorplan.assistant.agent import Assistant
+from floorplan.assistant.conversation import Conversations
 from floorplan.config import Settings, get_settings
 from floorplan.furniture.furnish import FurnishPlan
-from floorplan.main import app, get_service, get_store
+from floorplan.main import app, get_conversations, get_service, get_store
 from floorplan.service import PlanService, from_spec, single_floor
 from floorplan.store import PlanStore
 
@@ -126,7 +129,7 @@ def test_each_level_keeps_the_photo_it_was_read_from(client, two_rooms, tmp_path
     plan = from_spec(single_floor(two_rooms))
     saved = store.create(plan, image=b"whole", level_images=[b"ground", b"first"])
 
-    assert store.replace_plan(saved.id, plan).has_level_images
+    assert store.replace_plan(saved.id, plan, "Changed").has_level_images
     images = [store.image_path(saved.id, level).read_bytes() for level in (0, 1, 2, None)]
     assert images == [b"ground", b"first", b"whole", b"whole"]
 
@@ -139,20 +142,30 @@ def test_a_photo_job_saves_every_photo(client):
     assert client.get(f"/plans/{job['plan_id']}").json()["has_level_images"]
 
 
-def test_the_last_change_can_be_undone_once(client):
+def test_changes_are_kept_as_versions_that_can_be_gone_back_to(client):
     plan_id = upload(client)["id"]
     app.dependency_overrides[get_service] = shelf_service
-    drawn = client.get(f"/plans/{plan_id}").json()["plan"]
-    furnished = client.post(f"/plans/{plan_id}/furnish", json={}).json()["plan"]
+    drawn = client.get(f"/plans/{plan_id}").json()
+    furnished = client.post(f"/plans/{plan_id}/furnish", json={}).json()
     client.patch(f"/plans/{plan_id}", json={"name": "Flat"})
 
     undone = client.post(f"/plans/{plan_id}/undo").json()
+    log = client.get(f"/plans/{plan_id}/versions").json()
 
-    assert furnished != drawn
-    assert undone["plan"] == drawn
+    assert (drawn["can_undo"], furnished["can_undo"], undone["can_undo"]) == (False, True, False)
+    assert undone["plan"] == drawn["plan"]
     assert undone["name"] == "Flat"
-    assert client.get(f"/plans/{plan_id}").json()["plan"] == drawn
     assert client.post(f"/plans/{plan_id}/undo").status_code == 409
+    assert log["current"] == 1
+    assert [v["label"] for v in log["versions"]] == ["Original", "Furnished the empty rooms"]
+    assert log["versions"][1]["changes"][0]["items"] == [{"kind": "added", "label": "Bookshelf"}]
+    assert client.get(f"/plans/{plan_id}/versions/2").json() == furnished["plan"]
+    assert client.get(f"/plans/{plan_id}/versions/9").status_code == 404
+
+    restored = client.post(f"/plans/{plan_id}/versions/2/restore").json()
+
+    assert (restored["version"], restored["can_undo"]) == (2, True)
+    assert restored["plan"] == furnished["plan"]
 
 
 def test_unknown_or_malformed_ids_are_not_found(client):
@@ -160,13 +173,31 @@ def test_unknown_or_malformed_ids_are_not_found(client):
     assert client.get("/plans/..%2Fsecret").status_code in (404, 422)
 
 
-def test_edit_saved_plan_updates_it(client):
+def test_a_plan_can_be_talked_about(client, tmp_path):
+    chat = ScriptedChat(rename("Studio"), says("It is a studio now."))
+    assistant = Assistant(chat, PlanService(ScriptedModel()))
+    chats = Conversations(app.dependency_overrides[get_store](), assistant)
+    app.dependency_overrides[get_conversations] = lambda: chats
     plan_id = upload(client)["id"]
 
-    response = client.post(f"/plans/{plan_id}/edit", json={"instruction": "add a window"})
+    sent = client.post(f"/plans/{plan_id}/chats", json={"text": "Call it studio"})
+    answer = sent.json()["messages"][1]
+    chat = f"/plans/{plan_id}/chats/{sent.json()['id']}"
+    for _ in range(200):
+        answer = client.get(f"{chat}/{answer['id']}").json()
+        if answer["state"] != "running":
+            break
+        time.sleep(0.01)
 
-    assert response.status_code == 200
-    assert response.json()["id"] == plan_id
+    assert sent.status_code == 202
+    assert (answer["text"], answer["version"]) == ("It is a studio now.", 2)
+    assert client.get(f"/plans/{plan_id}").json()["version"] == 2
+    assert client.post(chat, json={"text": "Thanks"}).json()["id"] == sent.json()["id"]
+    assert client.get(chat).json()["title"] == "Call it studio"
+    assert client.get(f"{chat}/0123456789ab").status_code == 404
+    assert client.delete(chat).status_code == 204
+    assert client.get(chat).status_code == 404
+    assert client.get(f"/plans/{plan_id}/chats").json() == []
 
 
 def shelf_service() -> PlanService:
@@ -193,26 +224,15 @@ def test_saved_plan_can_be_furnished_and_cleared(client):
     assert client.get(f"/plans/{plan_id}").json()["plan"] == cleared["plan"]
 
 
-def test_edit_unsaved_plan_round_trips_the_spec(client, two_rooms):
-    payload = {
-        "spec": single_floor(two_rooms).model_dump(mode="json"),
-        "instruction": "add a window",
-    }
+def test_the_sample_plan_can_be_saved(client, two_rooms):
+    spec = single_floor(two_rooms).model_dump(mode="json")
 
-    response = client.post("/plans/edit", json=payload)
+    saved = client.post("/plans", json={"spec": spec, "name": "Sample plan"})
 
-    assert response.status_code == 200
-    assert response.json()["spec"]["levels"][0]["floor"]["rooms"][0]["id"] == "r1"
-
-
-def test_edit_of_a_missing_level_is_not_found(client, two_rooms):
-    payload = {
-        "spec": single_floor(two_rooms).model_dump(mode="json"),
-        "instruction": "add a window",
-        "level": 3,
-    }
-
-    assert client.post("/plans/edit", json=payload).status_code == 404
+    assert saved.status_code == 201
+    assert saved.json()["name"] == "Sample plan"
+    assert not saved.json()["has_image"]
+    assert client.get(f"/plans/{saved.json()['id']}").json()["plan"] == saved.json()["plan"]
 
 
 def test_jobs_parse_in_the_background_and_save_the_plan(client):

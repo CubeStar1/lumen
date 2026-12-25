@@ -2,18 +2,26 @@ import json
 import re
 import shutil
 import threading
-import uuid
 from collections.abc import Collection, Sequence
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
 
-from floorplan.errors import NothingToUndoError, PlanNotFoundError
+from floorplan.assistant.chat import Chat, Message, new_id
+from floorplan.errors import (
+    ChatNotFoundError,
+    NothingToUndoError,
+    PlanChangedError,
+    PlanNotFoundError,
+)
 from floorplan.legacy import upgrade_record
 from floorplan.models import BuildingKind, PlanRecord, PlanResponse, PlanSummary, RoomType
+from floorplan.versions import PlanVersions, VersionLog, write_json
 
 RECORD = "record.json"
-PREVIOUS = "previous.json"
+CHATS = "chats"
+ONLY_CHAT = "chat.json"
+VERSIONS = "versions"
 IMAGE = "image.jpg"
 THUMBNAIL = "thumbnail.jpg"
 ANSWERS = "answers.json"
@@ -35,14 +43,15 @@ class PlanStore:
         thumbnail: bytes | None = None,
         answers: str | None = None,
         level_images: Sequence[bytes] = (),
+        name: str | None = None,
     ) -> PlanRecord:
         """Saves a new plan. `answers` is the model's raw reading, kept so the plan can be
         rebuilt later without asking the model again. `level_images` holds the photo each level
         was read from, when they were photographed one by one."""
         now = datetime.now(UTC)
-        plan_id = uuid.uuid4().hex[:12]
+        plan_id = new_id()
         with self._lock:
-            name = distinct_name(default_name(plan), {s.name for s in self.summaries()})
+            name = distinct_name(name or default_name(plan), {s.name for s in self.summaries()})
             record = _record(plan_id, name, now, now, image is not None, bool(level_images), plan)
             folder = self._root / plan_id
             folder.mkdir(parents=True)
@@ -54,7 +63,7 @@ class PlanStore:
                 (folder / _level_image(level)).write_bytes(level_image)
             if answers is not None:
                 (folder / ANSWERS).write_text(answers, "utf-8")
-            _write(folder / RECORD, record)
+            write_json(folder / RECORD, record)
         return record
 
     def summaries(self) -> list[PlanSummary]:
@@ -69,27 +78,89 @@ class PlanStore:
     def get(self, plan_id: str) -> PlanRecord:
         return self._read(plan_id)
 
-    def replace_plan(self, plan_id: str, plan: PlanResponse) -> PlanRecord:
-        """Saves a changed plan, keeping the one it replaces for `undo`."""
+    def replace_plan(
+        self, plan_id: str, plan: PlanResponse, label: str, base: int | None = None
+    ) -> PlanRecord:
+        """Saves a changed plan as a new version. With `base`, only if that is still the current
+        version."""
         with self._lock:
             current = self._read(plan_id)
-            folder = self._folder(plan_id)
-            _write(folder / PREVIOUS, current)
-            record = _with_plan(current, plan)
-            _write(folder / RECORD, record)
-        return record
+            versions = self._versions(plan_id)
+            log = versions.log(current)
+            if base is not None and base != log.current:
+                raise PlanChangedError()
+            log = versions.add(current, plan, label)
+            return self._show(current, plan, log)
 
     def undo(self, plan_id: str) -> PlanRecord:
-        """Puts back the plan as it was before its last change. Only one change is remembered."""
+        """Goes back to the version the current one was made from."""
         with self._lock:
             current = self._read(plan_id)
-            folder = self._folder(plan_id)
-            if not (folder / PREVIOUS).exists():
+            parent = self._versions(plan_id).log(current).parent
+            if parent is None:
                 raise NothingToUndoError()
-            record = _with_plan(current, _load(folder / PREVIOUS).plan)
-            _write(folder / RECORD, record)
-            (folder / PREVIOUS).unlink()
+            return self._go_to(current, parent)
+
+    def restore(self, plan_id: str, version: int) -> PlanRecord:
+        with self._lock:
+            return self._go_to(self._read(plan_id), version)
+
+    def versions(self, plan_id: str) -> VersionLog:
+        return self._versions(plan_id).log(self._read(plan_id))
+
+    def version(self, plan_id: str, version: int) -> PlanResponse:
+        return self._versions(plan_id).plan(self._read(plan_id), version)
+
+    def chats(self, plan_id: str) -> list[Chat]:
+        """The plan's conversations, the latest first."""
+        with self._lock:
+            chats = [_load_chat(path) for path in self._chats(plan_id).glob("*.json")]
+        return sorted(chats, key=lambda chat: chat.updated_at, reverse=True)
+
+    def chat(self, plan_id: str, chat_id: str) -> Chat:
+        with self._lock:
+            path = self._chats(plan_id) / f"{chat_id}.json"
+            if not path.exists():
+                raise ChatNotFoundError(chat_id)
+            return _load_chat(path)
+
+    def add_message(self, plan_id: str, chat_id: str, message: Message) -> None:
+        """Adds to a conversation, which starts with its first message."""
+        with self._lock:
+            path = self._chats(plan_id) / f"{chat_id}.json"
+            chat = _load_chat(path) if path.exists() else Chat(id=chat_id)
+            chat.messages.append(message)
+            path.parent.mkdir(exist_ok=True)
+            write_json(path, chat)
+
+    def delete_chat(self, plan_id: str, chat_id: str) -> None:
+        with self._lock:
+            (self._chats(plan_id) / f"{chat_id}.json").unlink(missing_ok=True)
+
+    def _chats(self, plan_id: str) -> Path:
+        """The folder of a plan's conversations. A plan used to have only one, in a file of its
+        own, which becomes the first of them."""
+        plan = self._folder(plan_id)
+        folder = plan / CHATS
+        if (plan / ONLY_CHAT).exists():
+            folder.mkdir(exist_ok=True)
+            (plan / ONLY_CHAT).replace(folder / f"{new_id()}.json")
+        return folder
+
+    def _go_to(self, current: PlanRecord, version: int) -> PlanRecord:
+        versions = self._versions(current.id)
+        plan = versions.plan(current, version)
+        return self._show(current, plan, versions.go_to(current, version))
+
+    def _show(self, current: PlanRecord, plan: PlanResponse, log: VersionLog) -> PlanRecord:
+        record = _with_plan(current, plan).model_copy(
+            update={"version": log.current, "can_undo": log.parent is not None}
+        )
+        write_json(self._folder(current.id) / RECORD, record)
         return record
+
+    def _versions(self, plan_id: str) -> PlanVersions:
+        return PlanVersions(self._folder(plan_id) / VERSIONS)
 
     def rename(self, plan_id: str, name: str) -> PlanRecord:
         """Changes the name only: the plan itself is no newer, so it keeps its place in the list."""
@@ -120,7 +191,7 @@ class PlanStore:
     def _update(self, plan_id: str, change) -> PlanRecord:
         with self._lock:
             record = change(self._read(plan_id))
-            _write(self._folder(plan_id) / RECORD, record)
+            write_json(self._folder(plan_id) / RECORD, record)
         return record
 
     def _read(self, plan_id: str) -> PlanRecord:
@@ -192,14 +263,12 @@ def _with_plan(record: PlanRecord, plan: PlanResponse) -> PlanRecord:
     )
 
 
+def _load_chat(path: Path) -> Chat:
+    return Chat.model_validate({**json.loads(path.read_text("utf-8")), "id": path.stem})
+
+
 def _load(path: Path) -> PlanRecord:
     return PlanRecord.model_validate(upgrade_record(json.loads(path.read_text("utf-8"))))
-
-
-def _write(path: Path, record: PlanRecord) -> None:
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(record.model_dump_json(), "utf-8")
-    temporary.replace(path)
 
 
 def _now() -> datetime:

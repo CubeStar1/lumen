@@ -19,6 +19,8 @@ namespace FloorPlanViz.UI
         const float StopSpeed = 6f;
         const float MaxSpeed = 7000f;
         const float WheelSpeed = 420f;
+        const float FollowRate = 14f;
+        const float NearEnd = 40f;
 
         readonly Queue<(float time, float position)> samples = new();
         float position;
@@ -26,6 +28,10 @@ namespace FloorPlanViz.UI
         float dragStart;
         float pointerStart;
         bool isDragging;
+        bool followsEnd;
+
+        [Tooltip("Stays at the end as the content grows, like a conversation, unless the user has scrolled away from it.")]
+        [SerializeField] bool keepsEnd;
 
         /// <summary>The finger has let go, with the content pulled this far below its top.</summary>
         public event Action<float> Released;
@@ -39,6 +45,17 @@ namespace FloorPlanViz.UI
         float Limit => Mathf.Max(0f, content.rect.height - viewport.rect.height);
 
         float Within(float place) => Mathf.Clamp(place, -TopInset, Limit);
+
+        /// <summary>Goes to the end of the content, and stays there as it grows.</summary>
+        public void GoToEnd(bool animate)
+        {
+            followsEnd = true;
+            speed = 0f;
+            if (animate)
+                return;
+            position = Limit;
+            Place();
+        }
 
         public void JumpToTop()
         {
@@ -57,6 +74,7 @@ namespace FloorPlanViz.UI
             if (eventData.button != PointerEventData.InputButton.Left || !TryLocate(eventData, out pointerStart))
                 return;
             isDragging = true;
+            followsEnd = false;
             speed = 0f;
             dragStart = Unstretch(content.anchoredPosition.y);
             samples.Clear();
@@ -79,6 +97,7 @@ namespace FloorPlanViz.UI
             var oldest = samples.Peek();
             var elapsed = Time.unscaledTime - oldest.time;
             speed = elapsed > 0.001f ? Mathf.Clamp((position - oldest.position) / elapsed, -MaxSpeed, MaxSpeed) : 0f;
+            followsEnd = keepsEnd && speed >= 0f && position > Limit - NearEnd;
             Released?.Invoke(-position);
         }
 
@@ -86,6 +105,7 @@ namespace FloorPlanViz.UI
         {
             position = content.anchoredPosition.y;
             speed -= eventData.scrollDelta.y * WheelSpeed;
+            followsEnd = false;
         }
 
         protected override void OnDisable()
@@ -102,6 +122,12 @@ namespace FloorPlanViz.UI
             if (isDragging)
             {
                 Record();
+                return;
+            }
+
+            if (followsEnd)
+            {
+                FollowEnd();
                 return;
             }
 
@@ -124,6 +150,16 @@ namespace FloorPlanViz.UI
                 if (Mathf.Abs(speed) < StopSpeed)
                     speed = 0f;
             }
+            Place();
+        }
+
+        void FollowEnd()
+        {
+            if (Mathf.Approximately(position, Limit))
+                return;
+            position = Mathf.Lerp(position, Limit, 1f - Mathf.Exp(-FollowRate * Time.unscaledDeltaTime));
+            if (Mathf.Abs(position - Limit) < 0.5f)
+                position = Limit;
             Place();
         }
 

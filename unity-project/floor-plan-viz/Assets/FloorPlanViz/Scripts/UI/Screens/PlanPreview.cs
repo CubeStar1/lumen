@@ -38,6 +38,7 @@ namespace FloorPlanViz.UI
         float speed;
         float? tapWaitsUntil;
         bool rises;
+        bool keepsView;
         bool isTap;
 
         /// <summary>A new model has been built and is about to be seen.</summary>
@@ -83,10 +84,22 @@ namespace FloorPlanViz.UI
         /// </summary>
         public void Show(BuildingGeometry geometry, bool makesEntrance)
         {
-            rises = makesEntrance;
+            (rises, keepsView) = (makesEntrance, false);
             wanted = geometry;
             image.enabled = false;
             group.alpha = 0f;
+        }
+
+        /// <summary>Puts a changed version of the model in place of the one that is up, seen from the same side.</summary>
+        public void Replace(BuildingGeometry geometry)
+        {
+            if (!IsReady)
+            {
+                Show(geometry, makesEntrance: false);
+                return;
+            }
+            (rises, keepsView) = (false, true);
+            wanted = geometry;
         }
 
         /// <summary>Puts the model on or off the page. While it is off, nothing is spent on drawing it.</summary>
@@ -120,7 +133,7 @@ namespace FloorPlanViz.UI
         void Begin()
         {
             var (width, height) = Pixels();
-            stage.ShowPreview(wanted, width, height, rises);
+            stage.ShowPreview(wanted, width, height, rises, keepsView);
             image.texture = stage.Preview;
             image.enabled = true;
             wanted = null;

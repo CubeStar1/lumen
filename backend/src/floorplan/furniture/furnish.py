@@ -6,10 +6,10 @@ is left out with a warning if it still doesn't fit.
 """
 
 import math
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from itertools import product
+from itertools import count, product
 
 from pydantic import BaseModel, Field
 from shapely.geometry import Point as ShapelyPoint
@@ -17,7 +17,7 @@ from shapely.geometry import Polygon
 
 from floorplan.furniture.catalog import CATALOG, COUNTERS, INSETS, KITCHEN_RUN, Item
 from floorplan.furniture.fit import set_into
-from floorplan.furniture.footprint import Footprint, degrees
+from floorplan.furniture.footprint import Footprint, degrees, footprint_of
 from floorplan.furniture.shell import Gap, Shell, Side, shell_of
 from floorplan.geometry.build import build_walls, can_furnish
 from floorplan.geometry.vec import Vec, add, dot, point, scale, sub, vec
@@ -129,13 +129,11 @@ def furnish(
         if shell is None:
             warnings.append(f"Furniture was suggested for an unknown room, {layout.room}.")
             continue
-        solver = _RoomSolver(shell)
+        solver = RoomSolver(shell)
         for item in layout.items:
             solver.add(item)
-        for piece in filter(None, solver.pieces):
-            fixture_id = _free_id(taken)
-            taken.add(fixture_id)
-            fixtures.append(_fixture(fixture_id, piece))
+        fixtures += solver.fixtures(taken, FixtureSource.SUGGESTED)
+        taken = {f.id for f in fixtures}
         if solver.left_out:
             names = ", ".join(t.replace("_", " ") for t in solver.left_out)
             warnings.append(f"{shell.room.name}: no space for {names}.")
@@ -182,19 +180,33 @@ class _Piece:
         return shape.union(self.footprint.ahead(item.clearance)) if item.clearance else shape
 
 
-class _RoomSolver:
-    def __init__(self, shell: Shell):
+class RoomSolver:
+    """Finds places in one room for new pieces, around any that already stand in it."""
+
+    def __init__(self, shell: Shell, standing: Sequence[FixtureSpec] = ()):
         self._shell = shell
         self._room = shell.floor.buffer(SLACK, join_style="mitre")
-        self.pieces: list[_Piece | None] = []
-        """One entry per item, None where it was left out, so `beside` indices stay valid."""
+        self._standing = len(standing)
+        self.pieces: list[_Piece | None] = _standing_pieces(standing)
+        """The standing pieces, then one entry per item, None where it was left out, so `beside`
+        indices stay valid."""
         self.left_out: list[FixtureType] = []
 
-    def add(self, item: FurnishItem) -> None:
+    def add(self, item: FurnishItem) -> bool:
         piece = next((p for p in self._options(item) if self._fits(p)), None)
         self.pieces.append(piece)
         if piece is None:
             self.left_out.append(item.type)
+        return piece is not None
+
+    def fixtures(self, taken: Collection[str], source: FixtureSource) -> list[FixtureSpec]:
+        """The pieces that were added, with ids that are not taken yet."""
+        ids = (name for n in count(1) if (name := f"s{n}") not in taken)
+        added = filter(None, self.pieces[self._standing :])
+        return [
+            _fixture(fixture_id, piece, source)
+            for piece, fixture_id in zip(added, ids, strict=False)
+        ]
 
     def _options(self, item: FurnishItem) -> Iterator[_Piece]:
         host = self._host(item)
@@ -282,6 +294,25 @@ class _RoomSolver:
         return not any(_clash(piece, body, area, other) for other in filter(None, self.pieces))
 
 
+def _standing_pieces(fixtures: Sequence[FixtureSpec]) -> list[_Piece | None]:
+    """Furniture already in the room as the solver sees it, with sinks and hobs set into their
+    counter."""
+    fields = dict.fromkeys(FurnishItem.model_fields)
+    pieces = [
+        _Piece(FurnishItem(**{**fields, "type": f.type, "seats": f.seats}), footprint_of(f))
+        for f in fixtures
+    ]
+    counters = [p for p in pieces if p.type in COUNTERS]
+    result: list[_Piece | None] = []
+    for piece in pieces:
+        centre = piece.footprint.centre
+        host = next((c for c in counters if c.footprint.contains(centre)), None)
+        if piece.type in INSETS and host is not None:
+            piece = _Piece(piece.item.model_copy(update={"side": Beside.ON}), piece.footprint, host)
+        result.append(piece)
+    return result
+
+
 def _clash(piece: _Piece, body: Polygon, area: Polygon, other: _Piece) -> bool:
     if other.type == FixtureType.RUG or other.item.side == Beside.ON:
         return False
@@ -350,7 +381,7 @@ def _local(p: Vec, origin: Vec) -> Point:
     return Point(x=round(x, 2), y=round(y, 2))
 
 
-def _fixture(fixture_id: str, piece: _Piece) -> FixtureSpec:
+def _fixture(fixture_id: str, piece: _Piece, source: FixtureSource) -> FixtureSpec:
     return FixtureSpec(
         id=fixture_id,
         type=piece.type,
@@ -359,12 +390,5 @@ def _fixture(fixture_id: str, piece: _Piece) -> FixtureSpec:
         depth=round(piece.footprint.depth, 4),
         rotation=degrees(piece.footprint.front),
         seats=piece.item.seats,
-        source=FixtureSource.SUGGESTED,
+        source=source,
     )
-
-
-def _free_id(taken: set[str]) -> str:
-    number = 1
-    while f"s{number}" in taken:
-        number += 1
-    return f"s{number}"

@@ -1,3 +1,4 @@
+using System.Linq;
 using FloorPlanViz.Stage;
 using FloorPlanViz.UI;
 using TMPro;
@@ -12,7 +13,6 @@ namespace FloorPlanViz.Editor
     {
         const float NavHeight = 54f;
         const float HeaderHeight = 84f;
-        const float PinnedHeight = 78f;
         const float EdgeWidth = 22f;
         const float PanelSide = 20f;
         const float SheetRadius = 22f;
@@ -35,14 +35,21 @@ namespace FloorPlanViz.Editor
             var controls = BuildStage(stageArea, screen, stage, stack);
 
             var panel = Stretch(Node("Panel", screen.transform));
-            var panelGroup = panel.gameObject.AddComponent<CanvasGroup>();
             OwnCanvas(panel);
             var backing = Backing(panel);
             DropShadow(backing, 18f, 0.1f);
-            var (overview, overviewBody, slot) = BuildOverview(panel, layout);
-            var (room, roomBody, roomBacking) = BuildRoom(panel, layout);
-            var pinned = PinnedBar(panel);
-            var (actions, view, edit) = Actions(slot);
+            var content = Stretch(Node("Content", panel));
+            content.gameObject.AddComponent<KeyboardAvoider>();
+            var (overview, overviewBody, slot) = BuildOverview(content, layout);
+            var (room, roomBody, roomBacking) = BuildRoom(content, layout);
+            var (chat, log, chatBody, chatBacking) = BuildChat(content, layout);
+            var (chats, chatsBody, chatsBacking) = BuildChats(content, layout);
+            var (versions, versionsBody, versionsBacking) = BuildVersions(content, layout);
+            var (dock, composer, ideas, idea) = Dock(content);
+            var view = ViewButton(slot);
+            var conversation = screen.gameObject.AddComponent<ChatView>();
+            SerializedWiring.Set(conversation, "log", log);
+            SerializedWiring.Set(conversation, "composer", composer);
 
             var edge = Place(Node("Edge", screen.transform), Vector2.zero, Vector2.up, Vector2.zero, Vector2.zero, new Vector2(EdgeWidth, -NavHeight));
             HitArea(edge);
@@ -50,21 +57,139 @@ namespace FloorPlanViz.Editor
 
             SerializedWiring.Set(layout, "stage", stageArea);
             SerializedWiring.Set(layout, "panel", panel);
-            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody });
+            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, chatBody, chatsBody, versionsBody });
             SerializedWiring.Set(layout, "overviewBody", overviewBody);
-            SerializedWiring.Set(layout, "actions", actions);
-            SerializedWiring.Set(layout, "actionsUnderTitle", slot);
-            SerializedWiring.Set(layout, "actionsPinned", pinned);
+            SerializedWiring.Set(layout, "dock", dock);
             SerializedWiring.Set(layout, "stageControls", controls);
-            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking });
-            SerializedWiring.Set(layout, "grabbers", new[] { Grabber(overview.transform), Grabber(room.transform) });
+            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, chatBacking, chatsBacking, versionsBacking });
+            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, chat.transform, chats.transform, versions.transform }.Select(Grabber).ToArray());
 
             SerializedWiring.Set(screen, "layout", layout);
             SerializedWiring.Set(screen, "overview", overview);
             SerializedWiring.Set(screen, "roomPanel", room);
-            SerializedWiring.Set(screen, "panelGroup", panelGroup);
             SerializedWiring.Set(screen, "viewButton", view);
-            SerializedWiring.Set(screen, "editButton", edit);
+            SerializedWiring.Set(screen, "chat", conversation);
+            SerializedWiring.Set(screen, "chatPanel", chat);
+            SerializedWiring.Set(screen, "chatsPanel", chats);
+            SerializedWiring.Set(screen, "versionsPanel", versions);
+            SerializedWiring.Set(screen, "ideasRow", ideas);
+            SerializedWiring.Set(screen, "ideaTemplate", idea);
+            return screen;
+        }
+
+        static (ChatPanel panel, ChatLog log, RectTransform body, RectTransform backing) BuildChat(Transform parent, DetailLayout layout)
+        {
+            var panel = Page<ChatPanel>("Chat", parent);
+            var backing = Backing(panel.transform);
+            var body = Stretch(Node("Body", panel.transform), top: HeaderHeight);
+            var log = ChatBuilder.Log(body, ChatInk.OnPaper, (int)PanelSide);
+            var header = Header(panel.transform, layout);
+            var close = HeaderButton("CloseButton", header, Icons.Close, 22f, isLeft: true);
+            var versions = HeaderButton("VersionsButton", header, Icons.History, 22f, isLeft: false);
+            var start = HeaderButton("NewButton", header, Icons.AddComment, 21f, isLeft: false, place: 1);
+            var detail = HeaderTitle(header, Theme.AppName, buttons: 2);
+            var copy = (RectTransform)detail.transform.parent;
+            var chats = Pressable(copy, HitArea(copy), 0.6f);
+            var more = Icon("Chevron", copy, Icons.ExpandMore, 18f, Theme.SecondaryLabel);
+            more.rectTransform.sizeDelta = Vector2.one * 18f;
+            SerializedWiring.Set(more.gameObject.AddComponent<TextFollower>(), "text", detail);
+            more.GetComponent<LayoutElement>().ignoreLayout = true;
+
+            SerializedWiring.Set(panel, "newButton", start);
+            SerializedWiring.Set(panel, "chatsButton", chats);
+            SerializedWiring.Set(panel, "slidingPanel", body.GetChild(0) as RectTransform);
+            SerializedWiring.Set(panel, "slideFrom", new Vector2(0f, -36f));
+            SerializedWiring.Set(panel, "closeButton", close);
+            SerializedWiring.Set(panel, "versionsButton", versions);
+            SerializedWiring.Set(panel, "detailText", detail);
+            panel.gameObject.SetActive(false);
+            return (panel, log, body, backing);
+        }
+
+        static (ChatsPanel panel, RectTransform body, RectTransform backing) BuildChats(Transform parent, DetailLayout layout)
+        {
+            var panel = Page<ChatsPanel>("Chats", parent);
+            var backing = Backing(panel.transform);
+            var (body, _, content) = Body(panel.transform);
+            var header = Header(panel.transform, layout);
+            var back = HeaderButton("BackButton", header, Icons.ChevronLeft, 26f, isLeft: true);
+            var start = HeaderButton("NewButton", header, Icons.AddComment, 21f, isLeft: false);
+            HeaderTitle(header, "Chats").text = "A new one starts afresh";
+            var empty = Label("Empty", content, "Nothing has been said about this plan yet.", TextStyle.Subhead, Theme.SecondaryLabel);
+
+            SerializedWiring.Set(panel, "backButton", back);
+            SerializedWiring.Set(panel, "newButton", start);
+            SerializedWiring.Set(panel, "rowTemplate", ChatBuilder.ChatItem(content));
+            SerializedWiring.Set(panel, "empty", empty.gameObject);
+            panel.gameObject.SetActive(false);
+            return (panel, body, backing);
+        }
+
+        static (VersionsPanel panel, RectTransform body, RectTransform backing) BuildVersions(Transform parent, DetailLayout layout)
+        {
+            var panel = Page<VersionsPanel>("Versions", parent);
+            var backing = Backing(panel.transform);
+            var (body, _, content) = Body(panel.transform);
+            var header = Header(panel.transform, layout);
+            var back = HeaderButton("BackButton", header, Icons.ChevronLeft, 26f, isLeft: true);
+            HeaderTitle(header, "Versions").text = "Tap one to go to it";
+
+            SerializedWiring.Set(panel, "backButton", back);
+            SerializedWiring.Set(panel, "rowTemplate", ChatBuilder.VersionItem(content));
+            panel.gameObject.SetActive(false);
+            return (panel, body, backing);
+        }
+
+        /// <param name="place">How many buttons it stands in from the edge.</param>
+        static Button HeaderButton(string name, Transform header, string glyph, float iconSize, bool isLeft, int place = 0)
+        {
+            var side = new Vector2(isLeft ? 0f : 1f, 0.5f);
+            var button = IconButton(name, header, glyph, 40f, iconSize, Theme.Accent, Theme.Background);
+            Place((RectTransform)button.transform, side, side, side, new Vector2((isLeft ? 1f : -1f) * (PanelSide + place * 48f), -4f), Vector2.one * 40f);
+            return button;
+        }
+
+        /// <summary>A panel's name between its header's buttons. Returns the line under it.</summary>
+        static TMP_Text HeaderTitle(Transform header, string title, int buttons = 1)
+        {
+            var copy = Stretch(Node("Copy", header), PanelSide + 52f, 0f, PanelSide + 4f + buttons * 48f, 8f);
+            Column(copy, Pad(0), 0f, TextAnchor.MiddleLeft);
+            Label("Title", copy, title, TextStyle.Headline, Theme.Label, wrap: false);
+            return Label("Detail", copy, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
+        }
+
+        /// <summary>The message box at the foot of the panel, whatever the panel is showing, with a few ideas over it.</summary>
+        static (RectTransform dock, ChatComposer composer, GameObject ideas, ChatOption idea) Dock(Transform parent)
+        {
+            var dock = Place(Node("Dock", parent), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, Vector2.zero);
+            OwnCanvas(dock);
+            var back = Stretch(Node("Back", dock), bottom: -Overhang);
+            back.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Fill(back, Theme.Surface).raycastTarget = true;
+            Column(dock, Pad(14, 14, 8, 14), 10f);
+            FitContent(dock, horizontal: false, vertical: true);
+            var (ideas, idea) = ChatBuilder.IdeasRow(dock);
+            return (dock, ChatBuilder.Composer(dock, ChatInk.OnPaper), ideas, idea);
+        }
+
+        static CompareBar CompareBar(Transform parent)
+        {
+            var screen = Page<CompareBar>("CompareBar", parent);
+            var top = new Vector2(0.5f, 1f);
+            var pill = Place(Node("Pill", screen.transform), top, top, top, new Vector2(0f, -NavHeight - 12f), new Vector2(286f, 48f));
+            Fill(pill, Theme.Surface, 24f).raycastTarget = true;
+            DropShadow(pill, 14f, 0.16f);
+            Row(pill, Pad(10, 6, 0, 0), 8f, TextAnchor.MiddleCenter);
+            var sides = Segmented("Sides", pill, vertical: false, onGlass: false);
+            Size(sides, width: 0f, height: 34f, flexibleWidth: 1f);
+            var done = TextButton("DoneButton", pill, "Done", ButtonStyle.Tinted, height: 36f, radius: 18f);
+            Size(done, width: 76f, height: 36f);
+            done.GetComponentInChildren<TMP_Text>().fontSize = 15f;
+            SerializedWiring.Set(screen, "slidingPanel", pill);
+            SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, 30f));
+            SerializedWiring.Set(screen, "sides", sides);
+            SerializedWiring.Set(screen, "doneButton", done);
+            screen.gameObject.SetActive(false);
             return screen;
         }
 
@@ -110,7 +235,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "outline", outline);
             SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
             SerializedWiring.Set(screen, "original", original);
-            WorkPill(area);
+            SerializedWiring.Set(screen, "compareBar", CompareBar(area));
             return new[] { (RectTransform)toolbar.transform, (RectTransform)levels.transform };
         }
 
@@ -139,27 +264,6 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(toolbar, "spreadButton", ToolbarItem(bar, "Spread", onGlass: false));
             SerializedWiring.Set(toolbar, "resetButton", ToolbarItem(bar, "Reset", onGlass: false));
             return toolbar;
-        }
-
-        static void WorkPill(Transform parent)
-        {
-            var screen = Page<WorkPill>("WorkPill", parent);
-            var top = new Vector2(0.5f, 1f);
-            var pill = Place(Node("Pill", screen.transform), top, top, top, new Vector2(0f, -NavHeight - 12f), new Vector2(0f, 44f));
-            Fill(pill, Theme.Surface, 22f).raycastTarget = true;
-            DropShadow(pill, 14f, 0.16f);
-            Row(pill, Pad(16, 6, 0, 0), 10f, TextAnchor.MiddleCenter);
-            FitContent(pill, horizontal: true, vertical: false);
-            ActivityIndicator("Spinner", pill, 20f, Theme.Accent);
-            var stage = Label("Stage", pill, "", TextStyle.Subhead, Theme.Label, wrap: false);
-            var cancel = TextButton("CancelButton", pill, "Cancel", ButtonStyle.Gray, height: 32f, radius: 16f);
-            Size(cancel, width: 84f, height: 32f);
-            cancel.GetComponentInChildren<TMP_Text>().fontSize = 15f;
-            SerializedWiring.Set(screen, "slidingPanel", pill);
-            SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, 30f));
-            SerializedWiring.Set(screen, "stageText", stage);
-            SerializedWiring.Set(screen, "cancelButton", cancel);
-            screen.gameObject.SetActive(false);
         }
 
         /// <summary>The panel's white surface, on to the edges of the screen. Its rounded corners show only where it is a sheet.</summary>
@@ -313,28 +417,11 @@ namespace FloorPlanViz.Editor
             return (panel, body, backing);
         }
 
-        static RectTransform PinnedBar(Transform parent)
+        static Button ViewButton(Transform parent)
         {
-            var bar = Place(Node("PinnedBar", parent), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, PinnedHeight));
-            OwnCanvas(bar);
-            Fill(Stretch(Node("Back", bar), bottom: -Overhang), Theme.Surface).raycastTarget = true;
-            Fill(Place(Node("Separator", bar), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, Hairline)), Theme.Separator);
-            return bar;
-        }
-
-        static (RectTransform row, Button view, Button edit) Actions(Transform parent)
-        {
-            var row = Stretch(Node("Buttons", parent));
-            Row(row, Pad((int)PanelSide, (int)PanelSide, 0, 0), 10f, TextAnchor.MiddleCenter, expand: true);
-            var view = TextButton("ViewButton", row, "View in AR", ButtonStyle.Filled, Icons.ViewInAr, 48f);
-            var edit = TextButton("EditButton", row, "Edit with AI", ButtonStyle.Tinted, Icons.AutoAwesome, 48f);
-            foreach (var button in new[] { view, edit })
-            {
-                Size(button, width: 0f, height: 48f, flexibleWidth: 1f);
-                button.GetComponentInChildren<HorizontalLayoutGroup>().padding = Pad(4, 4, 0, 0);
-                button.transform.Find("Content/Label").GetComponent<TMP_Text>().fontSize = 16f;
-            }
-            return (row, view, edit);
+            var view = TextButton("ViewButton", parent, "View in AR", ButtonStyle.Filled, Icons.ViewInAr, 48f);
+            Place((RectTransform)view.transform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Middle, Vector2.zero, new Vector2(-2f * PanelSide, 48f));
+            return view;
         }
 
         /// <summary>A section's title, with room for a number at the end of the line.</summary>

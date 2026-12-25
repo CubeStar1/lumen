@@ -313,15 +313,9 @@ class PlanResponse(BaseModel):
     warnings: list[str]
 
 
-class EditRequest(BaseModel):
+class SaveRequest(BaseModel):
     spec: BuildingSpec
-    instruction: str = Field(min_length=1, max_length=500)
-    level: int = 0
-
-
-class InstructionRequest(BaseModel):
-    instruction: str = Field(min_length=1, max_length=500)
-    level: int = 0
+    name: str = Field(min_length=1, max_length=80)
 
 
 class FurnishRequest(BaseModel):
@@ -351,3 +345,5 @@ class PlanSummary(BaseModel):
 
 class PlanRecord(PlanSummary):
     plan: PlanResponse
+    version: int = 1
+    can_undo: bool = False

@@ -4,8 +4,10 @@ namespace FloorPlanViz.UI
     public static class Icons
     {
         public const string Add = "";
+        public const string AddComment = "\ue266";
         public const string AddPhoto = "";
         public const string Apartment = "";
+        public const string ArrowUpward = "\ue5d8";
         public const string AutoAwesome = "";
         public const string Bathtub = "";
         public const string Bed = "";
@@ -19,12 +21,15 @@ namespace FloorPlanViz.UI
         public const string Deck = "";
         public const string Dining = "";
         public const string DoorFront = "";
+        public const string ExpandLess = "\ue5ce";
         public const string ExpandMore = "\ue5cf";
         public const string Gamepad = "";
         public const string Edit = "\ue3c9";
         public const string Error = "";
         public const string Image = "\ue3f4";
         public const string ImageSet = "\ue413";
+        public const string History = "\ue889";
+        public const string Home = "\ue88a";
         public const string Info = "\ue88e";
         public const string Kitchen = "";
         public const string Layers = "";
@@ -37,6 +42,7 @@ namespace FloorPlanViz.UI
         public const string Roofing = "";
         public const string Science = "";
         public const string Settings = "";
+        public const string Stop = "\ue047";
         public const string Undo = "\ue166";
         public const string ViewInAr = "";
         public const string Walk = "";

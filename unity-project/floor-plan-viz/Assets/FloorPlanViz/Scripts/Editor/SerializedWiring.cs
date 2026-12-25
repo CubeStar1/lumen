@@ -22,6 +22,9 @@ namespace FloorPlanViz.Editor
         public static void Set(Object target, string field, Vector2 value) =>
             Apply(target, field, p => p.vector2Value = value);
 
+        public static void Set(Object target, string field, Color value) =>
+            Apply(target, field, p => p.colorValue = value);
+
         public static void Set<T>(Object target, string field, IReadOnlyList<T> values) where T : Object =>
             Apply(target, field, p =>
             {

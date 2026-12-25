@@ -100,9 +100,10 @@ namespace FloorPlanViz.Stage
 
         /// <summary>
         /// Draws the plan's model into a texture of this size, building it first if it isn't already on the stage. A new model rises from the
-        /// ground if <paramref name="rises"/>, or else is there at once, as <see cref="Photograph"/> shows it.
+        /// ground if <paramref name="rises"/>, or else is there at once, as <see cref="Photograph"/> shows it. With
+        /// <paramref name="keepsView"/> the camera stays where it is, for a changed version of the model that was there.
         /// </summary>
-        public void ShowPreview(BuildingGeometry shown, int width, int height, bool rises)
+        public void ShowPreview(BuildingGeometry shown, int width, int height, bool rises, bool keepsView)
         {
             scenery.SetActive(true);
             var isNew = Load(shown);
@@ -111,9 +112,12 @@ namespace FloorPlanViz.Stage
             Resize(width, height);
             stageCamera.View.targetTexture = preview;
             stageCamera.Raise = 0f;
-            stageCamera.Drift = PreviewDrift;
             stageCamera.View.enabled = true;
-            FramePreview(cut: true);
+            if (!keepsView)
+            {
+                stageCamera.Drift = PreviewDrift;
+                FramePreview(cut: true);
+            }
             if (isNew && rises)
                 model.Effects.Reveal(PreviewRise);
         }

@@ -17,7 +17,6 @@ namespace FloorPlanViz.UI
         const int JpegQuality = 90;
         const float PollSeconds = 1.5f;
 
-        static readonly string[] EditStages = { "Sending your change", "Updating the plan", "Rebuilding the model" };
         static readonly string[] FurnishStages = { "Looking at the empty rooms", "Choosing furniture", "Arranging the rooms" };
 
         [SerializeField] ApiSettings apiSettings;
@@ -33,7 +32,6 @@ namespace FloorPlanViz.UI
         [SerializeField] LibraryScreen library;
         [SerializeField] PlanDetailScreen detail;
         [SerializeField] ArHud hud;
-        [SerializeField] EditSheet editSheet;
         [SerializeField] SettingsSheet settingsSheet;
         [SerializeField] PopoverMenu menu;
         [SerializeField] PromptDialog promptDialog;
@@ -44,6 +42,7 @@ namespace FloorPlanViz.UI
         DrawingCache drawings;
         CoverStore covers;
         LibraryArt art;
+        AssistantFlow assistant;
         PlanDocument current;
         CancellationTokenSource libraryLoad;
         string libraryServer;
@@ -57,6 +56,7 @@ namespace FloorPlanViz.UI
             drawings = new DrawingCache(api);
             covers = new CoverStore(api, stage);
             art = new LibraryArt(library, pages, covers, drawings);
+            assistant = new AssistantFlow(api, requests, detail, ar, stage, promptDialog, toast);
 
             library.NewPlanRequested += ChooseNewPlan;
             library.SampleRequested += OpenSample;
@@ -68,7 +68,6 @@ namespace FloorPlanViz.UI
             detail.BackRequested += ShowLibrary;
             pages.Popped += LeavePlan;
             detail.MoreRequested += ShowPlanActions;
-            detail.EditRequested += editSheet.Show;
             detail.ViewRequested += () => EnterAr(current, fromLibrary: false);
             detail.FurnishRequested += FurnishLevel;
             detail.FurnitureMenuRequested += button =>
@@ -77,9 +76,6 @@ namespace FloorPlanViz.UI
             detail.PictureOpened += picture => pictureViewer.Show(picture, current.Name);
 
             ar.CloseRequested += ExitAr;
-            ar.EditRequested += editSheet.Show;
-            editSheet.Submitted += ApplyEdit;
-            editSheet.Cancelled += () => editSheet.SetVisible(false);
 
             settingsSheet.TestRequested += TestServer;
             settingsSheet.Closed += CloseSettings;
@@ -102,6 +98,7 @@ namespace FloorPlanViz.UI
         void OnDestroy()
         {
             libraryLoad?.Cancel();
+            assistant.Close();
             drawings.Clear();
             covers.Clear();
         }
@@ -127,6 +124,7 @@ namespace FloorPlanViz.UI
         void LeavePlan()
         {
             requests.Cancel();
+            assistant.Close();
             current = null;
             stage.Clear();
             RefreshLibrary();
@@ -261,6 +259,7 @@ namespace FloorPlanViz.UI
             var card = animate ? library.CardWithModelInView(document.Id) : null;
             pages.Push(animate, fade: card != null);
             detail.Show(document, card != null ? card.Cover : null);
+            assistant.Open(document);
             if (card != null)
                 flight.Begin(card.Cover, card.PictureArea, detail.PictureArea);
         }
@@ -273,9 +272,11 @@ namespace FloorPlanViz.UI
 
         void ShowPlanActions(RectTransform button)
         {
-            var actions = new List<MenuAction> { RenameAction(current.Id, current.Name), DeleteAction(current.Id, current.Name) };
-            if (current.Previous != null)
-                actions.Insert(0, new MenuAction("Undo last change", Icons.Undo, () => Undo(current)));
+            var actions = new List<MenuAction>();
+            if (current.CanUndo)
+                actions.Add(new MenuAction("Undo last change", Icons.Undo, () => assistant.Undo(current)));
+            actions.Add(RenameAction(current.Id, current.Name));
+            actions.Add(DeleteAction(current.Id, current.Name));
             menu.Show(button, actions.ToArray());
         }
 
@@ -324,13 +325,15 @@ namespace FloorPlanViz.UI
 
         async void FurnishLevel(int? level)
         {
+            if (assistant.IsInTheWay())
+                return;
             var document = current;
             var before = document.Furniture.Suggested;
             ShowPages(false);
             stage.Rework(document.Plan.Geometry);
             await requests.Generate("Furnishing the rooms", FurnishStages, (token, _) => api.FurnishAsync(document.Id, level, token), async saved =>
             {
-                document.Change(saved.Plan);
+                document.Take(saved);
                 await Unveil(document);
                 ToastWithUndo($"{FurnitureSummary.Pieces(document.Furniture.Suggested - before)} added", document);
             }, () =>
@@ -342,11 +345,14 @@ namespace FloorPlanViz.UI
 
         async void RemoveSuggestedFurniture()
         {
+            if (assistant.IsInTheWay())
+                return;
             var document = current;
             await requests.Run("Removing furniture", token => api.RemoveSuggestionsAsync(document.Id, token), saved =>
             {
-                document.Change(saved.Plan);
+                document.Take(saved);
                 detail.Refresh(document);
+                assistant.Open(document);
                 ToastWithUndo("Suggested furniture removed", document);
             });
         }
@@ -360,11 +366,11 @@ namespace FloorPlanViz.UI
             stage.Clear();
             hud.SetVisible(true);
             ar.Enter(current);
+            assistant.Open(current);
         }
 
         void ExitAr()
         {
-            editSheet.SetVisible(false);
             ar.Exit();
             hud.Cut(false);
             ShowPages(true);
@@ -377,72 +383,8 @@ namespace FloorPlanViz.UI
             LeavePlan();
         }
 
-        async void ApplyEdit(string instruction)
-        {
-            editSheet.SetVisible(false);
-            var document = current;
-            var isInAr = ar.IsActive;
-            var level = isInAr ? ar.SelectedLevel : detail.EditedLevel;
-            async Awaitable<PlanResponse> Edit(CancellationToken token) => document.IsSaved
-                ? (await api.EditAsync(document.Id, instruction, level, token)).Plan
-                : await api.EditUnsavedAsync(document.Plan, instruction, level, token);
-
-            void Finish(PlanResponse plan)
-            {
-                SetWorking(false);
-                document.Change(plan);
-                ShowChanged(document);
-                ToastWithUndo(plan.Warnings.Count > 0 ? $"Updated, with a note: {plan.Warnings[0]}" : "Plan updated", document);
-            }
-
-            SetWorking(true);
-            if (isInAr)
-                await requests.Generate("Applying your change", EditStages, (token, _) => Edit(token), plan =>
-                {
-                    generation.Close();
-                    Finish(plan);
-                }, () => SetWorking(false));
-            else
-                await requests.Rework("Updating the plan", EditStages, Edit, Finish, () => SetWorking(false));
-        }
-
-        /// <summary>Sweeps the model with light, in AR or on its page, while a change to it is worked out.</summary>
-        void SetWorking(bool working)
-        {
-            ar.SetWorking(working);
-            detail.SetWorking(working);
-            if (stage.HasModel)
-                stage.Model.Effects.IsScanning = working;
-        }
-
-        void ShowChanged(PlanDocument document)
-        {
-            if (ar.IsActive)
-                ar.Rebuild(document.Plan);
-            else if (current == document)
-                detail.Refresh(document);
-        }
-
-        void ToastWithUndo(string message, PlanDocument document) => toast.Show(message, ToastKind.Success, "Undo", () => Undo(document));
-
-        /// <summary>Takes back the last change to a plan. The server keeps the plan before it for a saved one; the sample's is at hand.</summary>
-        async void Undo(PlanDocument document)
-        {
-            if (document.Previous == null || document != current)
-                return;
-            if (!document.IsSaved)
-            {
-                document.Restore(document.Previous);
-                ShowChanged(document);
-                return;
-            }
-            await requests.Run("Undoing the change", token => api.UndoAsync(document.Id, token), saved =>
-            {
-                document.Restore(saved.Plan);
-                ShowChanged(document);
-                toast.Show("Change undone", ToastKind.Success);
-            });
-        }
+        void ToastWithUndo(string message, PlanDocument document) =>
+            toast.Show(message, ToastKind.Success, "Undo", () => assistant.Undo(document));
 
         async void TestServer(string url)
         {

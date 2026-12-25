@@ -27,18 +27,19 @@ namespace FloorPlanViz.UI
         bool firstPerson = true;
 
         public event Action CloseRequested;
-        public event Action EditRequested;
 
         public bool IsActive => model != null;
 
-        /// <summary>The index of the level picked in the HUD, as the backend numbers it.</summary>
-        public int SelectedLevel => model.Levels[level].Index;
+        /// <summary>The conversation over the camera view.</summary>
+        public ArChat Chat => hud.Chat;
+
+        /// <summary>The index of the level picked in the HUD, as the backend numbers it, or null where there is only one.</summary>
+        public int? LevelInView => model.Levels.Count > 1 ? model.Levels[level].Index : null;
 
         void Awake()
         {
             placement.Placed += OnPlaced;
             hud.CloseRequested += () => CloseRequested?.Invoke();
-            hud.EditRequested += () => EditRequested?.Invoke();
             hud.PlaceRequested += () => placement.PlaceAtReticle();
             hud.RoofToggled += visible =>
             {
@@ -87,6 +88,7 @@ namespace FloorPlanViz.UI
             hud.SetLevels(model.Levels.Select(l => Format.LevelLabel(l.Name)).ToList(), level);
             placement.Begin(model);
             hud.ShowPlacing(document.Name);
+            hud.Chat.View.ShowIdeas(ChatIdeas.For(document.Plan.Geometry, null));
         }
 
         public void Exit()

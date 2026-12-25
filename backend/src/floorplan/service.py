@@ -93,7 +93,7 @@ class PlanService:
             lambda feedback: self._model.edit(target.floor, instruction, feedback),
             lambda floor: floor,
         )
-        return assemble(_with_floors(spec, {level: floor}), report.warnings)
+        return assemble(with_floors(spec, {level: floor}), report.warnings)
 
     def furnish(
         self, spec: BuildingSpec, level: int | None = None, replace_suggested: bool = False
@@ -108,7 +108,7 @@ class PlanService:
         if tried and not any(result.placed for result in tried):
             raise FurnishingError
         return assemble(
-            _with_floors(spec, {index: result.floor for index, result in furnished.items()}),
+            with_floors(spec, {index: result.floor for index, result in furnished.items()}),
             [w for result in furnished.values() for w in result.warnings],
         )
 
@@ -181,10 +181,10 @@ def from_spec(spec: BuildingSpec) -> PlanResponse:
 def clear_suggestions(spec: BuildingSpec) -> PlanResponse:
     """The building without the furniture that auto-furnish added."""
     floors = {level.index: without_suggestions(level.floor) for level in spec.levels}
-    return assemble(_with_floors(spec, floors), [])
+    return assemble(with_floors(spec, floors), [])
 
 
-def _with_floors(spec: BuildingSpec, floors: dict[int, FloorSpec]) -> BuildingSpec:
+def with_floors(spec: BuildingSpec, floors: dict[int, FloorSpec]) -> BuildingSpec:
     levels = [
         lv.model_copy(update={"floor": floors[lv.index]}) if lv.index in floors else lv
         for lv in spec.levels

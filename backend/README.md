@@ -27,18 +27,34 @@ The phone connects to `http://<laptop-lan-ip>:8000`.
 | `GET /plans/{id}` | — | `PlanRecord` |
 | `PATCH /plans/{id}` | `{ "name": "..." }` | `PlanRecord` |
 | `DELETE /plans/{id}` | — | 204 |
-| `POST /plans/{id}/edit` | `{ "instruction": "...", "level": 0 }` | `PlanRecord` (saved over the old plan) |
+| `POST /plans` | `{ "spec": BuildingSpec, "name": "..." }` | `201 PlanRecord` (gives the app's sample plan a place) |
+| `GET /plans/{id}/chats` | — | `ChatSummary[]`: the plan's conversations, latest first |
+| `POST /plans/{id}/chats` | `{ "text": "...", "level": 0, "room": "r1" }` (the last two may be null) | `202 Chat`: starts a conversation; its id, the message and the answer to follow |
+| `GET /plans/{id}/chats/{chat}` | — | `Chat`: every message, with an answer still in the making last |
+| `POST /plans/{id}/chats/{chat}` | as above | `202 Chat`: carries that conversation on |
+| `GET /plans/{id}/chats/{chat}/{message}` | — | `Message` as far as it has got: `state`, `steps`, `text`, then `changes` and `version` |
+| `POST /plans/{id}/chats/{chat}/stop` | — | `Chat`; the running answer ends and the plan stays as it was |
+| `DELETE /plans/{id}/chats/{chat}` | — | 204; the versions are kept |
+| `GET /plans/{id}/versions` | — | `VersionLog`: which version is on show, and each one's label and changes |
+| `GET /plans/{id}/versions/{n}` | — | `PlanResponse` |
+| `POST /plans/{id}/versions/{n}/restore`, `/plans/{id}/undo` | — | `PlanRecord` showing that version, or the one before |
 | `POST /plans/{id}/furnish` | `{ "level": 0 }` (null for every level), `"replace_suggested": false` | `PlanRecord` with its empty rooms furnished |
 | `DELETE /plans/{id}/suggestions` | — | `PlanRecord` without the suggested furniture |
 | `GET /plans/{id}/image`, `/thumbnail` | — | JPEG of the uploaded plan |
-| `POST /plans/edit` | `{ "spec": BuildingSpec, "instruction": "...", "level": 0 }` | `PlanResponse` (unsaved plans, e.g. the sample) |
 
-Saved plans live in `data/<id>/` (`record.json`, `image.jpg`, `thumbnail.jpg`). Set `DATA_DIR` to store them elsewhere.
+Saved plans live in `data/<id>/` (`record.json`, `image.jpg`, `thumbnail.jpg`, and
+`chats/` and `versions/` once the plan has been talked about or changed). Set `DATA_DIR` to store them elsewhere.
 Records saved before multi-level support are upgraded when read (`legacy.py`).
 
 A plan is a `BuildingSpec` of one or more levels, each holding a `FloorSpec` (rooms, extra walls,
 openings, stairs, columns, furniture). Its geometry is a `BuildingGeometry` with one `LevelGeometry` per level.
 A single floor plan is a building with one level.
+
+The assistant (`assistant/`) answers a message in up to 8 model calls. It works on a copy of the plan with
+the tools in `tools.py` (measure a room, place furniture, move a wall, add a window, redraw a floor...); each
+result is worked out and checked in code. The copy is saved as a new version only when the answer is finished, and only if
+nothing else changed the plan meanwhile. The model sees the plan as it is now and
+the earlier messages of the same conversation, not those of others. One answer is worked on at a time per plan.
 
 Jobs run in the background (a building is several model calls). `sheet` reads one image holding
 every floor's plan; `photos` reads one image per floor (up to 8). Jobs live in memory; the plan

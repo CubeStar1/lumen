@@ -29,6 +29,7 @@ namespace FloorPlanViz.UI
         [SerializeField] ToolbarButton controlsButton;
         [SerializeField] GameObject walkControls;
         [SerializeField] SegmentedControl levelPicker;
+        [SerializeField] ArChat chat;
 
         bool roofOn;
         bool furnitureOn = true;
@@ -44,7 +45,6 @@ namespace FloorPlanViz.UI
         public event Action<bool> LabelsToggled;
         public event Action ModeRequested;
         public event Action ResetRequested;
-        public event Action EditRequested;
         public event Action<int> LevelSelected;
         public event Action<bool> ExplodeToggled;
         public event Action<bool> FirstPersonToggled;
@@ -58,12 +58,22 @@ namespace FloorPlanViz.UI
             labelsButton.Clicked += () => LabelsToggled?.Invoke(!labelsOn);
             modeButton.Clicked += () => ModeRequested?.Invoke();
             resetButton.Clicked += () => ResetRequested?.Invoke();
-            editButton.Clicked += () => EditRequested?.Invoke();
+            editButton.Clicked += () => SetChatting(true);
+            chat.Closed += () => SetChatting(false);
             explodeButton.Clicked += () => ExplodeToggled?.Invoke(!explodedOn);
             controlsButton.Clicked += () => FirstPersonToggled?.Invoke(!firstPersonOn);
             levelPicker.Changed += segment => LevelSelected?.Invoke(levelCount - 1 - segment);
             resetButton.Set(Icons.RestartAlt, "Reset", false);
-            editButton.Set(Icons.AutoAwesome, "Edit", false);
+            editButton.Set(Icons.AutoAwesome, "Ask", false);
+        }
+
+        public ArChat Chat => chat;
+
+        /// <summary>The conversation takes the toolbar's place.</summary>
+        void SetChatting(bool chatting)
+        {
+            chat.SetVisible(chatting);
+            toolbar.SetActive(!chatting);
         }
 
         /// <summary>The building's levels, lowest first; the picker lists them top down, like lift buttons.</summary>
@@ -79,6 +89,7 @@ namespace FloorPlanViz.UI
             titleText.text = title;
             placingControls.SetActive(true);
             toolbar.SetActive(false);
+            chat.Cut(false);
             walkControls.SetActive(false);
             levelPicker.gameObject.SetActive(false);
             SetPlaceReady(false);
@@ -95,7 +106,7 @@ namespace FloorPlanViz.UI
         public void ShowPlaced(ViewMode mode, bool roof, bool? furniture, bool labels, bool exploded, bool firstPerson)
         {
             placingControls.SetActive(false);
-            toolbar.SetActive(true);
+            toolbar.SetActive(!chat.IsVisible);
             roofOn = roof;
             furnitureOn = furniture ?? true;
             labelsOn = labels;

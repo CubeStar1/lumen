@@ -14,17 +14,17 @@ namespace FloorPlanViz.Api
         const int QuickTimeoutSeconds = 6;
         const int ImageTimeoutSeconds = 30;
 
-        sealed class EditRequest
+        sealed class SaveRequest
         {
             public object Spec { get; set; }
-            public string Instruction { get; set; }
-            public int Level { get; set; }
+            public string Name { get; set; }
         }
 
-        sealed class InstructionRequest
+        sealed class MessageRequest
         {
-            public string Instruction { get; set; }
-            public int Level { get; set; }
+            public string Text { get; set; }
+            public int? Level { get; set; }
+            public string Room { get; set; }
         }
 
         sealed class FurnishRequest
@@ -73,16 +73,52 @@ namespace FloorPlanViz.Api
         public Awaitable<ParseJob> JobAsync(string id, CancellationToken cancellation) =>
             SendAsync<ParseJob>(UnityWebRequest.Get(Url($"/jobs/{id}")), cancellation, QuickTimeoutSeconds);
 
-        public Awaitable<SavedPlan> EditAsync(string id, string instruction, int level, CancellationToken cancellation) =>
-            SendAsync<SavedPlan>(Json("POST", $"/plans/{id}/edit", new InstructionRequest { Instruction = instruction, Level = level }), cancellation);
+        /// <summary>Saves a plan that came with the app.</summary>
+        public Awaitable<SavedPlan> SaveAsync(PlanResponse plan, string name, CancellationToken cancellation) =>
+            SendAsync<SavedPlan>(Json("POST", "/plans", new SaveRequest { Spec = plan.Spec, Name = name }), cancellation);
 
-        public Awaitable<PlanResponse> EditUnsavedAsync(PlanResponse plan, string instruction, int level, CancellationToken cancellation) =>
-            SendAsync<PlanResponse>(Json("POST", "/plans/edit", new EditRequest { Spec = plan.Spec, Instruction = instruction, Level = level }),
-                cancellation);
+        /// <summary>The conversations about a plan, the latest first.</summary>
+        public Awaitable<List<ChatSummary>> ChatsAsync(string id, CancellationToken cancellation) =>
+            SendAsync<List<ChatSummary>>(UnityWebRequest.Get(Url($"/plans/{id}/chats")), cancellation, QuickTimeoutSeconds);
 
-        /// <summary>Takes back the last change to a saved plan.</summary>
+        public Awaitable<Chat> ChatAsync(string id, string chat, CancellationToken cancellation) =>
+            SendAsync<Chat>(UnityWebRequest.Get(Url($"/plans/{id}/chats/{chat}")), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>
+        /// Says something to the assistant, in a new conversation when <paramref name="chat"/> is null. Returns only the message and the answer
+        /// to follow with <see cref="AnswerAsync"/>.
+        /// </summary>
+        public Awaitable<Chat> SayAsync(string id, string chat, string text, int? level, string room, CancellationToken cancellation) =>
+            SendAsync<Chat>(Json("POST", chat == null ? $"/plans/{id}/chats" : $"/plans/{id}/chats/{chat}",
+                new MessageRequest { Text = text, Level = level, Room = room }), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>One answer of the assistant's, as far as it has got.</summary>
+        public Awaitable<ChatMessage> AnswerAsync(string id, string chat, string message, CancellationToken cancellation) =>
+            SendAsync<ChatMessage>(UnityWebRequest.Get(Url($"/plans/{id}/chats/{chat}/{message}")), cancellation, QuickTimeoutSeconds);
+
+        public Awaitable<Chat> StopAsync(string id, string chat, CancellationToken cancellation) =>
+            SendAsync<Chat>(Empty($"/plans/{id}/chats/{chat}/stop"), cancellation, QuickTimeoutSeconds);
+
+        public async Awaitable DeleteChatAsync(string id, string chat, CancellationToken cancellation)
+        {
+            using var request = UnityWebRequest.Delete(Url($"/plans/{id}/chats/{chat}"));
+            await SendRawAsync(request, cancellation, QuickTimeoutSeconds);
+        }
+
+        public Awaitable<VersionLog> VersionsAsync(string id, CancellationToken cancellation) =>
+            SendAsync<VersionLog>(UnityWebRequest.Get(Url($"/plans/{id}/versions")), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>The plan as it was at one version, only to look at.</summary>
+        public Awaitable<PlanResponse> VersionAsync(string id, int version, CancellationToken cancellation) =>
+            SendAsync<PlanResponse>(UnityWebRequest.Get(Url($"/plans/{id}/versions/{version}")), cancellation);
+
+        /// <summary>Makes a version the one on show again. The others are kept.</summary>
+        public Awaitable<SavedPlan> RestoreAsync(string id, int version, CancellationToken cancellation) =>
+            SendAsync<SavedPlan>(Empty($"/plans/{id}/versions/{version}/restore"), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>Goes back to the version the current one was made from.</summary>
         public Awaitable<SavedPlan> UndoAsync(string id, CancellationToken cancellation) =>
-            SendAsync<SavedPlan>(UnityWebRequest.Post(Url($"/plans/{id}/undo"), "", "application/json"), cancellation, QuickTimeoutSeconds);
+            SendAsync<SavedPlan>(Empty($"/plans/{id}/undo"), cancellation, QuickTimeoutSeconds);
 
         /// <summary>Asks the server to suggest furniture for the empty rooms of a level, or of every level.</summary>
         public Awaitable<SavedPlan> FurnishAsync(string id, int? level, CancellationToken cancellation) =>
@@ -123,6 +159,8 @@ namespace FloorPlanViz.Api
             texture.wrapMode = TextureWrapMode.Clamp;
             return texture;
         }
+
+        UnityWebRequest Empty(string path) => UnityWebRequest.Post(Url(path), "", "application/json");
 
         UnityWebRequest Json(string method, string path, object body)
         {

@@ -11,7 +11,7 @@ namespace FloorPlanViz.Editor
     /// <summary>Creates the TextMeshPro font assets: Inter with its weights linked, the icon font, and the serif the app's name is set in.</summary>
     static class FontFactory
     {
-        const string Common = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×²–—…’‘“”•°";
+        const string Common = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×²–—…’‘“”•°→";
 
         public static TMP_FontAsset Text()
         {

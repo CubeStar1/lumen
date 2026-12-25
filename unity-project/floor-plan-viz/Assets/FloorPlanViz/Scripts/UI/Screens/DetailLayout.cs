@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace FloorPlanViz.UI
@@ -21,9 +22,9 @@ namespace FloorPlanViz.UI
         const float MaxPanel = 400f;
         const float StackedStage = 0.54f;
         const float SheetStage = 0.5f;
+        const float ChatStage = 0.37f;
         const float SheetOverlap = 22f;
         const float RaisedTop = 58f;
-        const float PinnedHeight = 78f;
         const float HeaderHeight = 84f;
         const float ActionsHeight = 62f;
         const float SheetResponse = 0.4f;
@@ -37,9 +38,7 @@ namespace FloorPlanViz.UI
         [SerializeField] RectTransform panel;
         [SerializeField] RectTransform[] bodies;
         [SerializeField] RectTransform overviewBody;
-        [SerializeField] RectTransform actions;
-        [SerializeField] RectTransform actionsUnderTitle;
-        [SerializeField] RectTransform actionsPinned;
+        [SerializeField] RectTransform dock;
         [SerializeField] GameObject[] grabbers;
         [SerializeField] RectTransform[] backings;
         [SerializeField] RectTransform[] stageControls;
@@ -52,13 +51,38 @@ namespace FloorPlanViz.UI
         float speed;
         float dragSpeed;
         bool isHeld;
+        bool isChatting;
+        float dockHeight;
 
-        float LoweredTop => size.y * SheetStage - SheetOverlap;
+        /// <summary>The parts have been arranged anew, for another shape of screen or for a conversation.</summary>
+        public event Action Arranged;
+
+        /// <summary>Whether the panel is a sheet over the model, as on a phone.</summary>
+        public bool IsSheet => shape == Shape.Sheet;
+
+        /// <summary>Gives the panel more of a phone's screen, for a conversation.</summary>
+        public bool IsChatting
+        {
+            set
+            {
+                if (isChatting == value)
+                    return;
+                isChatting = value;
+                Apply();
+            }
+        }
+
+        float StageShare => isChatting ? ChatStage : SheetStage;
+
+        float LoweredTop => size.y * StageShare - SheetOverlap;
 
         void Awake() => canvas = GetComponentInParent<Canvas>().rootCanvas;
 
         /// <summary>Puts a phone's sheet back down, so the model can be seen.</summary>
         public void LowerSheet() => goal = 0f;
+
+        /// <summary>Pulls a phone's sheet all the way up, to make room for the keyboard.</summary>
+        public void RaiseSheet() => goal = 1f;
 
         public void HoldSheet() => isHeld = shape == Shape.Sheet;
 
@@ -91,6 +115,7 @@ namespace FloorPlanViz.UI
         {
             if (((RectTransform)transform).rect.size != size)
                 Apply();
+            MakeRoomForDock();
             if (isHeld || raised == goal)
                 return;
             raised = Motion.Spring(raised, goal, ref speed, SheetResponse, Mathf.Min(Time.unscaledDeltaTime, 1f / 30f));
@@ -107,9 +132,6 @@ namespace FloorPlanViz.UI
             var isSheet = shape == Shape.Sheet;
             foreach (var grabber in grabbers)
                 grabber.SetActive(isSheet);
-            actionsPinned.gameObject.SetActive(isSheet);
-            actionsUnderTitle.gameObject.SetActive(!isSheet);
-            actions.SetParent(isSheet ? actionsPinned : actionsUnderTitle, false);
             foreach (var control in stageControls)
                 control.localScale = Vector3.one * (isSheet ? PhoneControls : 1f);
             foreach (var backing in backings)
@@ -122,22 +144,32 @@ namespace FloorPlanViz.UI
                     _ => Vector2.zero,
                 };
             }
-            foreach (var body in bodies)
-                body.offsetMin = new Vector2(0f, isSheet ? PinnedHeight : 0f);
-            overviewBody.offsetMax = new Vector2(0f, -HeaderHeight - (isSheet ? 0f : ActionsHeight));
+            overviewBody.offsetMax = new Vector2(0f, -HeaderHeight - ActionsHeight);
 
             if (shape == Shape.Side)
             {
                 var width = Mathf.Clamp(size.x * PanelShare, MinPanel, MaxPanel);
                 Divide(stage, 0f, 0f, width, 0f);
                 Divide(panel, size.x - width, 0f, 0f, 0f);
+                Arranged?.Invoke();
                 return;
             }
-            var height = size.y * (isSheet ? SheetStage : StackedStage);
+            var height = size.y * (isSheet ? StageShare : StackedStage);
             Divide(stage, 0f, 0f, 0f, size.y - height);
             Divide(panel, 0f, height, 0f, 0f);
             if (isSheet)
                 PlaceSheet();
+            Arranged?.Invoke();
+        }
+
+        /// <summary>Ends the scrolling lists where the message box begins. It grows with what is typed.</summary>
+        void MakeRoomForDock()
+        {
+            if (Mathf.Approximately(dockHeight, dock.rect.height))
+                return;
+            dockHeight = dock.rect.height;
+            foreach (var body in bodies)
+                body.offsetMin = new Vector2(0f, dockHeight);
         }
 
         void PlaceSheet() => Divide(panel, 0f, Mathf.Lerp(LoweredTop, RaisedTop, raised), 0f, 0f);

@@ -109,7 +109,6 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(viewMode, "surroundings", surroundings);
             SerializedWiring.Set(viewMode, "reflections", new GameObject("RoomReflections").AddComponent<RoomReflections>());
             app.AddComponent<FrameRateGuard>();
-            var editSheet = OverlayBuilder.Edit(overlays);
             var settingsSheet = OverlayBuilder.Settings(overlays);
             var menu = OverlayBuilder.Menu(overlays);
             var promptDialog = OverlayBuilder.Prompt(overlays);
@@ -129,7 +128,6 @@ namespace FloorPlanViz.Editor
             var requests = app.AddComponent<RequestRunner>();
             SerializedWiring.Set(requests, "overlay", processing);
             SerializedWiring.Set(requests, "generation", generation);
-            SerializedWiring.Set(requests, "pill", detail.GetComponentInChildren<WorkPill>(true));
             SerializedWiring.Set(requests, "toast", toast);
 
             var flow = app.AddComponent<AppFlow>();
@@ -145,14 +143,13 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(flow, "library", library);
             SerializedWiring.Set(flow, "detail", detail);
             SerializedWiring.Set(flow, "hud", hud);
-            SerializedWiring.Set(flow, "editSheet", editSheet);
             SerializedWiring.Set(flow, "settingsSheet", settingsSheet);
             SerializedWiring.Set(flow, "menu", menu);
             SerializedWiring.Set(flow, "promptDialog", promptDialog);
             SerializedWiring.Set(flow, "pictureViewer", pictureViewer);
             SerializedWiring.Set(flow, "toast", toast);
 
-            foreach (var hidden in new AppScreen[] { detail, hud, editSheet, settingsSheet, menu, promptDialog, pictureViewer, generation, processing, toast })
+            foreach (var hidden in new AppScreen[] { detail, hud, settingsSheet, menu, promptDialog, pictureViewer, generation, processing, toast })
                 hidden.gameObject.SetActive(false);
 
             EditorSceneManager.SaveScene(scene, ProjectPaths.MainScene);

@@ -17,32 +17,40 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, JSONResponse
 
+from floorplan.assistant.agent import Assistant
+from floorplan.assistant.chat import Chat, ChatSummary, Message, MessageRequest
+from floorplan.assistant.conversation import Conversations
 from floorplan.building import BuildingReader
 from floorplan.config import Settings, get_settings
 from floorplan.errors import (
+    AssistantBusyError,
+    ChatNotFoundError,
     FurnishingError,
     InvalidImageError,
     JobNotFoundError,
     LevelNotFoundError,
+    MessageNotFoundError,
     ModelError,
     NothingToUndoError,
+    PlanChangedError,
     PlanNotFoundError,
     PlanRejectedError,
+    VersionNotFoundError,
 )
 from floorplan.imaging import load_image, prepare, to_jpeg
 from floorplan.jobs import Job, JobBoard, JobProgress
 from floorplan.llm.client import OpenAIPlanModel
 from floorplan.models import (
-    EditRequest,
     FurnishRequest,
-    InstructionRequest,
     PlanRecord,
     PlanResponse,
     PlanSummary,
     RenameRequest,
+    SaveRequest,
 )
-from floorplan.service import PlanService, clear_suggestions
+from floorplan.service import PlanService, clear_suggestions, from_spec
 from floorplan.store import PlanStore
+from floorplan.versions import VersionLog
 
 app = FastAPI(title="Floor Plan API")
 
@@ -69,6 +77,11 @@ def get_jobs() -> JobBoard:
     return JobBoard()
 
 
+@lru_cache
+def get_conversations() -> Conversations:
+    return Conversations(get_store(), Assistant(plan_model(get_settings()), get_service()))
+
+
 class ParseKind(StrEnum):
     FLOOR = "floor"
     SHEET = "sheet"
@@ -79,8 +92,11 @@ SettingsDep = Annotated[Settings, Depends(get_settings)]
 ServiceDep = Annotated[PlanService, Depends(get_service)]
 StoreDep = Annotated[PlanStore, Depends(get_store)]
 JobsDep = Annotated[JobBoard, Depends(get_jobs)]
+ChatsDep = Annotated[Conversations, Depends(get_conversations)]
 PlanId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
 JobId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
+ChatId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
+MessageId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
 
 
 @app.exception_handler(InvalidImageError)
@@ -91,12 +107,17 @@ def invalid_image(_: Request, exc: InvalidImageError) -> JSONResponse:
 @app.exception_handler(PlanNotFoundError)
 @app.exception_handler(LevelNotFoundError)
 @app.exception_handler(JobNotFoundError)
+@app.exception_handler(ChatNotFoundError)
+@app.exception_handler(MessageNotFoundError)
+@app.exception_handler(VersionNotFoundError)
 def plan_not_found(_: Request, exc: PlanNotFoundError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 @app.exception_handler(NothingToUndoError)
-def nothing_to_undo(_: Request, exc: NothingToUndoError) -> JSONResponse:
+@app.exception_handler(PlanChangedError)
+@app.exception_handler(AssistantBusyError)
+def not_now(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
@@ -180,9 +201,10 @@ def get_job(job_id: JobId, jobs: JobsDep) -> Job:
     return jobs.get(job_id)
 
 
-@app.post("/plans/edit")
-def edit_unsaved_plan(request: EditRequest, service: ServiceDep) -> PlanResponse:
-    return service.edit(request.spec, request.instruction, request.level)
+@app.post("/plans", status_code=201)
+def save_plan(request: SaveRequest, store: StoreDep) -> PlanRecord:
+    """Saves a plan that came with the app, so it can be changed like any other."""
+    return store.create(from_spec(request.spec), name=request.name)
 
 
 @app.get("/plans")
@@ -206,14 +228,64 @@ def delete_plan(plan_id: PlanId, store: StoreDep) -> Response:
     return Response(status_code=204)
 
 
-@app.post("/plans/{plan_id}/edit")
-def edit_plan(
-    plan_id: PlanId, request: InstructionRequest, service: ServiceDep, store: StoreDep
-) -> PlanRecord:
-    current = store.get(plan_id).plan
-    return store.replace_plan(
-        plan_id, service.edit(current.spec, request.instruction, request.level)
-    )
+@app.get("/plans/{plan_id}/chats")
+def list_chats(plan_id: PlanId, chats: ChatsDep) -> list[ChatSummary]:
+    """The conversations about the plan, the latest first."""
+    return chats.chats(plan_id)
+
+
+@app.post("/plans/{plan_id}/chats", status_code=202)
+def start_chat(plan_id: PlanId, request: MessageRequest, chats: ChatsDep) -> Chat:
+    """Starts a conversation with a message. Returns the message and the answer to follow."""
+    return chats.send(plan_id, request)
+
+
+@app.get("/plans/{plan_id}/chats/{chat_id}")
+def get_chat(plan_id: PlanId, chat_id: ChatId, chats: ChatsDep) -> Chat:
+    """What was said in a conversation, with an answer in the making last."""
+    return chats.chat(plan_id, chat_id)
+
+
+@app.post("/plans/{plan_id}/chats/{chat_id}", status_code=202)
+def send_message(
+    plan_id: PlanId, chat_id: ChatId, request: MessageRequest, chats: ChatsDep
+) -> Chat:
+    """Carries a conversation on. Returns the message and the answer to follow."""
+    return chats.send(plan_id, request, chat_id)
+
+
+@app.delete("/plans/{plan_id}/chats/{chat_id}", status_code=204)
+def delete_chat(plan_id: PlanId, chat_id: ChatId, chats: ChatsDep) -> Response:
+    chats.delete(plan_id, chat_id)
+    return Response(status_code=204)
+
+
+@app.post("/plans/{plan_id}/chats/{chat_id}/stop")
+def stop_answer(plan_id: PlanId, chat_id: ChatId, chats: ChatsDep) -> Chat:
+    chats.stop(plan_id, chat_id)
+    return chats.chat(plan_id, chat_id)
+
+
+@app.get("/plans/{plan_id}/chats/{chat_id}/{message_id}")
+def get_message(
+    plan_id: PlanId, chat_id: ChatId, message_id: MessageId, chats: ChatsDep
+) -> Message:
+    return chats.message(plan_id, chat_id, message_id)
+
+
+@app.get("/plans/{plan_id}/versions")
+def list_versions(plan_id: PlanId, store: StoreDep) -> VersionLog:
+    return store.versions(plan_id)
+
+
+@app.get("/plans/{plan_id}/versions/{version}")
+def get_version(plan_id: PlanId, version: int, store: StoreDep) -> PlanResponse:
+    return store.version(plan_id, version)
+
+
+@app.post("/plans/{plan_id}/versions/{version}/restore")
+def restore_version(plan_id: PlanId, version: int, store: StoreDep) -> PlanRecord:
+    return store.restore(plan_id, version)
 
 
 @app.post("/plans/{plan_id}/furnish")
@@ -222,20 +294,20 @@ def furnish_plan(
 ) -> PlanRecord:
     """Fills the plan's empty rooms with suggested furniture."""
     current = store.get(plan_id).plan
-    return store.replace_plan(
-        plan_id, service.furnish(current.spec, request.level, request.replace_suggested)
-    )
+    furnished = service.furnish(current.spec, request.level, request.replace_suggested)
+    return store.replace_plan(plan_id, furnished, "Furnished the empty rooms")
 
 
 @app.delete("/plans/{plan_id}/suggestions")
 def remove_suggestions(plan_id: PlanId, store: StoreDep) -> PlanRecord:
     """Takes the suggested furniture out again, leaving what was drawn or asked for."""
-    return store.replace_plan(plan_id, clear_suggestions(store.get(plan_id).plan.spec))
+    cleared = clear_suggestions(store.get(plan_id).plan.spec)
+    return store.replace_plan(plan_id, cleared, "Removed the suggested furniture")
 
 
 @app.post("/plans/{plan_id}/undo")
 def undo_change(plan_id: PlanId, store: StoreDep) -> PlanRecord:
-    """Takes back the last edit, furnishing or removal of suggestions."""
+    """Goes back to the version the current one was made from."""
     return store.undo(plan_id)
 
 

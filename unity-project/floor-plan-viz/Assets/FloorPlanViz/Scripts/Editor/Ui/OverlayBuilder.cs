@@ -15,35 +15,6 @@ namespace FloorPlanViz.Editor
         const float MenuWidth = 268f;
         const float MenuScale = 0.72f;
 
-        static readonly string[] Suggestions =
-        {
-            "Add a window to the kitchen's outside wall",
-            "Add a sofa facing the TV in the living room",
-            "Turn the smallest bedroom into a study",
-        };
-
-        public static EditSheet Edit(Transform root)
-        {
-            var (screen, safe, dismiss) = Overlay<EditSheet>("EditSheet", root, Theme.Scrim);
-            var (host, card) = Sheet(safe);
-            Heading(card, "Edit with AI", "Describe a change in your own words and the plan is rebuilt.");
-            var field = TextField("InstructionField", card, "e.g. add a door between the kitchen and dining room", multiline: true, height: 96f);
-
-            Label("SuggestionsHeader", card, "SUGGESTIONS", TextStyle.Footnote, Theme.SecondaryLabel).margin = new Vector4(4f, 4f, 0f, 0f);
-            var chips = new UButton[Suggestions.Length];
-            for (var i = 0; i < Suggestions.Length; i++)
-                chips[i] = Chip(card, Suggestions[i]);
-
-            var (cancel, apply) = ButtonPair(card, "Cancel", "Apply change");
-            Wire(screen, host, new Vector2(0f, SheetSlide));
-            SerializedWiring.Set(screen, "instructionField", field);
-            SerializedWiring.Set(screen, "applyButton", apply);
-            SerializedWiring.Set(screen, "cancelButton", cancel);
-            SerializedWiring.Set(screen, "dismissArea", dismiss);
-            SerializedWiring.Set(screen, "suggestions", chips);
-            return screen;
-        }
-
         public static SettingsSheet Settings(Transform root)
         {
             var (screen, safe, dismiss) = Overlay<SettingsSheet>("SettingsSheet", root, Theme.Scrim);
@@ -353,19 +324,6 @@ namespace FloorPlanViz.Editor
             Column(block, Pad(4, 4, 6, 2), 4f);
             Label("Title", block, title, TextStyle.Title3, Theme.Label);
             Label("Detail", block, detail, TextStyle.Subhead, Theme.SecondaryLabel);
-        }
-
-        static UButton Chip(Transform parent, string text)
-        {
-            var button = TextButton("Suggestion", parent, text, ButtonStyle.Tinted, height: 40f, radius: 10f);
-            var label = button.GetComponentInChildren<TMP_Text>();
-            label.fontWeight = FontWeight.Regular;
-            label.fontSize = 15f;
-            label.alignment = TextAlignmentOptions.Left;
-            var content = button.transform.Find("Content").GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            content.childAlignment = TextAnchor.MiddleLeft;
-            content.padding = Pad(14, 14, 0, 0);
-            return button;
         }
 
         static (UButton secondary, UButton primary) ButtonPair(Transform parent, string secondary, string primary, ButtonStyle secondaryStyle = ButtonStyle.Gray)

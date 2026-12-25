@@ -24,5 +24,10 @@ namespace FloorPlanViz.Data
     public sealed class SavedPlan : PlanSummary
     {
         public PlanResponse Plan { get; set; }
+
+        /// <summary>Which of its versions the plan is showing.</summary>
+        public int Version { get; set; } = 1;
+
+        public bool CanUndo { get; set; }
     }
 }

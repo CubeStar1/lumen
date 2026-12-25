@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using FloorPlanViz.Data;
 using FloorPlanViz.Geometry;
+using FloorPlanViz.Lighting;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -18,6 +19,7 @@ namespace FloorPlanViz.Model
 
         [SerializeField] MaterialPalette palette;
         [SerializeField] RoomLabel labelPrefab;
+        [SerializeField] ScannedLibrary scanned;
 
         public FloorPlanModel Build(BuildingGeometry geometry, Transform parent)
         {
@@ -26,8 +28,12 @@ namespace FloorPlanViz.Model
             var meshes = new List<Mesh>();
             var levels = geometry.Levels.OrderBy(l => l.Elevation).ToList();
 
-            var levelRoots = levels.Select(level => AddLevel(root, level, meshes)).ToList();
+            var light = root.gameObject.AddComponent<PlanLight>();
+            light.Initialize(geometry, levels);
+            var doors = root.gameObject.AddComponent<DoorSet>();
+            var levelRoots = levels.Select(level => AddLevel(root, level, doors, meshes)).ToList();
             var furniture = levels.Zip(levelRoots, (level, levelRoot) => AddFurniture(levelRoot, level, meshes)).ToArray();
+            var interiors = levels.Zip(levelRoots, (level, levelRoot) => AddInterior(levelRoot, level, level == levels[^1], meshes)).ToArray();
 
             var top = levels[^1];
             var roof = AddPart(levelRoots[^1], "Roof", PlanMeshBuilder.Roof(top.Rooms.Where(r => !r.Outdoor), top.Height), palette.Roof, meshes);
@@ -41,43 +47,107 @@ namespace FloorPlanViz.Model
             AddWalkableGround(root, geometry.Bounds);
 
             var model = root.gameObject.AddComponent<FloorPlanModel>();
-            var parts = new ModelParts(roof, levelRoots.ToArray(), furniture, labels, labelGroups, new[] { board, ground }, BaseThickness);
-            model.Initialize(geometry, parts, meshes);
+            var parts = new ModelParts
+            {
+                Roof = roof,
+                Levels = levelRoots.ToArray(),
+                Furniture = furniture,
+                Interiors = interiors,
+                Labels = labels,
+                LabelGroups = labelGroups,
+                Base = new[] { board, ground },
+                BaseThickness = BaseThickness,
+                Doors = doors,
+                Light = light,
+            };
+            model.Initialize(geometry, levels, parts, meshes);
             model.RoofVisible = false;
+            root.gameObject.AddComponent<ModelEffects>();
             return model;
         }
 
-        Transform AddLevel(Transform root, LevelGeometry level, List<Mesh> meshes)
+        Transform AddLevel(Transform root, LevelGeometry level, DoorSet doors, List<Mesh> meshes)
         {
             var levelRoot = new GameObject(level.Name).transform;
             levelRoot.SetParent(root, false);
             levelRoot.localPosition = Vector3.up * level.Elevation;
 
-            var exterior = PlanMeshBuilder.Walls(level.Walls.Where(w => w.Exterior));
-            var interior = PlanMeshBuilder.Walls(level.Walls.Where(w => !w.Exterior));
-            AddPart(levelRoot, "ExteriorWalls", exterior.Sides, palette.ExteriorWall, meshes, solid: true);
-            AddPart(levelRoot, "InteriorWalls", interior.Sides, palette.InteriorWall, meshes, solid: true);
-            AddPart(levelRoot, "ExteriorCaps", exterior.Caps, palette.WallCap, meshes);
-            AddPart(levelRoot, "InteriorCaps", interior.Caps, palette.WallCap, meshes);
-            AddPart(levelRoot, "Frames", PlanMeshBuilder.Frames(level.Walls), palette.Frame, meshes);
-            AddPart(levelRoot, "Glass", PlanMeshBuilder.Glass(level.Walls), palette.Glass, meshes, castShadows: false, solid: true);
+            var walls = WallMeshBuilder.Build(level);
+            AddPart(levelRoot, "ExteriorWalls", walls.Exterior, palette.ExteriorWall, meshes, solid: true);
+            AddPart(levelRoot, "InteriorWalls", walls.Interior, palette.InteriorWall, meshes, solid: true);
+            AddPart(levelRoot, "WallCaps", walls.Caps, palette.WallCap, meshes);
+            AddPart(levelRoot, "Skirting", walls.Skirting, palette.Trim, meshes, castShadows: false);
+            AddPart(levelRoot, "Trim", OpeningMeshBuilder.Trim(level.Walls), palette.Trim, meshes);
+            AddPart(levelRoot, "Thresholds", OpeningMeshBuilder.Thresholds(level.Walls), palette.Threshold, meshes, castShadows: false);
+            AddPart(levelRoot, "Sashes", OpeningMeshBuilder.Sashes(level.Walls), palette.Frame, meshes);
+            AddPart(levelRoot, "Glass", OpeningMeshBuilder.Panes(level.Walls), palette.Glass, meshes, castShadows: false, solid: true);
             foreach (var rooms in level.Rooms.GroupBy(r => r.Type))
                 AddPart(levelRoot, $"Floor_{rooms.Key}", PlanMeshBuilder.Floors(rooms), palette.Floor(rooms.Key), meshes, solid: true);
             AddPart(levelRoot, "Stairs", PlanMeshBuilder.Treads(level.Stairs), palette.Stair, meshes, solid: true);
             AddPart(levelRoot, "Railings", PlanMeshBuilder.Railings(level.Stairs), palette.Railing, meshes, solid: true);
             AddPart(levelRoot, "Columns", PlanMeshBuilder.Columns(level.Columns), palette.Column, meshes, solid: true);
             AddPart(levelRoot, "Slab", PlanMeshBuilder.Slabs(level.Slabs), palette.Slab, meshes, solid: true);
+            AddDoors(levelRoot, level, doors, meshes);
             return levelRoot;
+        }
+
+        void AddDoors(Transform levelRoot, LevelGeometry level, DoorSet doors, List<Mesh> meshes)
+        {
+            foreach (var plan in DoorPlanner.Plan(level))
+            {
+                var leaf = new GameObject("Door").transform;
+                leaf.SetParent(levelRoot, false);
+                var door = DoorMeshBuilder.Build(plan.Size, plan.Glazed);
+                AddPart(leaf, "Leaf", door.Body, plan.Glazed ? palette.Frame : palette.Trim, meshes);
+                AddPart(leaf, "Handles", door.Handles, palette.DoorHandle, meshes, castShadows: false);
+                AddPart(leaf, "Glass", door.Glass, palette.Glass, meshes, castShadows: false);
+                doors.Add(leaf, plan);
+            }
         }
 
         GameObject AddFurniture(Transform levelRoot, LevelGeometry level, List<Mesh> meshes)
         {
-            var group = new GameObject("Furniture");
-            group.transform.SetParent(levelRoot, false);
-            foreach (var (slot, mesh) in FurnitureMeshBuilder.Build(level.Fixtures))
+            var group = Group("Furniture", levelRoot);
+            foreach (var (slot, mesh) in FurnitureMeshBuilder.Build(level.Fixtures, f => ScannedFurnisher.Fits(scanned, f)))
                 AddPart(group.transform, slot.ToString(), mesh, palette.Furniture(slot), meshes, castShadows: slot != FurnitureSlot.Glass);
+            new ScannedFurnisher(scanned, group.transform).Furnish(level);
+            if (level.Fixtures.Count > 0)
+            {
+                var (cloth, rods) = SoftFurnishings.Curtains(level);
+                AddPart(group.transform, "Curtains", cloth, palette.Curtain, meshes);
+                AddPart(group.transform, "CurtainRods", rods, palette.DoorHandle, meshes, castShadows: false);
+            }
             foreach (var fixture in level.Fixtures.Where(f => f.Type.IsObstacle()))
                 AddObstacle(group.transform, fixture);
+            return group;
+        }
+
+        /// <summary>What is only there to be seen from inside: lamps, and ceilings where no floor above provides one.</summary>
+        GameObject AddInterior(Transform levelRoot, LevelGeometry level, bool isTop, List<Mesh> meshes)
+        {
+            var group = Group("Interior", levelRoot);
+            if (isTop)
+            {
+                var rooms = level.Rooms.Where(r => !r.Outdoor).ToList();
+                AddPart(group.transform, "Ceilings", PlanMeshBuilder.Ceilings(rooms, level.Height), palette.Ceiling, meshes, castShadows: false);
+                AddPart(group.transform, "Lids", PlanMeshBuilder.Lids(rooms, level.Height), palette.Ceiling, meshes)
+                    .GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            }
+            var lamps = LampPlanner.Plan(level);
+            var (rings, discs) = LampMeshBuilder.Flush(lamps, level.Height);
+            AddPart(group.transform, "LampRings", rings, palette.Trim, meshes, castShadows: false);
+            AddPart(group.transform, "LampDiscs", discs, palette.LampGlow, meshes, castShadows: false);
+            var furnisher = new ScannedFurnisher(scanned, group.transform);
+            foreach (var lamp in lamps.Where(l => l.Pendant))
+                furnisher.HangPendant(new Vector3(lamp.Position.x, level.Height, lamp.Position.y));
+            group.SetActive(false);
+            return group;
+        }
+
+        static GameObject Group(string name, Transform parent)
+        {
+            var group = new GameObject(name);
+            group.transform.SetParent(parent, false);
             return group;
         }
 
@@ -118,6 +188,7 @@ namespace FloorPlanViz.Model
         {
             var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
             part.transform.SetParent(root, false);
+            part.SetActive(!data.IsEmpty);
 
             var mesh = data.ToMesh(name);
             meshes.Add(mesh);

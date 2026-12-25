@@ -4,41 +4,113 @@ using UnityEngine.Rendering;
 
 namespace FloorPlanViz.Editor
 {
-    /// <summary>Creates or updates URP materials in the project's Materials folder.</summary>
+    /// <summary>The look of a surface material. Textures come from the scanned set named <see cref="Scan"/>.</summary>
+    sealed class SurfaceLook
+    {
+        public string Scan;
+        public Color Tint = Color.white;
+        public float TileMetres = 1f;
+        public float Roughness = 1f;
+        public float Metallic;
+        public float Relief = 1f;
+        public float Sheen;
+        public Color Emission = Color.black;
+        public bool TwoSided;
+    }
+
+    /// <summary>Creates or updates materials in the project's Materials folder.</summary>
     static class MaterialFactory
     {
-        const string LitShader = "Universal Render Pipeline/Lit";
+        const string SurfaceShader = "FloorPlanViz/Surface";
+
         const string UnlitShader = "Universal Render Pipeline/Unlit";
 
-        public static Material Lit(string name, Color colour, float smoothness, Texture2D texture = null, float tileMetres = 1f, float metallic = 0f,
-            Texture2D normal = null, float normalStrength = 1f)
+        public static Material Surface(string name, SurfaceLook look)
         {
-            var material = Load(name, LitShader);
-            material.SetColor("_BaseColor", colour);
-            material.SetTexture("_BaseMap", texture);
-            material.SetTextureScale("_BaseMap", Vector2.one / tileMetres);
-            material.SetFloat("_Smoothness", smoothness);
-            material.SetFloat("_Metallic", metallic);
-            material.SetFloat("_EnvironmentReflections", 1f);
-            material.SetTexture("_BumpMap", normal);
-            material.SetFloat("_BumpScale", normalStrength);
-            if (normal != null)
-                material.EnableKeyword("_NORMALMAP");
-            else
-                material.DisableKeyword("_NORMALMAP");
-            MakeOpaque(material);
+            var path = $"{ProjectPaths.ScannedMaterials}/{look.Scan}";
+            var material = Surface(name, look.Scan == null ? null : path, "jpg");
+            material.SetColor("_BaseColor", look.Tint);
+            material.SetTextureScale("_BaseMap", Vector2.one / look.TileMetres);
+            material.SetFloat("_BumpScale", look.Relief);
+            material.SetFloat("_Roughness", look.Roughness);
+            material.SetFloat("_Metallic", look.Metallic);
+            material.SetFloat("_Sheen", look.Sheen);
+            material.SetColor("_EmissionColor", look.Emission);
+            material.SetFloat("_Cull", (float)(look.TwoSided ? CullMode.Off : CullMode.Back));
             return Save(material);
         }
 
-        public static Material Glass(string name, Color colour, float smoothness)
+        /// <summary>A material for a scanned model, from the texture set at <paramref name="path"/>. Colour maps with transparency are cut out and drawn from both sides.</summary>
+        public static Material Scanned(string name, string path, Color glow)
         {
-            var material = Load(name, LitShader);
-            material.SetColor("_BaseColor", colour);
-            material.SetFloat("_Smoothness", smoothness);
-            material.SetFloat("_Metallic", 0f);
-            MakeTransparent(material);
+            var isCutout = System.IO.File.Exists($"{path}_Color.png");
+            var material = Surface(name, path, isCutout ? "png" : "jpg");
+            material.SetFloat("_Metallic", 1f);
+            material.SetColor("_EmissionColor", glow);
+            material.SetFloat("_Cull", (float)(isCutout ? CullMode.Off : CullMode.Back));
+            SetKeyword(material, "_ALPHATEST_ON", isCutout);
+            material.renderQueue = (int)(isCutout ? RenderQueue.AlphaTest : RenderQueue.Geometry);
             return Save(material);
         }
+
+        public static Material Textured(string name, Texture2D colour, float roughness)
+        {
+            var material = Surface(name, null, "png");
+            material.SetTexture("_BaseMap", colour);
+            material.SetFloat("_Roughness", roughness);
+            return Save(material);
+        }
+
+        static Material Surface(string name, string path, string colourType)
+        {
+            var material = Load(name, SurfaceShader);
+            Texture2D Map(string file) => path == null ? null : AssetDatabase.LoadAssetAtPath<Texture2D>($"{path}_{file}");
+            var (normal, mask) = (Map("Normal.jpg"), Map("Mask.jpg"));
+            material.SetTexture("_BaseMap", Map($"Color.{colourType}"));
+            material.SetTexture("_BumpMap", normal);
+            material.SetTexture("_MaskMap", mask);
+            SetKeyword(material, "_NORMALMAP", normal != null);
+            SetKeyword(material, "_MASKMAP", mask != null);
+            material.renderQueue = -1;
+            return material;
+        }
+
+        static void SetKeyword(Material material, string keyword, bool on)
+        {
+            if (on)
+                material.EnableKeyword(keyword);
+            else
+                material.DisableKeyword(keyword);
+        }
+
+        public static Material Sky(string name, Cubemap sky, float exposure)
+        {
+            var material = Load(name, "Skybox/Cubemap");
+            material.SetTexture("_Tex", sky);
+            material.SetFloat("_Exposure", exposure);
+            material.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f, 0.5f));
+            return Save(material);
+        }
+
+        public static Material Lawn(string name, string scan, float tileMetres)
+        {
+            var material = Load(name, "FloorPlanViz/Lawn");
+            material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>($"{ProjectPaths.ScannedMaterials}/{scan}_Color.jpg"));
+            material.SetTextureScale("_BaseMap", Vector2.one / tileMetres);
+            material.SetColor("_BaseColor", new Color(0.62f, 0.72f, 0.7f));
+            return Save(material);
+        }
+
+        public static Material Glass(string name, Color tint)
+        {
+            var material = Load(name, "FloorPlanViz/Glass");
+            material.SetColor("_Tint", tint);
+            material.renderQueue = -1;
+            return Save(material);
+        }
+
+        /// <summary>A material for one of the generation scene's own shaders, which carry their settings as defaults.</summary>
+        public static Material Stage(string shader) => Save(Load($"Stage_{shader}", $"FloorPlanViz/Stage/{shader}"));
 
         public static Material Unlit(string name, Color colour, Texture2D texture, float tiling = 1f)
         {
@@ -67,22 +139,16 @@ namespace FloorPlanViz.Editor
                 material = new Material(shader);
                 AssetDatabase.CreateAsset(material, path);
             }
-            material.shader = shader;
+            ResetTo(shader, material);
             return material;
         }
 
-        static void MakeOpaque(Material material)
+        /// <summary>Starts a material afresh, or it would keep hold of textures from whatever it used before.</summary>
+        static void ResetTo(Shader shader, Material material)
         {
-            material.SetFloat("_Surface", 0f);
-            material.SetOverrideTag("RenderType", "Opaque");
-            material.SetFloat("_SrcBlend", (float)BlendMode.One);
-            material.SetFloat("_DstBlend", (float)BlendMode.Zero);
-            material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
-            material.SetFloat("_DstBlendAlpha", (float)BlendMode.Zero);
-            material.SetFloat("_ZWrite", 1f);
-            material.DisableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            material.renderQueue = (int)RenderQueue.Geometry;
-            material.SetShaderPassEnabled("ShadowCaster", true);
+            var blank = new Material(shader) { name = material.name };
+            EditorUtility.CopySerialized(blank, material);
+            Object.DestroyImmediate(blank);
         }
 
         static void MakeTransparent(Material material)

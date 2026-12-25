@@ -118,7 +118,7 @@ namespace FloorPlanViz.Geometry
             return Cross(b - a, c - a) * Cross(b - a, d - a) < 0f && Cross(d - c, a - c) * Cross(d - c, b - c) < 0f;
         }
 
-        static bool Contains(List<Vector2> polygon, Vector2 point)
+        public static bool Contains(IReadOnlyList<Vector2> polygon, Vector2 point)
         {
             var inside = false;
             for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)

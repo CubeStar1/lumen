@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using FloorPlanViz.Api;
 using FloorPlanViz.Data;
+using FloorPlanViz.Stage;
 using UnityEngine;
 
 namespace FloorPlanViz.UI
@@ -22,6 +23,9 @@ namespace FloorPlanViz.UI
         [SerializeField] ApiSettings apiSettings;
         [SerializeField] TextAsset samplePlan;
         [SerializeField] GameObject backdrop;
+        [SerializeField] PageStack pages;
+        [SerializeField] PlanStage stage;
+        [SerializeField] GenerationScreen generation;
         [SerializeField] RequestRunner requests;
         [SerializeField] ArExperience ar;
 
@@ -40,8 +44,6 @@ namespace FloorPlanViz.UI
         CancellationTokenSource libraryLoad;
         (ConnectionState state, string detail) connection = (ConnectionState.Checking, "Connecting…");
 
-        AppScreen[] Pages => new AppScreen[] { library, detail, hud };
-
         void Awake()
         {
             Application.targetFrameRate = DisplayRefreshRate();
@@ -55,6 +57,7 @@ namespace FloorPlanViz.UI
             library.PlanSelected += OpenSaved;
 
             detail.BackRequested += ShowLibrary;
+            pages.Popped += LeavePlan;
             detail.MoreRequested += ShowPlanActions;
             detail.ViewRequested += EnterAr;
             detail.FurnishRequested += FurnishLevel;
@@ -71,10 +74,9 @@ namespace FloorPlanViz.UI
 
         void Start()
         {
-            foreach (var overlay in new AppScreen[] { editSheet, settingsSheet, actionSheet, promptDialog, toast })
-                overlay.SetVisible(false);
             ar.Exit();
-            ShowLibrary();
+            pages.Pop(animate: false);
+            LeavePlan();
         }
 
         /// <summary>iOS caps apps at 30 fps unless asked otherwise; match the display instead (60 Hz, or 120 Hz on ProMotion).</summary>
@@ -90,18 +92,24 @@ namespace FloorPlanViz.UI
             thumbnails.Clear();
         }
 
-        void ShowPage(AppScreen page)
+        void ShowPages(bool visible)
         {
-            foreach (var candidate in Pages)
-                candidate.SetVisible(candidate == page);
-            backdrop.SetActive(page != hud);
+            backdrop.SetActive(visible);
+            if (!visible)
+                pages.HideAll();
         }
 
         void ShowLibrary()
         {
+            pages.Pop();
+            LeavePlan();
+        }
+
+        /// <summary>Back in the library: the plan and its model are let go, and the list is brought up to date where the user left it.</summary>
+        void LeavePlan()
+        {
             current = null;
-            ShowPage(library);
-            library.ScrollToTop();
+            stage.Clear();
             RefreshLibrary();
         }
 
@@ -145,18 +153,42 @@ namespace FloorPlanViz.UI
         async void PickAndParse(ParseKind kind)
         {
             var images = await PickImages(kind);
-            if (images.Count == 0)
-                return;
+            if (images.Count > 0)
+                Parse(kind, images);
+        }
 
+        /// <summary>Sends the photos to be read while the 3D scene plays with the first of them, then shows the plan they become.</summary>
+        async void Parse(ParseKind kind, List<Texture2D> images)
+        {
             var jpegs = images.Select(image => image.EncodeToJPG(JpegQuality)).ToList();
-            foreach (var image in images)
-                Destroy(image);
+            ShowPages(false);
+            stage.Read(images[0]);
+            void Release() => images.ForEach(Destroy);
+
             var title = kind == ParseKind.Floor ? "Reading your floor plan" : "Reading your building";
-            await requests.Run(title, (token, report) => ParseAsync(kind, jpegs, report, token), saved =>
+            await requests.Generate(title, null, (token, report) => ParseAsync(kind, jpegs, report, token), async saved =>
             {
-                OpenDetail(PlanDocument.From(saved));
+                await Unveil(PlanDocument.From(saved));
+                Release();
                 toast.Show("Saved to your plans", ToastKind.Success);
+            }, () =>
+            {
+                Release();
+                ShowPages(true);
+                pages.Pop(animate: false);
+                LeavePlan();
             });
+        }
+
+        /// <summary>Builds the finished plan in the 3D scene, then opens its page.</summary>
+        async Awaitable Unveil(PlanDocument document)
+        {
+            var rooms = document.Plan.Geometry.Rooms.Where(r => !r.Outdoor).ToList();
+            generation.ShowReady(document.Name, Format.Summary(rooms.Count, rooms.Sum(r => r.Area)));
+            await stage.Finish(document.Plan.Geometry);
+            ShowPages(true);
+            OpenDetail(document, animate: false);
+            generation.Close();
         }
 
         static async Awaitable<List<Texture2D>> PickImages(ParseKind kind)
@@ -167,35 +199,35 @@ namespace FloorPlanViz.UI
             return image == null ? new List<Texture2D>() : new List<Texture2D> { image };
         }
 
-        async Awaitable<SavedPlan> ParseAsync(ParseKind kind, List<byte[]> jpegs, Action<string> report, CancellationToken token)
+        async Awaitable<SavedPlan> ParseAsync(ParseKind kind, List<byte[]> jpegs, Action<WorkProgress> report, CancellationToken token)
         {
-            report(jpegs.Count > 1 ? $"Uploading {jpegs.Count} photos" : "Uploading your image");
+            report(new WorkProgress(jpegs.Count > 1 ? $"Uploading {jpegs.Count} photos" : "Uploading your image", 0f));
             var job = await api.StartJobAsync(kind, jpegs, token);
             while (job.State == JobState.Running)
             {
-                report(Describe(job));
+                report(Progress(job));
                 await Awaitable.WaitForSecondsAsync(PollSeconds, token);
                 job = await api.JobAsync(job.Id, token);
             }
             if (job.State == JobState.Failed)
                 throw new PlanApiException(job.Error ?? "The plan could not be read.");
-            report("Opening the plan");
+            report(new WorkProgress("Building the model", 1f));
             return await api.GetAsync(job.PlanId, token);
         }
 
-        static string Describe(ParseJob job) =>
-            job.Stages.Count <= 1 ? job.Stage : $"{job.Stage} · {job.StagesDone} of {job.Stages.Count} done";
+        static WorkProgress Progress(ParseJob job) =>
+            new(job.Stage, job.Stages.Count == 0 ? null : job.StagesDone / (float)job.Stages.Count);
 
         async void OpenSaved(PlanSummary summary)
         {
-            await requests.Run("Opening plan", null, token => api.GetAsync(summary.Id, token),
+            await requests.Run("Opening plan", token => api.GetAsync(summary.Id, token),
                 saved => OpenDetail(PlanDocument.From(saved)));
         }
 
-        void OpenDetail(PlanDocument document)
+        void OpenDetail(PlanDocument document, bool animate = true)
         {
             current = document;
-            ShowPage(detail);
+            pages.Push(animate);
             detail.Show(document);
         }
 
@@ -209,7 +241,7 @@ namespace FloorPlanViz.UI
         async void RenamePlan(string name)
         {
             var document = current;
-            await requests.Run("Renaming", null, token => api.RenameAsync(document.Id, name, token), saved =>
+            await requests.Run("Renaming", token => api.RenameAsync(document.Id, name, token), saved =>
             {
                 document.Name = saved.Name;
                 detail.SetName(saved.Name);
@@ -219,7 +251,7 @@ namespace FloorPlanViz.UI
         async void DeletePlan()
         {
             var id = current.Id;
-            await requests.Run("Deleting", null, async token =>
+            await requests.Run("Deleting", async token =>
             {
                 await api.DeleteAsync(id, token);
                 return true;
@@ -234,27 +266,36 @@ namespace FloorPlanViz.UI
         async void FurnishLevel(int level)
         {
             var document = current;
-            await requests.Run("Furnishing the rooms", FurnishStages, token => api.FurnishAsync(document.Id, level, token),
-                saved => ShowRefurnished(document, saved.Plan, "Furniture added"));
+            ShowPages(false);
+            stage.Rework(document.Plan.Geometry);
+            await requests.Generate("Furnishing the rooms", FurnishStages, (token, _) => api.FurnishAsync(document.Id, level, token), async saved =>
+            {
+                document.Plan = saved.Plan;
+                await Unveil(document);
+                toast.Show("Furniture added", ToastKind.Success);
+            }, () =>
+            {
+                ShowPages(true);
+                OpenDetail(document, animate: false);
+            });
         }
 
         async void RemoveSuggestedFurniture()
         {
             var document = current;
-            await requests.Run("Removing furniture", null, token => api.RemoveSuggestionsAsync(document.Id, token),
-                saved => ShowRefurnished(document, saved.Plan, "Suggested furniture removed"));
-        }
-
-        void ShowRefurnished(PlanDocument document, PlanResponse plan, string message)
-        {
-            document.Plan = plan;
-            detail.Refresh(document);
-            toast.Show(message, ToastKind.Success);
+            await requests.Run("Removing furniture", token => api.RemoveSuggestionsAsync(document.Id, token), saved =>
+            {
+                document.Plan = saved.Plan;
+                detail.Refresh(document);
+                toast.Show("Suggested furniture removed", ToastKind.Success);
+            });
         }
 
         void EnterAr()
         {
-            ShowPage(hud);
+            ShowPages(false);
+            stage.Clear();
+            hud.SetVisible(true);
             ar.Enter(current);
         }
 
@@ -262,7 +303,9 @@ namespace FloorPlanViz.UI
         {
             editSheet.SetVisible(false);
             ar.Exit();
-            OpenDetail(current);
+            hud.Cut(false);
+            ShowPages(true);
+            OpenDetail(current, animate: false);
         }
 
         async void ApplyEdit(string instruction)
@@ -270,16 +313,16 @@ namespace FloorPlanViz.UI
             editSheet.SetVisible(false);
             var document = current;
             var level = ar.IsActive ? ar.SelectedLevel : document.Plan.Geometry.Ground.Index;
-            if (document.IsSaved)
+            async Awaitable<PlanResponse> Edit(CancellationToken token) => document.IsSaved
+                ? (await api.EditAsync(document.Id, instruction, level, token)).Plan
+                : await api.EditUnsavedAsync(document.Plan, instruction, level, token);
+
+            ar.SetWorking(true);
+            await requests.Generate("Applying your change", EditStages, (token, _) => Edit(token), plan =>
             {
-                await requests.Run("Applying your change", EditStages, token => api.EditAsync(document.Id, instruction, level, token),
-                    saved => ShowEdited(document, saved.Plan));
-            }
-            else
-            {
-                await requests.Run("Applying your change", EditStages, token => api.EditUnsavedAsync(document.Plan, instruction, level, token),
-                    plan => ShowEdited(document, plan));
-            }
+                generation.Close();
+                ShowEdited(document, plan);
+            }, () => ar.SetWorking(false));
         }
 
         void ShowEdited(PlanDocument document, PlanResponse plan)

@@ -26,14 +26,42 @@ namespace FloorPlanViz.UI
         const float FurnitureLinePixels = 1.2f;
         const float DashPixels = 5f;
 
+        const float DrawSeconds = 1.1f;
+        const float WallsDone = 0.7f;
+        const float WallStagger = 0.55f;
+
         LevelGeometry level;
         PlanBounds bounds;
+        float drawn = 1f;
+        float fill = 1f;
 
         public void SetGeometry(LevelGeometry value, PlanBounds frame)
         {
             level = value;
             bounds = frame;
+            Draw();
+        }
+
+        /// <summary>Plays the drawing from the start: walls trace themselves out one after another, then the rooms fill in.</summary>
+        public void Draw()
+        {
+            drawn = 0f;
             SetVerticesDirty();
+        }
+
+        void Update()
+        {
+            if (drawn >= 1f)
+                return;
+            drawn = Mathf.Min(1f, drawn + Mathf.Min(Time.unscaledDeltaTime, 1f / 30f) / DrawSeconds);
+            SetVerticesDirty();
+        }
+
+        /// <summary>How much of the wall at this place in the order has been traced.</summary>
+        float Traced(int index)
+        {
+            var start = WallStagger * index / Mathf.Max(1, level.Walls.Count);
+            return Motion.EaseOut((drawn / WallsDone - start) / (1f - WallStagger));
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)
@@ -42,6 +70,7 @@ namespace FloorPlanViz.UI
             if (level == null || level.Rooms.Count == 0)
                 return;
 
+            fill = Mathf.SmoothStep(0f, 1f, (drawn - 0.35f) / 0.65f);
             var rect = rectTransform.rect;
             var size = bounds.Size;
             var scale = Mathf.Min(rect.width / size.x, rect.height / size.y) * Margin;
@@ -53,7 +82,7 @@ namespace FloorPlanViz.UI
                 var colour = RoomStyle.Colour(room.Type);
                 if (room.Outdoor)
                     colour.a *= OutdoorAlpha;
-                AddPolygon(vh, room.Polygon.Select(p => ToRect(p.ToVector2())).ToList(), colour);
+                AddPolygon(vh, room.Polygon.Select(p => ToRect(p.ToVector2())).ToList(), Faded(colour));
             }
 
             foreach (var stair in level.Stairs)
@@ -64,16 +93,16 @@ namespace FloorPlanViz.UI
                 foreach (var shape in shapes.Where(s => s.Count >= 3))
                 {
                     var points = shape.Select(p => ToRect(p.ToVector2())).ToList();
-                    AddPolygon(vh, points, StepColour);
+                    AddPolygon(vh, points, Faded(StepColour));
                     for (var i = 0; i < points.Count; i++)
-                        AddSegment(vh, points[i], points[(i + 1) % points.Count], StepLinePixels, StepLine, extend: false);
+                        AddSegment(vh, points[i], points[(i + 1) % points.Count], StepLinePixels, Faded(StepLine), extend: false);
                 }
             }
 
             foreach (var fixture in level.Fixtures.OrderByDescending(f => f.Type == FixtureType.Rug))
             {
                 var corners = fixture.Corners().Select(ToRect).ToList();
-                AddPolygon(vh, corners, FurnitureColour);
+                AddPolygon(vh, corners, Faded(FurnitureColour));
                 for (var i = 0; i < corners.Count; i++)
                     AddOutline(vh, corners[i], corners[(i + 1) % corners.Count], dashed: fixture.Source == FixtureSource.Suggested);
             }
@@ -86,15 +115,21 @@ namespace FloorPlanViz.UI
                 {
                     ToRect(c + new Vector2(-half, -half)), ToRect(c + new Vector2(half, -half)),
                     ToRect(c + new Vector2(half, half)), ToRect(c + new Vector2(-half, half)),
-                }, WallColour);
+                }, Faded(WallColour));
             }
 
-            foreach (var wall in level.Walls)
+            for (var index = 0; index < level.Walls.Count; index++)
             {
+                var wall = level.Walls[index];
+                var traced = Traced(index);
+                if (traced <= 0f)
+                    continue;
                 var start = wall.Start.ToVector2();
                 var direction = (wall.End.ToVector2() - start).normalized;
                 var thickness = Mathf.Max(wall.Thickness * scale, MinWallPixels);
-                AddSegment(vh, ToRect(start), ToRect(wall.End.ToVector2()), thickness, WallColour);
+                AddSegment(vh, ToRect(start), ToRect(Vector2.Lerp(start, wall.End.ToVector2(), traced)), thickness, WallColour);
+                if (traced < 1f)
+                    continue;
 
                 foreach (var opening in wall.Openings)
                 {
@@ -112,17 +147,19 @@ namespace FloorPlanViz.UI
         }
 
         /// <summary>One edge of a piece of furniture; suggested pieces are dashed.</summary>
-        static void AddOutline(VertexHelper vh, Vector2 from, Vector2 to, bool dashed)
+        void AddOutline(VertexHelper vh, Vector2 from, Vector2 to, bool dashed)
         {
             if (!dashed)
             {
-                AddSegment(vh, from, to, FurnitureLinePixels, FurnitureLine);
+                AddSegment(vh, from, to, FurnitureLinePixels, Faded(FurnitureLine));
                 return;
             }
             var dashes = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(from, to) / (DashPixels * 2f)));
             for (var i = 0; i < dashes; i++)
-                AddSegment(vh, Vector2.Lerp(from, to, i / (float)dashes), Vector2.Lerp(from, to, (i + 0.5f) / dashes), FurnitureLinePixels, FurnitureLine, extend: false);
+                AddSegment(vh, Vector2.Lerp(from, to, i / (float)dashes), Vector2.Lerp(from, to, (i + 0.5f) / dashes), FurnitureLinePixels, Faded(FurnitureLine), extend: false);
         }
+
+        Color Faded(Color colour) => colour.WithAlpha(colour.a * fill);
 
         static void AddPolygon(VertexHelper vh, List<Vector2> points, Color colour)
         {

@@ -1,6 +1,8 @@
 using FloorPlanViz.AR;
 using FloorPlanViz.Debugging;
+using FloorPlanViz.Lighting;
 using FloorPlanViz.Model;
+using FloorPlanViz.Rendering;
 using FloorPlanViz.UI;
 using Unity.XR.CoreUtils;
 using UnityEditor;
@@ -8,7 +10,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
-using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
@@ -31,7 +33,7 @@ namespace FloorPlanViz.Editor
         public static void BuildDebugScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            AddLighting();
+            SurroundingsBuilder.Build();
 
             var camera = new GameObject("Camera", typeof(Camera), typeof(OrbitCamera));
             camera.tag = "MainCamera";
@@ -51,16 +53,17 @@ namespace FloorPlanViz.Editor
         public static void BuildMainScene()
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var sun = AddLighting();
+            var surroundings = SurroundingsBuilder.Build();
 
             EditorApplication.ExecuteMenuItem("GameObject/XR/XR Origin (Mobile AR)");
             if (Object.FindAnyObjectByType<ARSession>() == null)
                 EditorApplication.ExecuteMenuItem("GameObject/XR/AR Session");
             var session = Object.FindAnyObjectByType<ARSession>();
             var origin = Object.FindAnyObjectByType<XROrigin>();
+            origin.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
             var viewer = ConfigureCamera(origin.Camera);
 
-            var estimation = sun.gameObject.AddComponent<LightEstimator>();
+            var estimation = surroundings.gameObject.AddComponent<LightEstimator>();
             SerializedWiring.Set(estimation, "cameraManager", origin.Camera.GetComponent<ARCameraManager>());
 
             var planes = GetOrAdd<ARPlaneManager>(origin.gameObject);
@@ -86,14 +89,30 @@ namespace FloorPlanViz.Editor
 
             UiKit.Use(AssetBuilder.Ui());
             var (backdrop, pages, overlays) = AddCanvas();
+            var stage = StageBuilder.Build(builder);
+            var stack = pages.gameObject.AddComponent<PageStack>();
             var library = LibraryBuilder.Build(pages);
-            var detail = DetailBuilder.Build(pages);
+            var dim = UiKit.Stretch(UiKit.Node("Dim", pages), -2000f, -200f, -2000f, -200f);
+            UiKit.OwnCanvas(dim);
+            UiKit.Fill(dim, Color.black);
+            var dimGroup = dim.gameObject.AddComponent<CanvasGroup>();
+            dimGroup.blocksRaycasts = false;
+            var shadow = UiKit.EdgeShadow(pages);
+            var detail = DetailBuilder.Build(pages, stage, stack);
+            SerializedWiring.Set(stack, "root", library);
+            SerializedWiring.Set(stack, "top", detail);
+            SerializedWiring.Set(stack, "dim", dimGroup);
+            SerializedWiring.Set(stack, "edgeShadow", shadow);
             var hud = HudBuilder.Build(pages);
             SerializedWiring.Set(viewMode, "walker", AddWalker(origin.Camera, hud));
+            SerializedWiring.Set(viewMode, "surroundings", surroundings);
+            SerializedWiring.Set(viewMode, "reflections", new GameObject("RoomReflections").AddComponent<RoomReflections>());
+            app.AddComponent<FrameRateGuard>();
             var editSheet = OverlayBuilder.Edit(overlays);
             var settingsSheet = OverlayBuilder.Settings(overlays);
             var actionSheet = OverlayBuilder.Actions(overlays);
             var promptDialog = OverlayBuilder.Prompt(overlays);
+            var generation = OverlayBuilder.Generation(overlays);
             var processing = OverlayBuilder.Processing(overlays);
             var toast = OverlayBuilder.ToastBanner(overlays);
 
@@ -107,12 +126,16 @@ namespace FloorPlanViz.Editor
 
             var requests = app.AddComponent<RequestRunner>();
             SerializedWiring.Set(requests, "overlay", processing);
+            SerializedWiring.Set(requests, "generation", generation);
             SerializedWiring.Set(requests, "toast", toast);
 
             var flow = app.AddComponent<AppFlow>();
             SerializedWiring.Set(flow, "apiSettings", AssetBuilder.ApiSettings());
             SerializedWiring.Set(flow, "samplePlan", AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectPaths.SamplePlan));
             SerializedWiring.Set(flow, "backdrop", backdrop);
+            SerializedWiring.Set(flow, "pages", stack);
+            SerializedWiring.Set(flow, "stage", stage);
+            SerializedWiring.Set(flow, "generation", generation);
             SerializedWiring.Set(flow, "requests", requests);
             SerializedWiring.Set(flow, "ar", ar);
             SerializedWiring.Set(flow, "library", library);
@@ -124,7 +147,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(flow, "promptDialog", promptDialog);
             SerializedWiring.Set(flow, "toast", toast);
 
-            foreach (var hidden in new AppScreen[] { detail, hud, editSheet, settingsSheet, actionSheet, promptDialog, processing, toast })
+            foreach (var hidden in new AppScreen[] { detail, hud, editSheet, settingsSheet, actionSheet, promptDialog, generation, processing, toast })
                 hidden.gameObject.SetActive(false);
 
             EditorSceneManager.SaveScene(scene, ProjectPaths.MainScene);
@@ -150,11 +173,13 @@ namespace FloorPlanViz.Editor
             eye.tag = "MainCamera";
             eye.transform.SetParent(body.transform, false);
             var view = eye.GetComponent<Camera>();
-            view.clearFlags = CameraClearFlags.SolidColor;
-            view.backgroundColor = new Color(0.74f, 0.83f, 0.93f);
+            view.clearFlags = CameraClearFlags.Skybox;
             view.nearClipPlane = 0.05f;
             view.farClipPlane = 300f;
             view.fieldOfView = 70f;
+            var rendering = view.GetUniversalAdditionalCameraData();
+            rendering.renderPostProcessing = true;
+            rendering.SetRenderer(RenderingSetup.LifeSizeRenderer);
 
             var walker = body.AddComponent<FirstPersonWalker>();
             SerializedWiring.Set(walker, "view", view);
@@ -170,29 +195,8 @@ namespace FloorPlanViz.Editor
             var builder = host.AddComponent<FloorPlanBuilder>();
             SerializedWiring.Set(builder, "palette", AssetBuilder.Palette());
             SerializedWiring.Set(builder, "labelPrefab", AssetBuilder.LabelPrefab());
+            SerializedWiring.Set(builder, "scanned", ScannedLibraryBuilder.Build());
             return builder;
-        }
-
-        /// <summary>A warm key light with soft shadows and a cool sky / warm ground ambient, so wall faces read differently.</summary>
-        static Light AddLighting()
-        {
-            var sun = new GameObject("Sun").AddComponent<Light>();
-            sun.type = LightType.Directional;
-            sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.85f;
-            sun.shadowBias = 0.02f;
-            sun.shadowNormalBias = 0.2f;
-            sun.intensity = 1.25f;
-            sun.useColorTemperature = true;
-            sun.colorTemperature = 5600f;
-            sun.transform.rotation = Quaternion.Euler(52f, -35f, 0f);
-
-            RenderSettings.ambientMode = AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = new Color(0.78f, 0.82f, 0.9f);
-            RenderSettings.ambientEquatorColor = new Color(0.66f, 0.66f, 0.66f);
-            RenderSettings.ambientGroundColor = new Color(0.45f, 0.42f, 0.38f);
-            RenderSettings.ambientIntensity = 1f;
-            return sun;
         }
 
         static (GameObject backdrop, Transform pages, Transform overlays) AddCanvas()

@@ -176,7 +176,8 @@ namespace FloorPlanViz.Tests
             var spot = StandingSpot.In(room, new[] { table });
             Assert.IsFalse(table.Contains(spot, 0.3f));
             Assert.Less(spot.magnitude, 1.5f);
-            Assert.AreEqual(45f, StandingSpot.Outlook(room, new Vector2(-1f, -1f)), 1e-3f);
+            Assert.AreEqual(45f, StandingSpot.Outlook(room, new Vector2(-1f, -1f), Array.Empty<FixtureData>()), 1e-3f);
+            Assert.AreEqual(270f, StandingSpot.Outlook(room, Vector2.zero, new[] { Piece(FixtureType.Sofa, x: -2f) }), 1e-3f);
         }
     }
 }

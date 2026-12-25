@@ -65,12 +65,15 @@ namespace FloorPlanViz.Tests
         {
             var level = LoadSample().Geometry.Ground;
 
-            var walls = PlanMeshBuilder.Walls(level.Walls);
-            Assert.Greater(walls.Sides.TriangleCount, 0);
-            Assert.Greater(walls.Caps.TriangleCount, 0);
-            Assert.Greater(PlanMeshBuilder.Floors(level.Rooms).TriangleCount, 0);
-            Assert.Greater(PlanMeshBuilder.Glass(level.Walls).TriangleCount, 0);
-            Assert.Greater(PlanMeshBuilder.Frames(level.Walls).TriangleCount, 0);
+            var walls = WallMeshBuilder.Build(level);
+            var (cloth, rods) = SoftFurnishings.Curtains(level);
+            foreach (var mesh in new[]
+                     {
+                         walls.Interior, walls.Exterior, walls.Caps, walls.Skirting, PlanMeshBuilder.Floors(level.Rooms),
+                         OpeningMeshBuilder.Trim(level.Walls), OpeningMeshBuilder.Sashes(level.Walls), OpeningMeshBuilder.Panes(level.Walls),
+                         cloth, rods,
+                     })
+                Assert.Greater(mesh.TriangleCount, 0);
         }
     }
 }

@@ -128,6 +128,7 @@ namespace FloorPlanViz.Editor
             var image = target.gameObject.AddComponent<ShapeImage>();
             image.color = colour;
             image.raycastTarget = false;
+            image.GetComponent<CanvasRenderer>().cullTransparentMesh = true;
             if (radius > 0f)
             {
                 image.sprite = assets.Rounded;
@@ -157,6 +158,34 @@ namespace FloorPlanViz.Editor
             image.type = Image.Type.Sliced;
             image.color = new Color(0f, 0f, 0f, opacity);
             image.raycastTarget = false;
+            CoverShadow(target);
+        }
+
+        /// <summary>Draws the element's own shape again over the middle of its shadow, which as a child would otherwise darken it.</summary>
+        static void CoverShadow(RectTransform target)
+        {
+            var own = target.GetComponent<ShapeImage>();
+            var face = Stretch(Node("Face", target));
+            face.SetSiblingIndex(1);
+            face.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var cover = Fill(face, own.color);
+            cover.sprite = own.sprite;
+            cover.type = own.type;
+            cover.pixelsPerUnitMultiplier = own.pixelsPerUnitMultiplier;
+        }
+
+        /// <summary>The soft shadow a page casts on the one beneath as it slides over it.</summary>
+        public static RectTransform EdgeShadow(Transform parent)
+        {
+            var edge = Stretch(Node("EdgeShadow", parent), bottom: -200f, top: -200f);
+            edge.gameObject.AddComponent<Canvas>();
+            var shade = Place(Node("Shade", edge), Vector2.zero, Vector2.up, new Vector2(1f, 0.5f), new Vector2(26f, 0f), new Vector2(52f, 0f));
+            var image = shade.gameObject.AddComponent<Image>();
+            image.sprite = assets.Shadow;
+            image.type = Image.Type.Sliced;
+            image.color = new Color(0f, 0f, 0f, 0.3f);
+            image.raycastTarget = false;
+            return edge;
         }
 
         public static TMP_Text Label(string name, Transform parent, string content, TextStyle style, Color colour,
@@ -325,18 +354,19 @@ namespace FloorPlanViz.Editor
             return field;
         }
 
-        /// <summary>A vertical scroll view whose content column is padded to stay readable on wide screens.</summary>
-        public static (ScrollRect scroll, RectTransform content) Scroll(string name, Transform parent, RectOffset padding, float spacing, float maxWidth)
+        /// <summary>
+        /// A vertical scroll view whose content column is padded to stay readable on wide screens. The content has a canvas of its own, so
+        /// scrolling moves it without redrawing it, and it isn't clipped: pages fill the screen, and their bars cover what runs under them.
+        /// </summary>
+        public static (MomentumScroll scroll, RectTransform content) Scroll(string name, Transform parent, RectOffset padding, float spacing, float maxWidth)
         {
             var root = Stretch(Node(name, parent));
-            var scroll = root.gameObject.AddComponent<ScrollRect>();
-
+            var scroll = root.gameObject.AddComponent<MomentumScroll>();
             var viewport = Stretch(Node("Viewport", root));
-            var hitArea = viewport.gameObject.AddComponent<Image>();
-            hitArea.color = Color.clear;
-            viewport.gameObject.AddComponent<RectMask2D>();
+            HitArea(viewport);
 
             var content = Place(Node("Content", viewport), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
+            OwnCanvas(content);
             Column(content, padding, spacing);
             Responsive(content, maxWidth, padding.left);
             FitContent(content, horizontal: false, vertical: true);
@@ -344,9 +374,46 @@ namespace FloorPlanViz.Editor
             scroll.viewport = viewport;
             scroll.content = content;
             scroll.horizontal = false;
-            scroll.movementType = ScrollRect.MovementType.Elastic;
-            scroll.scrollSensitivity = 24f;
             return (scroll, content);
+        }
+
+        /// <summary>Redraws an element on its own, so its movement doesn't disturb its surroundings and theirs doesn't disturb it.</summary>
+        public static void OwnCanvas(Component target)
+        {
+            target.gameObject.AddComponent<Canvas>();
+            target.gameObject.AddComponent<GraphicRaycaster>();
+        }
+
+        /// <summary>Catches touches without drawing anything.</summary>
+        public static Image HitArea(Component target)
+        {
+            var image = target.gameObject.AddComponent<Image>();
+            image.color = Color.clear;
+            image.GetComponent<CanvasRenderer>().cullTransparentMesh = true;
+            return image;
+        }
+
+        /// <summary>A bar across the top of a page that runs up behind the status bar, with a title that fades in as the page scrolls.</summary>
+        public static (RectTransform bar, TMP_Text title) NavigationBar(Transform page, MomentumScroll scroll, float height, float fadeAfter)
+        {
+            const float statusBar = 120f;
+            var bar = Place(Node("NavBar", page), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, height));
+            OwnCanvas(bar);
+            var back = Stretch(Node("Back", bar), top: -statusBar);
+            Fill(back, Theme.Background).raycastTarget = true;
+
+            var fading = Stretch(Node("Fading", bar));
+            var group = fading.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            var title = Label("Title", fading, "", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center, wrap: false);
+            Stretch(title.rectTransform, 120f, 0f, 120f, 0f);
+            BottomSeparator(fading, 0f);
+
+            var fade = bar.gameObject.AddComponent<ScrollFadeIn>();
+            SerializedWiring.Set(fade, "scroll", scroll);
+            SerializedWiring.Set(fade, "target", group);
+            SerializedWiring.Set(fade, "threshold", fadeAfter);
+            return (bar, title);
         }
 
         public static void Responsive(Component layoutHost, float maxWidth, int minSide)
@@ -360,6 +427,7 @@ namespace FloorPlanViz.Editor
         {
             var rect = Stretch(Node(name, parent));
             rect.gameObject.AddComponent<CanvasGroup>();
+            OwnCanvas(rect);
             return rect.gameObject.AddComponent<T>();
         }
 
@@ -379,6 +447,10 @@ namespace FloorPlanViz.Editor
                 Size(rect, height: 34f);
             }
 
+            var thumb = Place(Node("Thumb", rect), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
+            thumb.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Fill(thumb, onGlass ? Theme.GlassActive : Theme.Surface, vertical ? 20f : 7f);
+
             var segment = Node("Segment", rect);
             Size(segment, width: vertical ? 76f : 0f, height: vertical ? 40f : 30f, flexibleWidth: vertical ? 0f : 1f);
             var fill = Fill(segment, Color.clear, vertical ? 20f : 7f);
@@ -390,6 +462,7 @@ namespace FloorPlanViz.Editor
             var control = rect.gameObject.AddComponent<SegmentedControl>();
             SerializedWiring.Set(control, "track", rect);
             SerializedWiring.Set(control, "segmentTemplate", button);
+            SerializedWiring.Set(control, "thumb", thumb);
             SerializedWiring.Set(control, "onGlass", onGlass);
             return control;
         }
@@ -411,6 +484,7 @@ namespace FloorPlanViz.Editor
             image.sprite = assets.Spinner;
             image.color = colour;
             image.raycastTarget = false;
+            rect.gameObject.AddComponent<Canvas>();
             rect.gameObject.AddComponent<Spinner>();
             return image;
         }

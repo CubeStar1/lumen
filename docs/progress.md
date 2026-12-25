@@ -2,6 +2,33 @@
 
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
+
+## V10: visual and app polish (2026-12-25)
+
+Plan and reasoning: [PLAN_POLISH.md](PLAN_POLISH.md). Checked in the Editor (XR Simulation and a stand-in server), **not yet on a device**.
+126 Unity tests pass, and the shaders compile for iOS Metal.
+
+- **Doors.** `WallTidier` merges walls that lie on top of each other as a plan is read, so saved plans are fixed too. Linings, architraves,
+  thresholds, skirting and sills never share a plane with the wall. `DoorSet` swings doors open ahead of a walker; on a table they stand open.
+- **Light.** `LightBake` (Burst) traces sky, sun bounce and lamp light through each level into a 3D texture, read by `Surface.shader`. There are two
+  settings: *Dollhouse* (open top, even sky) and *Interior* (ceilings, daylight, lamps). About 0.1 s for a flat and 0.75 s for a three-floor
+  building on the development PC, on worker threads.
+- **Materials and models.** Scanned CC0 assets from Poly Haven and ambientCG, fetched by `tools/fetch_assets.py` into `Assets/FloorPlanViz/Scanned`.
+  Scanned armchair, coffee table, bedside table, media unit, shelves, plants, pendant, vases and frames; the rest are still modelled in code.
+- **Walkthrough.** Garden sky and lawn, sun aimed through the main room's windows, room reflections, SSAO, tone mapping and bloom.
+  The AR camera feed is never graded. `FrameRateGuard` lowers the 3D resolution (to 65% at most) if frames run late on a device.
+- **Generation.** `PlanStage` plays full screen while a plan is read: the photo lands on a blueprint grid, its walls rise as light (`PlanRelief`),
+  then the finished model builds itself. Furnishing uses the same scene, and AI edits sweep the model in AR.
+- **App.** Live 3D model on the plan page (drag to turn), iOS-style page slide with swipe back, `MomentumScroll`, sliding segmented control,
+  traced floor plan, placeholders while loading.
+- **Fixed on the way.** The placed model was lost if ARKit dropped its anchor; after an AI edit the app no longer knew the model was placed; a bad
+  response to an edit removed the model on show.
+
+Gotchas:
+- `Shaders/PlanLight.hlsl` and `ModelEffects`/`PlanLight.cs` share constants and global names. Change them together.
+- Renderer 1 in both URP assets is for life-size views; it differs from the default only in its contact shadow radius.
+- Changing `ScannedImporter` makes Unity reimport every texture (a few minutes, once).
+
 ## v2: flexible plans and whole buildings (started 2026-11-19)
 
 Plan: [PLAN_V2.md](PLAN_V2.md). Decisions: building input supports one sheet **and** a photo per floor;

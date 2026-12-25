@@ -3,6 +3,10 @@
     "rootNamespace": "FloorPlanViz",
     "references": [
         "FloorPlanViz.Core",
+        "Unity.Collections",
+        "Unity.Mathematics",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime",
         "Unity.TextMeshPro",
         "Unity.InputSystem"
     ],

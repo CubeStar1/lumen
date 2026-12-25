@@ -24,7 +24,13 @@ MonoBehaviour:
   railing: {fileID: 2100000, guid: 08b638f58e2bb6b468ea04d637654e79, type: 2}
   slab: {fileID: 2100000, guid: 41e4bd208e7d4dd438544dd4ecd075dd, type: 2}
   column: {fileID: 2100000, guid: cf82ffc12abddda41981f7d9fc4777b6, type: 2}
-  defaultFloor: {fileID: 2100000, guid: 282188d13d5e5dd4ea272570365c528c, type: 2}
+  defaultFloor: {fileID: 2100000, guid: 6353e5796854efb4b9a97e0eb1bc95d7, type: 2}
+  trim: {fileID: 2100000, guid: dc306935f5ebe85469bf20c9d9a5c5ce, type: 2}
+  doorHandle: {fileID: 2100000, guid: 036c6cb65cc8e394ba0817f3d51661c7, type: 2}
+  threshold: {fileID: 2100000, guid: 98c4f376d2de5be4e9c7fc7a94d7ce4c, type: 2}
+  ceiling: {fileID: 2100000, guid: a24529be9977d7542bcbedff9eb05b5e, type: 2}
+  lampGlow: {fileID: 2100000, guid: 134c73fd0a9d1d04a995e47c4e017a1d, type: 2}
+  curtain: {fileID: 2100000, guid: 6b534ef708a618244ba6461f1550a78c, type: 2}
   floors:
   - type: 0
     material: {fileID: 2100000, guid: f5bc826ca8e92f34988e4162958e79f8, type: 2}
@@ -69,5 +75,7 @@ MonoBehaviour:
     material: {fileID: 2100000, guid: bfef42ab9e9f6884e9d5c34edcc70a40, type: 2}
   - slot: 12
     material: {fileID: 2100000, guid: 54a8c35797decad43acf149ca9997fea, type: 2}
+  - slot: 15
+    material: {fileID: 2100000, guid: f26b32807fa65b04ba71b4d59e385cd8, type: 2}
   - slot: 13
     material: {fileID: 2100000, guid: 3f79d410a610e6f4696ac8bbfad46e6d, type: 2}

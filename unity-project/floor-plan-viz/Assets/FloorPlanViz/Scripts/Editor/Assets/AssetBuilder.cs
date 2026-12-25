@@ -24,13 +24,15 @@ namespace FloorPlanViz.Editor
     /// <summary>Creates or updates the project's generated assets. Safe to run repeatedly.</summary>
     public static class AssetBuilder
     {
-        const int SurfaceSize = 1024;
-        const float PlankTile = 1.2f;
+        /// <summary>Tintable scans average 80% grey; this brings paint back to full white.</summary>
+        const float PaintBoost = 1.16f;
 
         [MenuItem("Floor Plan Viz/Build Assets")]
         public static void BuildAll()
         {
             Palette();
+            ScannedLibraryBuilder.Build();
+            Sky();
             LabelPrefab();
             PlanePrefab();
             ReticlePrefab();
@@ -50,33 +52,41 @@ namespace FloorPlanViz.Editor
         public static MaterialPalette Palette()
         {
             var palette = LoadOrCreate<MaterialPalette>($"{ProjectPaths.Settings}/MaterialPalette.asset");
-            var plaster = Surface("Plaster", 512, (x, y, s) => Speckled(x, y, s, Color.white, 0.05f, 0.04f, 1));
-            var concrete = Surface("Concrete", 512, (x, y, s) => Speckled(x, y, s, Color.white, 0.14f, 0.1f, 2));
+            void Assign(string field, SurfaceLook look) =>
+                SerializedWiring.Set(palette, field, MaterialFactory.Surface(char.ToUpperInvariant(field[0]) + field[1..], look));
 
-            SerializedWiring.Set(palette, "exteriorWall", MaterialFactory.Lit("ExteriorWall", Theme(0xEEEAE3), 0.12f, plaster, 2f));
-            SerializedWiring.Set(palette, "interiorWall", MaterialFactory.Lit("InteriorWall", Theme(0xF7F6F3), 0.12f, plaster, 2f));
-            SerializedWiring.Set(palette, "wallCap", MaterialFactory.Lit("WallCap", Theme(0x2E2F33), 0.2f));
-            SerializedWiring.Set(palette, "frame", MaterialFactory.Lit("Frame", Theme(0x3A3B40), 0.55f, metallic: 0.4f));
-            SerializedWiring.Set(palette, "glass", MaterialFactory.Glass("Glass", new Color(0.62f, 0.8f, 0.92f, 0.32f), 0.95f));
-            SerializedWiring.Set(palette, "roof", MaterialFactory.Lit("Roof", Theme(0xD6D2CB), 0.1f, concrete, 2f));
-            SerializedWiring.Set(palette, "baseBoard", MaterialFactory.Lit("BaseBoard", Theme(0xFAF9F7), 0.25f));
-            SerializedWiring.Set(palette, "stair", MaterialFactory.Lit("Stair", Theme(0xE4DED4), 0.2f, concrete, 2f));
-            SerializedWiring.Set(palette, "railing", MaterialFactory.Lit("Railing", Theme(0x2E2F33), 0.6f, metallic: 0.5f));
-            SerializedWiring.Set(palette, "slab", MaterialFactory.Lit("Slab", Theme(0xCFCAC2), 0.1f, concrete, 2f));
-            SerializedWiring.Set(palette, "column", MaterialFactory.Lit("Column", Theme(0xE8E4DD), 0.12f, plaster, 2f));
+            Assign("exteriorWall", new SurfaceLook { Scan = "Stucco", Tint = Theme(0xF8F4EE) * PaintBoost, TileMetres = 2f });
+            Assign("interiorWall", new SurfaceLook { Scan = "Plaster", Tint = Theme(0xFFFAF4) * PaintBoost, TileMetres = 2.4f, Relief = 0.35f });
+            Assign("ceiling", new SurfaceLook { Tint = Theme(0xF4F2EE), Roughness = 0.95f });
+            Assign("trim", new SurfaceLook { Tint = Theme(0xF1EFEB), Roughness = 0.38f });
+            Assign("wallCap", new SurfaceLook { Tint = Theme(0x37383C), Roughness = 0.8f });
+            Assign("frame", new SurfaceLook { Tint = Theme(0x2B2C2F), Roughness = 0.42f });
+            Assign("doorHandle", new SurfaceLook { Tint = Theme(0x3A3835), Roughness = 0.32f, Metallic = 1f });
+            Assign("threshold", new SurfaceLook { Scan = "Oak", Tint = Theme(0xD8C8B8), TileMetres = 1.8f });
+            Assign("roof", new SurfaceLook { Scan = "Concrete", Tint = Theme(0xDAD5CD), TileMetres = 2f });
+            Assign("baseBoard", new SurfaceLook { Tint = Theme(0xF2F0EC), Roughness = 0.45f });
+            Assign("stair", new SurfaceLook { Scan = "Oak", Tint = Theme(0xF0E4D8), TileMetres = 1.8f, Roughness = 0.9f });
+            Assign("railing", new SurfaceLook { Tint = Theme(0x2B2C2F), Roughness = 0.35f, Metallic = 0.8f });
+            Assign("slab", new SurfaceLook { Tint = Theme(0xF4F2EE), Roughness = 0.95f });
+            Assign("column", new SurfaceLook { Scan = "Plaster", Tint = Theme(0xF3EFE8), TileMetres = 2.4f, Relief = 0.4f });
+            Assign("curtain", new SurfaceLook { Scan = "Linen", Tint = Theme(0xF8F2E8) * PaintBoost, TileMetres = 0.5f, Sheen = 0.5f });
+            Assign("lampGlow", new SurfaceLook { Tint = Color.white, Emission = new Color(1f, 0.88f, 0.7f) * 4.5f });
+            Assign("defaultFloor", new SurfaceLook { Scan = "Concrete", Tint = Theme(0xDEDCD7), TileMetres = 2f, Roughness = 0.8f });
+            SerializedWiring.Set(palette, "glass", MaterialFactory.Glass("Glass", new Color(0.7f, 0.82f, 0.84f, 0.05f)));
             SerializedWiring.Set(palette, "shadowCatcher", MaterialFactory.ShadowCatcher("ShadowCatcher", 0.38f));
-            SerializedWiring.Set(palette, "defaultFloor", MaterialFactory.Lit("Floor_Other", Theme(0xD8D7D2), 0.2f, concrete, 2f));
 
+            Material Floor(RoomType type, string scan, float tile, float roughness = 1f, uint tint = 0xFFFFFF) =>
+                MaterialFactory.Surface($"Floor_{type}", new SurfaceLook { Scan = scan, Tint = Theme(tint), TileMetres = tile, Roughness = roughness });
             var floors = new (RoomType type, Material material)[]
             {
-                (RoomType.Living, Wood("Floor_Living", "Oak", Theme(0xD2AB80), Theme(0x8C643E))),
-                (RoomType.Dining, Wood("Floor_Dining", "Oak", Theme(0xD2AB80), Theme(0x8C643E))),
-                (RoomType.Bedroom, Wood("Floor_Bedroom", "Ash", Theme(0xE2CCAA), Theme(0xAE8F69))),
-                (RoomType.Hallway, Tile("Floor_Hallway", "StoneTiles", 2, Theme(0xE6E2DB), Theme(0xBDB7AE), 0.05f, 0.35f)),
-                (RoomType.Kitchen, Tile("Floor_Kitchen", "KitchenTiles", 4, Theme(0xDDD6CB), Theme(0xA9A196), 0.06f, 0.45f)),
-                (RoomType.Bathroom, Tile("Floor_Bathroom", "BathTiles", 8, Theme(0xDDEBF0), Theme(0xAFC0C7), 0.04f, 0.6f)),
-                (RoomType.Balcony, Deck()),
-                (RoomType.Utility, MaterialFactory.Lit("Floor_Utility", Theme(0xBDBDB9), 0.25f, concrete, 2f)),
+                (RoomType.Living, Floor(RoomType.Living, "FloorOak", 1.7f, 0.85f)),
+                (RoomType.Dining, Floor(RoomType.Dining, "FloorOak", 1.7f, 0.85f)),
+                (RoomType.Bedroom, Floor(RoomType.Bedroom, "FloorAsh", 1.7f)),
+                (RoomType.Hallway, Floor(RoomType.Hallway, "TileStone", 3.6f, 0.9f)),
+                (RoomType.Kitchen, Floor(RoomType.Kitchen, "TileKitchen", 3.6f, 0.9f)),
+                (RoomType.Bathroom, Floor(RoomType.Bathroom, "TileBath", 2.4f, tint: 0xDCE4E4)),
+                (RoomType.Balcony, Floor(RoomType.Balcony, "Deck", 1f, tint: 0xE6D8C8)),
+                (RoomType.Utility, Floor(RoomType.Utility, "Concrete", 2f, tint: 0xC8C8C4)),
             };
 
             var serialized = new SerializedObject(palette);
@@ -93,23 +103,9 @@ namespace FloorPlanViz.Editor
             return palette;
         }
 
-        static Material Wood(string name, string texture, Color light, Color dark)
-        {
-            var map = Surface(texture, SurfaceSize, (x, y, s) => Planks(x, y, s, 8, light, dark, 1.5f, texture.Length));
-            return MaterialFactory.Lit(name, Color.white, 0.38f, map, PlankTile);
-        }
-
-        static Material Tile(string name, string texture, int perTile, Color tile, Color grout, float variation, float smoothness)
-        {
-            var map = Surface(texture, SurfaceSize, (x, y, s) => Tiles(x, y, s, perTile, tile, grout, 4f, variation, perTile));
-            return MaterialFactory.Lit(name, Color.white, smoothness, map, PlankTile);
-        }
-
-        static Material Deck()
-        {
-            var map = Surface("Deck", SurfaceSize, (x, y, s) => Planks(x, y, s, 7, Theme(0xA48E78), Theme(0x5F4F42), 6f, 3));
-            return MaterialFactory.Lit("Floor_Balcony", Color.white, 0.2f, map, PlankTile);
-        }
+        /// <summary>The garden seen from the windows, also reflected in every shiny surface.</summary>
+        public static Material Sky() =>
+            MaterialFactory.Sky("Sky", AssetDatabase.LoadAssetAtPath<Cubemap>($"{ProjectPaths.ScannedSky}/Garden.hdr"), 1f);
 
         public static RoomLabel LabelPrefab()
         {
@@ -201,13 +197,10 @@ namespace FloorPlanViz.Editor
 
         static Color Theme(uint rgb) => UI.Theme.Hex(rgb);
 
-        internal static Texture2D Surface(string name, int size, System.Func<int, int, int, Color> pixel) =>
-            AssetDatabase.LoadAssetAtPath<Texture2D>($"{ProjectPaths.Textures}/{name}.png") ?? TextureFactory.Surface(name, size, pixel);
-
         static Sprite LoadOr(string name, System.Func<Sprite> create) =>
             AssetDatabase.LoadAssetAtPath<Sprite>($"{ProjectPaths.Sprites}/{name}.png") ?? create();
 
-        static T LoadOrCreate<T>(string path) where T : ScriptableObject
+        internal static T LoadOrCreate<T>(string path) where T : ScriptableObject
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
             if (asset != null)
@@ -217,7 +210,7 @@ namespace FloorPlanViz.Editor
             return asset;
         }
 
-        static GameObject SaveAsPrefab(GameObject instance, string path)
+        internal static GameObject SaveAsPrefab(GameObject instance, string path)
         {
             var prefab = PrefabUtility.SaveAsPrefabAsset(instance, path);
             Object.DestroyImmediate(instance);

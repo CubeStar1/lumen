@@ -23,6 +23,9 @@ namespace FloorPlanViz.AR
 
         FloorPlanModel model;
         GameObject anchor;
+
+        /// <summary>Holds the model and follows the anchor. AR can drop an anchor at any time, and the model must not go with it.</summary>
+        Transform spot;
         bool planesVisible = true;
 
         public event Action Placed;
@@ -39,6 +42,7 @@ namespace FloorPlanViz.AR
         void Awake()
         {
             ScreenInput.Enable();
+            spot = new GameObject("Placement").transform;
             planeManager.trackablesChanged.AddListener(OnPlanesChanged);
             reticle.gameObject.SetActive(false);
         }
@@ -53,6 +57,9 @@ namespace FloorPlanViz.AR
             SetPlanesVisible(true);
             enabled = true;
         }
+
+        /// <summary>Carries on with a changed model in the place of the last one.</summary>
+        public void Replace(FloorPlanModel changed) => model = changed;
 
         public bool PlaceAtReticle() => TryPlace(ScreenCentre);
 
@@ -87,6 +94,12 @@ namespace FloorPlanViz.AR
                 TryPlace(position);
         }
 
+        void LateUpdate()
+        {
+            if (anchor != null)
+                spot.SetPositionAndRotation(anchor.transform.position, anchor.transform.rotation);
+        }
+
         void UpdateReticle()
         {
             var hit = default(ARRaycastHit);
@@ -102,11 +115,11 @@ namespace FloorPlanViz.AR
                 return false;
 
             var pose = new Pose(hit.pose.position, FacingViewer(hit.pose.position));
-            model.transform.SetParent(null, true);
             ReleaseAnchor();
             anchor = CreateAnchor(hit, pose);
+            spot.SetPositionAndRotation(pose.position, pose.rotation);
 
-            model.transform.SetParent(anchor.transform, false);
+            model.transform.SetParent(spot, false);
             model.transform.localPosition = Vector3.zero;
             model.transform.localRotation = Quaternion.identity;
             model.gameObject.SetActive(true);
@@ -133,12 +146,7 @@ namespace FloorPlanViz.AR
         {
             var plane = planeManager.GetPlane(hit.trackableId);
             var attached = plane != null ? anchorManager.AttachAnchor(plane, pose) : null;
-            if (attached != null)
-                return attached.gameObject;
-
-            var fallback = new GameObject("Anchor");
-            fallback.transform.SetPositionAndRotation(pose.position, pose.rotation);
-            return fallback;
+            return attached != null ? attached.gameObject : null;
         }
 
         void ReleaseAnchor()

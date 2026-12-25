@@ -3,9 +3,9 @@ using static FloorPlanViz.Geometry.Joinery;
 
 namespace FloorPlanViz.Geometry
 {
-    static class BedroomRecipes
+    public static class BedroomRecipes
     {
-        const float LampHeight = 0.35f;
+        public const float LampHeight = 0.35f;
 
         public static void Bed(FurnitureCanvas canvas, Vector3 size, bool twin)
         {
@@ -54,7 +54,14 @@ namespace FloorPlanViz.Geometry
             var (w, d) = (size.x, size.z);
             var top = size.y - LampHeight;
             Cabinet(canvas, FurnitureSlot.Wood, FurnitureSlot.Wood, w, d, 0.12f, top, 1, 2, doors: false);
+            TableLamp(canvas, size);
+        }
 
+        /// <summary>The lamp on its own, for a bedside table that is already modelled.</summary>
+        public static void TableLamp(FurnitureCanvas canvas, Vector3 size)
+        {
+            var (w, d) = (size.x, size.z);
+            var top = size.y - LampHeight;
             var foot = V(0f, top, 0f);
             var radius = Mathf.Min(w, d) * 0.33f;
             canvas.Lathe(FurnitureSlot.Ceramic, foot, new Vector2[]
@@ -62,7 +69,7 @@ namespace FloorPlanViz.Geometry
                 new(0f, 0f), new(0.045f, 0f), new(0.065f, 0.03f), new(0.07f, 0.07f), new(0.05f, 0.12f), new(0.018f, 0.15f), new(0.012f, 0.19f),
             });
             var shade = new Vector2[] { new(radius, 0.17f), new(radius * 0.72f, LampHeight), new(radius * 0.7f, LampHeight), new(radius * 0.98f, 0.17f) };
-            canvas.Lathe(FurnitureSlot.Linen, foot, shade);
+            canvas.Lathe(FurnitureSlot.Shade, foot, shade);
         }
 
         public static void Wardrobe(FurnitureCanvas canvas, Vector3 size)

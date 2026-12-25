@@ -22,6 +22,9 @@ namespace FloorPlanViz.UI
         public static readonly Color GlassActive = new(1f, 1f, 1f, 0.95f);
         public static readonly Color OnGlass = Color.white;
 
+        /// <summary>The blue light of the generation scene.</summary>
+        public static readonly Color Hologram = Hex(0x5EC8FF);
+
         public static Color Hex(uint rgb) =>
             new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f);
 

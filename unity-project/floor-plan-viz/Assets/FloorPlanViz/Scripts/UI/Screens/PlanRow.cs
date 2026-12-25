@@ -13,7 +13,7 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text titleText;
         [SerializeField] TMP_Text detailText;
         [SerializeField] TMP_Text dateText;
-        [SerializeField] RawImage thumbnail;
+        [SerializeField] RoundedPicture thumbnail;
         [SerializeField] GameObject separator;
 
         public async void Bind(PlanSummary plan, bool last, Action onClick, Func<Awaitable<Texture2D>> loadThumbnail)
@@ -23,7 +23,7 @@ namespace FloorPlanViz.UI
             detailText.text = $"{floors}{Format.Summary(plan.RoomCount, plan.Area)} · {Format.Size(plan.Width, plan.Depth)}";
             dateText.text = Format.Relative(plan.UpdatedAt);
             separator.SetActive(!last);
-            thumbnail.enabled = false;
+            thumbnail.Picture = null;
             button.onClick.AddListener(() => onClick());
 
             if (!plan.HasImage)
@@ -31,17 +31,8 @@ namespace FloorPlanViz.UI
             var texture = await loadThumbnail();
             if (this == null || texture == null)
                 return;
-            thumbnail.texture = texture;
-            thumbnail.enabled = true;
-            FitCover(texture);
-        }
-
-        void FitCover(Texture texture)
-        {
-            var aspect = (float)texture.width / texture.height;
-            thumbnail.uvRect = aspect > 1f
-                ? new Rect((1f - 1f / aspect) / 2f, 0f, 1f / aspect, 1f)
-                : new Rect(0f, (1f - aspect) / 2f, 1f, aspect);
+            thumbnail.Picture = texture;
+            Appear.Play(thumbnail.gameObject);
         }
     }
 }

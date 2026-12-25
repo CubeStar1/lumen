@@ -13,6 +13,8 @@ namespace FloorPlanViz.UI
     {
         const string PlacedHint = "Pinch to resize · Twist to rotate · Tap to move";
 
+        const float ChangeSeconds = 1.8f;
+
         [SerializeField] ARSession session;
         [SerializeField] Camera arCamera;
         [SerializeField] FloorPlanBuilder builder;
@@ -89,7 +91,7 @@ namespace FloorPlanViz.UI
 
         public void Exit()
         {
-            viewMode.StopWalking();
+            viewMode.LeaveInterior();
             placement.Clear();
             if (model != null)
                 Destroy(model.gameObject);
@@ -97,6 +99,13 @@ namespace FloorPlanViz.UI
             session.enabled = false;
             arCamera.enabled = false;
             Screen.sleepTimeout = SleepTimeout.SystemSetting;
+        }
+
+        /// <summary>Sweeps the model with light while a change to it is worked out.</summary>
+        public void SetWorking(bool working)
+        {
+            if (model != null)
+                model.Effects.IsScanning = working;
         }
 
         /// <summary>Swaps in an edited plan, keeping the placement, view mode and toggles.</summary>
@@ -109,9 +118,10 @@ namespace FloorPlanViz.UI
             var furnitureHidden = model.HasFurniture && !model.FurnitureVisible;
             var exploded = model.Exploded;
             var local = (model.transform.localPosition, model.transform.localRotation, model.transform.localScale);
-            Destroy(model.gameObject);
-
+            var replaced = model;
             model = builder.Build(plan.Geometry, parent);
+            replaced.gameObject.SetActive(false);
+            Destroy(replaced.gameObject);
             model.LabelsVisible = labelsVisible;
             model.FurnitureVisible = !furnitureHidden;
             level = Mathf.Min(level, model.Levels.Count - 1);
@@ -123,6 +133,7 @@ namespace FloorPlanViz.UI
                 return;
             }
 
+            placement.Replace(model);
             if (viewMode.Mode == ViewMode.Walkthrough)
                 ShowWalkthrough();
             else
@@ -132,6 +143,7 @@ namespace FloorPlanViz.UI
                 model.Exploded = exploded;
                 (model.transform.localPosition, model.transform.localRotation, model.transform.localScale) = local;
             }
+            model.Effects.Reveal(ChangeSeconds);
             RefreshToolbar();
         }
 

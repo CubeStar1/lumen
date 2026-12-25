@@ -11,11 +11,16 @@ namespace FloorPlanViz.Model
         [SerializeField] SpriteRenderer background;
         [SerializeField] Vector2 padding = new(0.5f, 0.3f);
 
+        /// <summary>Nearer than this, in the model's metres, a label would only be in the way.</summary>
+        const float ClosestView = 1.9f;
+
         TextMeshPro text;
+        MeshRenderer lettering;
 
         void Awake()
         {
             text = GetComponent<TextMeshPro>();
+            lettering = GetComponent<MeshRenderer>();
         }
 
         public void Show(string name, float area, Vector3 localPosition)
@@ -36,7 +41,11 @@ namespace FloorPlanViz.Model
             if (camera == null)
                 return;
             var viewer = camera.transform;
-            transform.rotation = Quaternion.LookRotation(transform.position - viewer.position, viewer.up);
+            var offset = transform.position - viewer.position;
+            transform.rotation = Quaternion.LookRotation(offset, viewer.up);
+            var isVisible = offset.magnitude > ClosestView * transform.lossyScale.x;
+            if (lettering.enabled != isVisible)
+                lettering.enabled = background.enabled = isVisible;
         }
     }
 }

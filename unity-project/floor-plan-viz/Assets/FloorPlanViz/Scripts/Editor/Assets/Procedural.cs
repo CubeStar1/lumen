@@ -25,95 +25,27 @@ namespace FloorPlanViz.Editor
             return Mathf.Lerp(top, bottom, v);
         }
 
-        /// <summary>Planks running along u, <paramref name="rows"/> per tile, each row's joint at a random point.</summary>
-        public static Color Planks(int x, int y, int size, int rows, Color light, Color dark, float gapPixels, int seed)
+        /// <summary>An abstract landscape print on warm paper: a low sun over soft overlapping hills.</summary>
+        public static Color Print(int x, int y, int size, int seed)
         {
             var u = (x + 0.5f) / size;
             var v = (y + 0.5f) / size;
-            var rowSize = (float)size / rows;
-            var row = Mathf.FloorToInt(y / rowSize);
-            var along = Mathf.Repeat(u - Hash(row, seed), 1f);
-
-            var tone = Hash(row, seed + 11);
-            var grain = Noise(u, v, 3f, 90f, seed) * 0.55f + Noise(u, v, 18f, 260f, seed + 5) * 0.45f;
-            var knots = Mathf.Pow(Noise(u, v, 9f, 30f, seed + 9), 6f);
-            var colour = Color.Lerp(light, dark, Mathf.Clamp01(0.15f + tone * 0.5f + (grain - 0.5f) * 0.7f + knots * 0.6f));
-
-            var rowEdge = Mathf.Min(y - row * rowSize, (row + 1) * rowSize - y);
-            var jointEdge = Mathf.Min(along, 1f - along) * size;
-            var seam = Mathf.Clamp01((Mathf.Min(rowEdge, jointEdge) - gapPixels * 0.5f) / 1.2f);
-            return Color.Lerp(dark * 0.55f, colour, seam).WithOpaque();
+            var paper = Theme(0xF1E9DC);
+            var inks = seed == 0
+                ? new[] { Theme(0xD9B48C), Theme(0xB9785A), Theme(0x5E7268), Theme(0x34443F) }
+                : new[] { Theme(0xC9CDBE), Theme(0x93A596), Theme(0xC98F5F), Theme(0x3E4B52) };
+            var colour = Color.Lerp(paper, inks[0], Mathf.Clamp01((0.12f - Vector2.Distance(new Vector2(u, v), new Vector2(0.62f - seed * 0.25f, 0.68f))) * size * 0.5f));
+            for (var hill = 1; hill < inks.Length; hill++)
+            {
+                var crest = 0.56f - hill * 0.13f + 0.09f * Mathf.Sin(u * (3.2f + hill) + hill * 1.9f + seed * 2.3f);
+                colour = Color.Lerp(colour, inks[hill], Mathf.Clamp01((crest - v) * size * 0.5f));
+            }
+            var margin = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+            var grain = (Noise(u, v, 180f, 180f, seed) - 0.5f) * 0.05f;
+            return ((margin < 0.07f ? paper : colour) * (1f + grain)).WithOpaque();
         }
 
-        public static Color Tiles(int x, int y, int size, int count, Color tile, Color grout, float groutPixels, float variation, int seed)
-        {
-            var cell = (float)size / count;
-            var cx = Mathf.FloorToInt(x / cell);
-            var cy = Mathf.FloorToInt(y / cell);
-            var lx = x - cx * cell;
-            var ly = y - cy * cell;
-            var edge = Mathf.Min(Mathf.Min(lx, cell - lx), Mathf.Min(ly, cell - ly));
-
-            var u = (x + 0.5f) / size;
-            var v = (y + 0.5f) / size;
-            var tone = (Hash(cx + cy * 97, seed) - 0.5f) * variation;
-            var mottle = (Noise(u, v, 12f, 12f, seed) - 0.5f) * variation * 0.8f;
-            var surface = tile * (1f + tone + mottle);
-            var bevel = Mathf.Lerp(0.93f, 1f, Mathf.Clamp01((edge - groutPixels / 2f) / 3f));
-            var mix = Mathf.Clamp01((edge - groutPixels / 2f) / 1.2f);
-            return Color.Lerp(grout, surface * bevel, mix).WithOpaque();
-        }
-
-        /// <summary>Continuous wood grain running along u, without the joints of a plank floor.</summary>
-        public static Color Grain(int x, int y, int size, Color light, Color dark, int seed)
-        {
-            var u = (x + 0.5f) / size;
-            var v = (y + 0.5f) / size;
-            var wander = (Noise(u, v, 2f, 3f, seed) - 0.5f) * 0.05f + (Noise(u, v, 1f, 9f, seed + 1) - 0.5f) * 0.05f;
-            var rings = Mathf.Abs(Mathf.Sin((v + wander) * Mathf.PI * 14f));
-            var fibres = Noise(u, v, 6f, 220f, seed + 5);
-            return Color.Lerp(light, dark, Mathf.Clamp01(0.15f + (1f - rings) * 0.2f + (fibres - 0.4f) * 0.7f)).WithOpaque();
-        }
-
-        /// <summary>Height of a plain weave, <paramref name="threads"/> over-and-under pairs across the tile.</summary>
-        public static float Weave(int x, int y, int size, int threads)
-        {
-            var u = (x + 0.5f) / size * threads * 2f;
-            var v = (y + 0.5f) / size * threads * 2f;
-            var over = (Mathf.FloorToInt(u) + Mathf.FloorToInt(v)) % 2 == 0;
-            var across = Mathf.Sin(Mathf.Repeat(u, 1f) * Mathf.PI);
-            var along = Mathf.Sin(Mathf.Repeat(v, 1f) * Mathf.PI);
-            return over ? Mathf.Sqrt(across) * (0.6f + 0.4f * along) : Mathf.Sqrt(along) * (0.6f + 0.4f * across);
-        }
-
-        /// <summary>Woven cloth: the weave darkens between threads, and the yarn varies a little.</summary>
-        public static Color Cloth(int x, int y, int size, int threads, float contrast, int seed)
-        {
-            var u = (x + 0.5f) / size;
-            var v = (y + 0.5f) / size;
-            var yarn = (Noise(u, v, 90f, 8f, seed) + Noise(u, v, 8f, 90f, seed + 2) - 1f) * contrast * 0.8f;
-            return (Color.white * (1f - contrast * (1f - Weave(x, y, size, threads)) + yarn)).WithOpaque();
-        }
-
-        /// <summary>A flat-woven rug of thin broken stripes and small diamonds.</summary>
-        public static Color RugPattern(int x, int y, int size, Color ground, Color figure, int seed)
-        {
-            var u = (x + 0.5f) / size;
-            var v = (y + 0.5f) / size;
-            var diamond = Mathf.Abs(Mathf.Repeat(u * 6f, 1f) - 0.5f) + Mathf.Abs(Mathf.Repeat(v * 6f, 1f) - 0.5f);
-            var outline = Mathf.Clamp01(1f - Mathf.Abs(diamond - 0.42f) / 0.035f);
-            var wear = Mathf.Clamp01(0.35f + Noise(u, v, 10f, 10f, seed));
-            var cloth = Cloth(x, y, size, 96, 0.22f, seed);
-            return (Color.Lerp(ground, figure, outline * 0.75f * wear) * cloth).WithOpaque();
-        }
-
-        public static Color Speckled(int x, int y, int size, Color colour, float coarse, float fine, int seed)
-        {
-            var u = (x + 0.5f) / size;
-            var v = (y + 0.5f) / size;
-            var amount = (Noise(u, v, 4f, 4f, seed) - 0.5f) * coarse + (Noise(u, v, 48f, 48f, seed + 3) - 0.5f) * fine;
-            return (colour * (1f + amount)).WithOpaque();
-        }
+        static Color Theme(uint rgb) => UI.Theme.Hex(rgb);
 
         /// <summary>A white rounded square with anti-aliased corners, for 9-slicing.</summary>
         public static Color Rounded(int x, int y, int size, float radius)

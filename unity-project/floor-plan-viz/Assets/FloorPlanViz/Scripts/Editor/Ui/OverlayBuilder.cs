@@ -10,7 +10,8 @@ namespace FloorPlanViz.Editor
     {
         const float SheetWidth = 640f;
         const float AlertWidth = 280f;
-        const float SheetSlide = -120f;
+        const float SheetSlide = -260f;
+        const float AlertScale = 1.12f;
 
         static readonly string[] Suggestions =
         {
@@ -109,7 +110,7 @@ namespace FloorPlanViz.Editor
             var confirmLabel = confirm.GetComponentInChildren<TMP_Text>();
             confirmLabel.fontWeight = FontWeight.SemiBold;
 
-            Wire(screen, card, new Vector2(0f, -16f));
+            Wire(screen, card, Vector2.zero, AlertScale);
             SerializedWiring.Set(screen, "titleText", title);
             SerializedWiring.Set(screen, "field", field);
             SerializedWiring.Set(screen, "cancelButton", cancel);
@@ -120,9 +121,12 @@ namespace FloorPlanViz.Editor
 
         public static ProcessingOverlay Processing(Transform root)
         {
-            var (screen, safe, dismiss) = Overlay<ProcessingOverlay>("Processing", root, Theme.Scrim);
-            dismiss.interactable = false;
-            var card = Alert(safe);
+            var screen = Page<ProcessingOverlay>("Processing", root);
+            HitArea(Stretch(Node("Blocker", screen.transform)));
+            var content = Stretch(Node("Content", screen.transform));
+            var group = content.gameObject.AddComponent<CanvasGroup>();
+            Fill(Stretch(Node("Scrim", content)), Theme.Scrim);
+            var card = Alert(SafeArea(content));
             var body = Node("Body", card);
             Column(body, Pad(20, 20, 26, 16), 8f, TextAnchor.UpperCenter).childForceExpandWidth = true;
             var spinnerRow = Node("SpinnerRow", body);
@@ -131,16 +135,69 @@ namespace FloorPlanViz.Editor
             Spacer(body, 4f);
             var title = Label("Title", body, "Working", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center);
             var stage = Label("Stage", body, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Center);
-            var elapsed = Label("Elapsed", body, "", TextStyle.Footnote, Theme.TertiaryLabel, TextAlignmentOptions.Center);
             Separator(card);
             var cancel = TextButton("CancelButton", card, "Cancel", ButtonStyle.Plain, height: 46f, radius: 0f);
 
-            Wire(screen, card, new Vector2(0f, -12f));
+            SerializedWiring.Set(screen, "titleText", title);
+            SerializedWiring.Set(screen, "stageText", stage);
+            SerializedWiring.Set(screen, "content", group);
+            SerializedWiring.Set(screen, "cancelButton", cancel);
+            return screen;
+        }
+
+        /// <summary>White type over the dark 3D scene, low on the screen so the model has the middle to itself.</summary>
+        public static GenerationScreen Generation(Transform root)
+        {
+            var screen = Page<GenerationScreen>("Generation", root);
+            HitArea(Stretch(Node("Blocker", screen.transform)));
+            var safe = SafeArea(screen.transform);
+            var (working, workingColumn) = Words("Working", safe);
+            var title = Label("Title", workingColumn, "", TextStyle.Title1, Theme.OnGlass, TextAlignmentOptions.Center);
+
+            var stageRow = Node("StageRow", workingColumn);
+            Size(stageRow, height: 24f);
+            var stage = Label("Stage", stageRow, "", TextStyle.Body, Theme.OnGlass.WithAlpha(0.72f), TextAlignmentOptions.Center, wrap: false);
+            Stretch(stage.rectTransform);
+
+            var barRow = Node("BarRow", workingColumn);
+            Size(barRow, height: 20f);
+            var track = Place(Node("Track", barRow), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, new Vector2(230f, 4f));
+            Fill(track, Color.white.WithAlpha(0.16f), 2f);
+            var fill = Place(Node("Fill", track), Vector2.zero, Vector2.up, new Vector2(0f, 0.5f), Vector2.zero, Vector2.zero);
+            Fill(fill, Theme.Hologram, 2f);
+
+            var elapsed = Label("Elapsed", workingColumn, "", TextStyle.Footnote, Theme.OnGlass.WithAlpha(0.5f), TextAlignmentOptions.Center, wrap: false);
+            var cancelRow = Node("CancelRow", workingColumn);
+            Row(cancelRow, Pad(0, 0, 8, 0), 0f, TextAnchor.MiddleCenter);
+            var cancel = TextButton("CancelButton", cancelRow, "Cancel", ButtonStyle.Gray, height: 44f, radius: 22f);
+            Size(cancel, width: 120f, height: 44f);
+            cancel.GetComponent<UnityEngine.UI.Image>().color = Color.white.WithAlpha(0.14f);
+            cancel.GetComponentInChildren<TMP_Text>().color = Theme.OnGlass;
+
+            var (ready, readyColumn) = Words("Ready", safe);
+            ready.blocksRaycasts = false;
+            var readyTitle = Label("Title", readyColumn, "", TextStyle.LargeTitle, Theme.OnGlass, TextAlignmentOptions.Center);
+            var readyDetail = Label("Detail", readyColumn, "", TextStyle.Body, Theme.OnGlass.WithAlpha(0.72f), TextAlignmentOptions.Center);
+            Spacer(readyColumn, 56f);
+
             SerializedWiring.Set(screen, "titleText", title);
             SerializedWiring.Set(screen, "stageText", stage);
             SerializedWiring.Set(screen, "elapsedText", elapsed);
+            SerializedWiring.Set(screen, "barFill", fill);
+            SerializedWiring.Set(screen, "working", working);
+            SerializedWiring.Set(screen, "ready", ready);
+            SerializedWiring.Set(screen, "readyTitle", readyTitle);
+            SerializedWiring.Set(screen, "readyDetail", readyDetail);
             SerializedWiring.Set(screen, "cancelButton", cancel);
             return screen;
+        }
+
+        static (CanvasGroup group, RectTransform column) Words(string name, RectTransform safe)
+        {
+            var column = Place(Node(name, safe), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), new Vector2(0f, 30f), Vector2.zero);
+            Column(column, Pad(24), 8f, TextAnchor.LowerCenter);
+            FitContent(column, horizontal: false, vertical: true);
+            return (column.gameObject.AddComponent<CanvasGroup>(), column);
         }
 
         public static Toast ToastBanner(Transform root)
@@ -264,8 +321,9 @@ namespace FloorPlanViz.Editor
             return button;
         }
 
-        static void Wire(AppScreen screen, RectTransform panel, Vector2 slideFrom)
+        static void Wire(AppScreen screen, RectTransform panel, Vector2 slideFrom, float scaleFrom = 1f)
         {
+            SerializedWiring.Set(screen, "scaleFrom", scaleFrom);
             SerializedWiring.Set(screen, "slidingPanel", panel);
             SerializedWiring.Set(screen, "slideFrom", slideFrom);
         }

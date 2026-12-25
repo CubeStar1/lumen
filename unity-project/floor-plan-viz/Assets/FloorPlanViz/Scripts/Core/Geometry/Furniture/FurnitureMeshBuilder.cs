@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FloorPlanViz.Data;
@@ -8,19 +9,36 @@ namespace FloorPlanViz.Geometry
     /// <summary>Models a level's furniture, merged into one mesh per material so a furnished level costs only a few draw calls.</summary>
     public static class FurnitureMeshBuilder
     {
-        public static IReadOnlyDictionary<FurnitureSlot, MeshData> Build(IReadOnlyList<FixtureData> fixtures)
+        /// <summary>The height of a media unit, below the television.</summary>
+        public const float TvUnitTop = 0.45f;
+
+        /// <summary><paramref name="hasModel"/> picks out pieces drawn by a scanned model, which only need what stands on them.</summary>
+        public static IReadOnlyDictionary<FurnitureSlot, MeshData> Build(IReadOnlyList<FixtureData> fixtures, Func<FixtureData, bool> hasModel = null)
         {
             var canvas = new FurnitureCanvas();
             foreach (var fixture in fixtures)
             {
                 canvas.MoveTo(fixture.Position.ToWorld(), Rotation(fixture));
-                Draw(canvas, fixture, fixtures);
+                if (hasModel?.Invoke(fixture) == true)
+                    DrawContents(canvas, fixture);
+                else
+                    Draw(canvas, fixture, fixtures);
             }
             return canvas.Meshes;
         }
 
         public static Quaternion Rotation(FixtureData fixture) =>
             Quaternion.LookRotation(new Vector3(fixture.Front.x, 0f, fixture.Front.y));
+
+        static void DrawContents(FurnitureCanvas canvas, FixtureData fixture)
+        {
+            switch (fixture.Type)
+            {
+                case FixtureType.TvUnit: LivingRecipes.Television(canvas, fixture.Size, TvUnitTop); break;
+                case FixtureType.Nightstand: BedroomRecipes.TableLamp(canvas, fixture.Size); break;
+                case FixtureType.Bookshelf: LivingRecipes.ShelfBooks(canvas, fixture.Size, columns: 3, rows: 4); break;
+            }
+        }
 
         static void Draw(FurnitureCanvas canvas, FixtureData fixture, IReadOnlyList<FixtureData> all)
         {

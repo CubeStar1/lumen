@@ -3,6 +3,9 @@
     "rootNamespace": "FloorPlanViz.Tests",
     "references": [
         "FloorPlanViz.Core",
+        "FloorPlanViz.UI",
+        "Unity.Collections",
+        "Unity.Mathematics",
         "FloorPlanViz.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

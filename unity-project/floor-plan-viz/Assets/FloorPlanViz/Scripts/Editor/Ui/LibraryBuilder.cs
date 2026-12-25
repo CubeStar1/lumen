@@ -9,18 +9,20 @@ namespace FloorPlanViz.Editor
     static class LibraryBuilder
     {
         public const float MaxWidth = 680f;
+        const float BarHeight = 46f;
         const float RowHeight = 76f;
+        const int PlaceholderRows = 4;
         const float Thumbnail = 56f;
 
         public static LibraryScreen Build(Transform root)
         {
             var screen = Page<LibraryScreen>("Library", root);
-            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(20, 20, 4, 40), 0f, MaxWidth);
-
-            var bar = Node("TopBar", content);
-            Size(bar, height: 44f);
+            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(20, 20, 0, 40), 0f, MaxWidth);
+            Stretch((RectTransform)scroll.transform, top: BarHeight);
+            var (bar, barTitle) = NavigationBar(screen.transform, scroll, BarHeight, 34f);
+            barTitle.text = "Floor Plans";
             var settings = IconButton("SettingsButton", bar, Icons.Settings, 40f, 26f, Theme.Accent, Color.clear);
-            Place((RectTransform)settings.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(6f, 0f), Vector2.one * 40f);
+            Place((RectTransform)settings.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-14f, 0f), Vector2.one * 40f);
 
             Label("Title", content, "Floor Plans", TextStyle.LargeTitle, Theme.Label, wrap: false);
             var (connectionButton, badge) = Connection(content);
@@ -34,6 +36,8 @@ namespace FloorPlanViz.Editor
             Column(list, Pad(0), 0f);
             var row = BuildRow(list);
 
+            var placeholders = Placeholders(content);
+
             var message = Card("Message", content);
             Column(message, Pad(28, 28, 28, 28), 6f, TextAnchor.MiddleCenter).childForceExpandWidth = true;
             Icon("Icon", message, Icons.Apartment, 40f, Theme.TertiaryLabel);
@@ -42,6 +46,7 @@ namespace FloorPlanViz.Editor
 
             list.gameObject.SetActive(false);
             message.gameObject.SetActive(false);
+            placeholders.SetActive(false);
 
             SerializedWiring.Set(screen, "settingsButton", settings);
             SerializedWiring.Set(screen, "connectionButton", connectionButton);
@@ -56,16 +61,36 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "messageTitle", messageTitle);
             SerializedWiring.Set(screen, "messageDetail", messageDetail);
             SerializedWiring.Set(screen, "loadingIndicator", loading);
-            SerializedWiring.Set(screen, "scroll", scroll);
+            SerializedWiring.Set(screen, "placeholders", placeholders);
             return screen;
+        }
+
+        /// <summary>Grey shapes where the plans will be, breathing while the list loads.</summary>
+        static GameObject Placeholders(Transform parent)
+        {
+            var card = Card("Placeholders", parent);
+            Column(card, Pad(0), 0f);
+            card.gameObject.AddComponent<CanvasGroup>();
+            card.gameObject.AddComponent<Canvas>();
+            card.gameObject.AddComponent<Pulse>();
+            for (var i = 0; i < PlaceholderRows; i++)
+            {
+                var row = Node("Row", card);
+                Size(row, height: RowHeight);
+                void Bar(float left, float top, float width, float height, float radius) =>
+                    Fill(Place(Node("Bar", row), Vector2.up, Vector2.up, Vector2.up, new Vector2(left, -top), new Vector2(width, height)), Theme.Fill, radius);
+                Bar(16f, 10f, Thumbnail, Thumbnail, 10f);
+                Bar(16f + Thumbnail + 12f, 18f, 150f - i * 14f, 14f, 7f);
+                Bar(16f + Thumbnail + 12f, 42f, 206f - i * 9f, 12f, 6f);
+            }
+            return card.gameObject;
         }
 
         public static (Button button, ConnectionBadge badge) Connection(Transform parent)
         {
             var rect = Node("Connection", parent);
             Size(rect, height: 26f);
-            var hit = rect.gameObject.AddComponent<Image>();
-            hit.color = Color.clear;
+            var hit = HitArea(rect);
             var button = Pressable(rect, hit, 0.6f);
             Row(rect, Pad(0), 7f);
             var dot = Circle("Dot", rect, 8f, Theme.TertiaryLabel);
@@ -122,9 +147,8 @@ namespace FloorPlanViz.Editor
             var frame = Node("Thumbnail", rect);
             Size(frame, width: Thumbnail, height: Thumbnail);
             Fill(frame, Theme.Fill, 10f);
-            frame.gameObject.AddComponent<Mask>();
             Stretch(Icon("Placeholder", frame, Icons.Apartment, 26f, Theme.TertiaryLabel).rectTransform);
-            var picture = Stretch(Node("Picture", frame)).gameObject.AddComponent<RawImage>();
+            var picture = Stretch(Node("Picture", frame)).gameObject.AddComponent<RoundedPicture>();
             picture.raycastTarget = false;
 
             var copy = Node("Copy", rect);

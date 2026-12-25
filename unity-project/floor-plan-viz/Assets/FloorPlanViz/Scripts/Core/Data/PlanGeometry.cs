@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.Serialization;
+using FloorPlanViz.Geometry;
 using UnityEngine;
 
 namespace FloorPlanViz.Data
@@ -26,6 +28,10 @@ namespace FloorPlanViz.Data
         public List<ColumnData> Columns { get; set; } = new();
         public List<SlabData> Slabs { get; set; } = new();
         public List<FixtureData> Fixtures { get; set; } = new();
+
+        /// <summary>Everything drawn from the walls relies on no two of them lying on top of each other, so they are sorted out as a plan is read.</summary>
+        [OnDeserialized]
+        void TidyWalls(StreamingContext _) => Walls = WallTidier.Tidy(Walls);
     }
 
     public sealed class PlanBounds

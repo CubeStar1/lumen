@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using FloorPlanViz.Data;
 using FloorPlanViz.Geometry;
+using FloorPlanViz.Lighting;
 using UnityEngine;
 
 namespace FloorPlanViz.Model
@@ -21,27 +22,18 @@ namespace FloorPlanViz.Model
         }
     }
 
-    public readonly struct ModelParts
+    sealed class ModelParts
     {
-        public readonly GameObject Roof;
-        public readonly Transform[] Levels;
-        public readonly GameObject[] Furniture;
-        public readonly Transform Labels;
-        public readonly LabelGroup[] LabelGroups;
-        public readonly GameObject[] Base;
-        public readonly float BaseThickness;
-
-        public ModelParts(GameObject roof, Transform[] levels, GameObject[] furniture, Transform labels, LabelGroup[] labelGroups,
-            GameObject[] baseParts, float baseThickness)
-        {
-            Roof = roof;
-            Levels = levels;
-            Furniture = furniture;
-            Labels = labels;
-            LabelGroups = labelGroups;
-            Base = baseParts;
-            BaseThickness = baseThickness;
-        }
+        public GameObject Roof;
+        public Transform[] Levels;
+        public GameObject[] Furniture;
+        public GameObject[] Interiors;
+        public Transform Labels;
+        public LabelGroup[] LabelGroups;
+        public GameObject[] Base;
+        public float BaseThickness;
+        public DoorSet Doors;
+        public PlanLight Light;
     }
 
     /// <summary>Root of a built plan. Owns the generated meshes and exposes display toggles.</summary>
@@ -83,6 +75,23 @@ namespace FloorPlanViz.Model
             }
         }
 
+        /// <summary>The baked light on the model.</summary>
+        public PlanLight Light => parts.Light;
+
+        public ModelEffects Effects => GetComponent<ModelEffects>();
+
+        /// <summary>
+        /// Dresses the model to be stood in by <paramref name="viewer"/>: ceilings and lamps on, and doors that open as they approach.
+        /// With no viewer it goes back to a dollhouse, open from above.
+        /// </summary>
+        public void SetOccupant(Transform viewer)
+        {
+            foreach (var interior in parts.Interiors)
+                interior.SetActive(viewer != null);
+            parts.Doors.Viewer = viewer;
+            parts.Light.Setting = viewer != null ? LightSetting.Interior : LightSetting.Dollhouse;
+        }
+
         /// <summary>Longest side of the footprint, in metres.</summary>
         public float Footprint => Mathf.Max(Geometry.Bounds.Size.x, Geometry.Bounds.Size.y);
 
@@ -104,7 +113,7 @@ namespace FloorPlanViz.Model
         public float RoomOutlook(int level)
         {
             var (target, room) = LargestRoom(level);
-            return StandingSpot.Outlook(room, StandingSpot.In(room, target.Fixtures));
+            return StandingSpot.Outlook(room, StandingSpot.In(room, target.Fixtures), target.Fixtures);
         }
 
         (LevelGeometry level, RoomData room) LargestRoom(int index)
@@ -162,10 +171,10 @@ namespace FloorPlanViz.Model
             }
         }
 
-        internal void Initialize(BuildingGeometry geometry, ModelParts modelParts, List<Mesh> ownedMeshes)
+        internal void Initialize(BuildingGeometry geometry, IReadOnlyList<LevelGeometry> levels, ModelParts modelParts, List<Mesh> ownedMeshes)
         {
             Geometry = geometry;
-            Levels = geometry.Levels.OrderBy(l => l.Elevation).ToList();
+            Levels = levels;
             parts = modelParts;
             meshes = ownedMeshes;
             visibleLevels = Levels.Count;
@@ -174,17 +183,20 @@ namespace FloorPlanViz.Model
 
         void Apply()
         {
+            var heights = new float[Levels.Count];
             for (var i = 0; i < Levels.Count; i++)
             {
                 var lift = exploded ? i * ExplodeGap * Levels[i].Height : 0f;
                 var shown = i < visibleLevels;
-                parts.Levels[i].localPosition = Vector3.up * (Levels[i].Elevation + lift);
+                heights[i] = Levels[i].Elevation + lift;
+                parts.Levels[i].localPosition = Vector3.up * heights[i];
                 parts.Levels[i].gameObject.SetActive(shown);
                 var group = parts.LabelGroups[i];
                 group.Root.localPosition = Vector3.up * (group.Elevation + lift + (labelHeight ?? group.DefaultHeight));
                 group.Root.gameObject.SetActive(shown);
             }
             parts.Roof.SetActive(roofWanted && visibleLevels == Levels.Count);
+            parts.Light.SetLevelHeights(heights);
         }
 
         void OnDestroy()

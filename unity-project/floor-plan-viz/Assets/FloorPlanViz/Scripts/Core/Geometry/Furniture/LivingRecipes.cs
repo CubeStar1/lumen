@@ -63,7 +63,11 @@ namespace FloorPlanViz.Geometry
             const float unitTop = 0.45f;
             BedroomRecipes.Cabinet(canvas, FurnitureSlot.Wood, FurnitureSlot.Painted, size.x, size.z, 0.12f, unitTop,
                 Mathf.Max(2, Mathf.RoundToInt(size.x / 0.55f)), 1, doors: false);
+            Television(canvas, size, unitTop);
+        }
 
+        public static void Television(FurnitureCanvas canvas, Vector3 size, float unitTop)
+        {
             var screenHeight = Mathf.Min(size.y - unitTop - 0.06f, size.x * 0.9f * 9f / 16f);
             var screenWidth = screenHeight * 16f / 9f;
             var centre = V(0f, unitTop + 0.05f + screenHeight / 2f, -size.z * 0.12f);
@@ -97,6 +101,22 @@ namespace FloorPlanViz.Geometry
             {
                 var left = b * bay - (w - board) / 2f + board;
                 Books(canvas, random, V(left, 0.05f + board + shelf * pitch, -d / 2f + 0.02f), bay - board * 2f, pitch - board, d - 0.06f);
+            }
+        }
+
+        /// <summary>Books for a square-celled shelf whose bottom row holds boxes.</summary>
+        public static void ShelfBooks(FurnitureCanvas canvas, Vector3 size, int columns, int rows)
+        {
+            const float board = 0.03f;
+            var (cell, pitch) = (size.x / columns, size.y / rows);
+            var random = new System.Random(7);
+            for (var row = 1; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+            {
+                if (random.NextDouble() < 0.25)
+                    continue;
+                var corner = V(column * cell - size.x / 2f + board, row * pitch + board / 2f, -size.z * 0.35f);
+                Books(canvas, random, corner, cell - board * 2f, pitch - board * 1.5f, size.z * 0.75f);
             }
         }
 

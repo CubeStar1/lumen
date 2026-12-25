@@ -2,47 +2,73 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A page or overlay that fades in, optionally sliding a panel into place as it does.</summary>
+    /// <summary>A page or overlay that fades in and out, optionally sliding a panel as it does.</summary>
     [RequireComponent(typeof(CanvasGroup))]
     public abstract class AppScreen : MonoBehaviour
     {
-        const float ShowSeconds = 0.22f;
+        const float ShowSeconds = 0.38f;
+        const float HideSeconds = 0.2f;
+        const float FadeShare = 0.55f;
 
         [SerializeField] RectTransform slidingPanel;
         [SerializeField] Vector2 slideFrom;
+        [SerializeField] float scaleFrom = 1f;
 
         CanvasGroup group;
         Vector2 restingPosition;
         bool hasRestingPosition;
-        float progress = 1f;
+        float progress;
 
-        public bool IsVisible => gameObject.activeSelf;
+        public bool IsVisible { get; private set; }
+
+        CanvasGroup Group => group != null ? group : group = GetComponent<CanvasGroup>();
 
         public void SetVisible(bool visible)
         {
-            if (visible == gameObject.activeSelf)
+            if (visible == IsVisible && visible == gameObject.activeSelf)
                 return;
-            gameObject.SetActive(visible);
+            IsVisible = visible;
+            Group.blocksRaycasts = visible && BlocksTouches;
             if (visible)
-            {
-                progress = 0f;
-                Animate(0f);
-            }
+                gameObject.SetActive(true);
+            Animate();
         }
+
+        /// <summary>Shows or hides with no animation, for screens that something else moves.</summary>
+        public void Cut(bool visible)
+        {
+            IsVisible = visible;
+            progress = visible ? 1f : 0f;
+            Group.blocksRaycasts = visible && BlocksTouches;
+            gameObject.SetActive(visible);
+            Animate();
+        }
+
+        /// <summary>Plays the entrance again on a screen that is already up.</summary>
+        protected void Replay()
+        {
+            progress = 0f;
+            SetVisible(true);
+            Animate();
+        }
+
+        protected virtual bool BlocksTouches => true;
 
         protected virtual void Update()
         {
-            if (progress >= 1f)
+            var goal = IsVisible ? 1f : 0f;
+            if (progress == goal)
                 return;
-            progress = Mathf.Min(1f, progress + Time.unscaledDeltaTime / ShowSeconds);
-            Animate(1f - Mathf.Pow(1f - progress, 3f));
+            progress = Mathf.MoveTowards(progress, goal, Time.unscaledDeltaTime / (IsVisible ? ShowSeconds : HideSeconds));
+            Animate();
+            if (progress == 0f)
+                gameObject.SetActive(false);
         }
 
-        void Animate(float amount)
+        void Animate()
         {
-            if (group == null)
-                group = GetComponent<CanvasGroup>();
-            group.alpha = amount;
+            var amount = IsVisible ? Motion.EaseOut(progress) : 1f - Motion.EaseIn(1f - progress);
+            Group.alpha = Mathf.Clamp01((IsVisible ? Motion.EaseOut(progress / FadeShare) : progress));
             if (slidingPanel == null)
                 return;
             if (!hasRestingPosition)
@@ -51,6 +77,7 @@ namespace FloorPlanViz.UI
                 hasRestingPosition = true;
             }
             slidingPanel.anchoredPosition = restingPosition + slideFrom * (1f - amount);
+            slidingPanel.localScale = Vector3.one * Mathf.Lerp(scaleFrom, 1f, amount);
         }
     }
 }

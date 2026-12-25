@@ -42,6 +42,8 @@ namespace FloorPlanViz.AR
 
         public bool IsActive => gameObject.activeSelf;
 
+        public Transform Eye => view.transform;
+
         void Awake()
         {
             body = GetComponent<CharacterController>();

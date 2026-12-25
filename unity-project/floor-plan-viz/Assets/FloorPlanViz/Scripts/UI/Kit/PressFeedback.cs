@@ -8,16 +8,19 @@ namespace FloorPlanViz.UI
     public sealed class PressFeedback : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
     {
         const float PressedScale = 0.96f;
-        const float Speed = 18f;
+        const float Response = 0.24f;
 
         Selectable selectable;
+        float scale = 1f;
         float target = 1f;
+        float speed;
 
         void Awake() => selectable = GetComponent<Selectable>();
 
-        void OnDisable()
+        void OnEnable()
         {
-            target = 1f;
+            scale = target = 1f;
+            speed = 0f;
             transform.localScale = Vector3.one;
         }
 
@@ -33,7 +36,11 @@ namespace FloorPlanViz.UI
 
         void Update()
         {
-            var scale = Mathf.Lerp(transform.localScale.x, target, 1f - Mathf.Exp(-Speed * Time.unscaledDeltaTime));
+            if (scale == target)
+                return;
+            scale = Motion.Spring(scale, target, ref speed, Response, Mathf.Min(Time.unscaledDeltaTime, 1f / 30f));
+            if (Motion.IsSettled(scale, target, speed, 0.0005f))
+                (scale, speed) = (target, 0f);
             transform.localScale = Vector3.one * scale;
         }
     }

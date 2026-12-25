@@ -1,4 +1,3 @@
-using System.Linq;
 using UnityEditor;
 using UnityEditor.XR.Management;
 using UnityEditor.XR.Management.Metadata;
@@ -30,26 +29,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>URP only draws the AR camera feed when the renderer has this feature.</summary>
-        static void AddCameraBackground(UniversalRendererData renderer)
-        {
-            if (renderer.rendererFeatures.Any(f => f is ARBackgroundRendererFeature))
-                return;
-
-            var feature = ScriptableObject.CreateInstance<ARBackgroundRendererFeature>();
-            feature.name = nameof(ARBackgroundRendererFeature);
-            feature.hideFlags = HideFlags.HideInHierarchy;
-            AssetDatabase.AddObjectToAsset(feature, renderer);
-            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out _, out long localId);
-
-            var serialized = new SerializedObject(renderer);
-            var features = serialized.FindProperty("m_RendererFeatures");
-            var map = serialized.FindProperty("m_RendererFeatureMap");
-            features.InsertArrayElementAtIndex(features.arraySize);
-            features.GetArrayElementAtIndex(features.arraySize - 1).objectReferenceValue = feature;
-            map.InsertArrayElementAtIndex(map.arraySize);
-            map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-        }
+        static void AddCameraBackground(UniversalRendererData renderer) => RendererFeatures.GetOrAdd<ARBackgroundRendererFeature>(renderer);
 
         static void ConfigurePlayer()
         {

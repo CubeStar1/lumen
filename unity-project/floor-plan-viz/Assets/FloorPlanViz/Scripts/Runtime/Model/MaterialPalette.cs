@@ -36,6 +36,12 @@ namespace FloorPlanViz.Model
         [SerializeField] Material slab;
         [SerializeField] Material column;
         [SerializeField] Material defaultFloor;
+        [SerializeField] Material trim;
+        [SerializeField] Material doorHandle;
+        [SerializeField] Material threshold;
+        [SerializeField] Material ceiling;
+        [SerializeField] Material lampGlow;
+        [SerializeField] Material curtain;
         [SerializeField] List<FloorMaterial> floors = new();
         [SerializeField] List<FurnitureMaterial> furniture = new();
 
@@ -51,6 +57,13 @@ namespace FloorPlanViz.Model
         public Material Railing => railing ? railing : frame;
         public Material Slab => slab ? slab : roof;
         public Material Column => column ? column : exteriorWall;
+        /// <summary>White joinery: door leaves and linings, skirting and window boards.</summary>
+        public Material Trim => trim;
+        public Material DoorHandle => doorHandle;
+        public Material Threshold => threshold;
+        public Material Ceiling => ceiling;
+        public Material LampGlow => lampGlow;
+        public Material Curtain => curtain;
 
         public Material Floor(RoomType type) => Find(type) ?? Find(type.Base()) ?? defaultFloor;
 

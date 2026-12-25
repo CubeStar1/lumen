@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using FloorPlanViz.Data;
 using TMPro;
 using UnityEngine;
@@ -23,7 +24,9 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text messageTitle;
         [SerializeField] TMP_Text messageDetail;
         [SerializeField] GameObject loadingIndicator;
-        [SerializeField] ScrollRect scroll;
+        [SerializeField] GameObject placeholders;
+
+        string shownPlans;
 
         public event Action NewPlanRequested;
         public event Action SampleRequested;
@@ -46,12 +49,18 @@ namespace FloorPlanViz.UI
         public void ShowLoading()
         {
             loadingIndicator.SetActive(true);
+            placeholders.SetActive(shownPlans == null);
+            messageCard.SetActive(false);
             refreshButton.gameObject.SetActive(false);
         }
 
         public void ShowPlans(IReadOnlyList<PlanSummary> plans, Func<string, Awaitable<Texture2D>> thumbnails)
         {
             StopLoading();
+            var wanted = string.Join("|", plans.Select(p => $"{p.Id} {p.Name} {p.UpdatedAt:O}"));
+            if (wanted == shownPlans && plans.Count > 0)
+                return;
+            shownPlans = wanted;
             ClearRows();
             if (plans.Count == 0)
             {
@@ -67,6 +76,7 @@ namespace FloorPlanViz.UI
                 var row = Instantiate(rowTemplate, listGroup);
                 row.gameObject.SetActive(true);
                 row.Bind(plan, i == plans.Count - 1, () => PlanSelected?.Invoke(plan), () => thumbnails(plan.Id));
+                Appear.Play(row.gameObject, i);
             }
         }
 
@@ -74,10 +84,9 @@ namespace FloorPlanViz.UI
         {
             StopLoading();
             ClearRows();
+            shownPlans = null;
             ShowMessage("Can't load your plans", detail);
         }
-
-        public void ScrollToTop() => scroll.verticalNormalizedPosition = 1f;
 
         void ShowMessage(string title, string detail)
         {
@@ -90,6 +99,7 @@ namespace FloorPlanViz.UI
         void StopLoading()
         {
             loadingIndicator.SetActive(false);
+            placeholders.SetActive(false);
             refreshButton.gameObject.SetActive(true);
         }
 

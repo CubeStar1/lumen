@@ -1,3 +1,4 @@
+using FloorPlanViz.Stage;
 using FloorPlanViz.UI;
 using TMPro;
 using UnityEngine;
@@ -9,22 +10,37 @@ namespace FloorPlanViz.Editor
     {
         const float NavHeight = 50f;
         const float BottomBarHeight = 78f;
+        const float PlanHeight = 330f;
+        const float EdgeWidth = 22f;
+        const float HomeIndicator = 80f;
 
-        public static PlanDetailScreen Build(Transform root)
+        /// <summary>How far the page's background runs past the safe area, so it hides the page beneath it to the screen's edges.</summary>
+        const float Overhang = 200f;
+
+        public static PlanDetailScreen Build(Transform root, PlanStage stage, PageStack stack)
         {
             var screen = Page<PlanDetailScreen>("PlanDetail", root);
+            Fill(Stretch(Node("Back", screen.transform), bottom: -Overhang, top: -Overhang), Theme.Background);
             var (scroll, content) = Scroll("Scroll", screen.transform, Pad(20, 20, 4, 24), 12f, LibraryBuilder.MaxWidth);
             Stretch((RectTransform)scroll.transform, top: NavHeight, bottom: BottomBarHeight);
 
             var title = Label("Title", content, "Plan", TextStyle.Title1, Theme.Label);
             title.margin = new Vector4(0f, 0f, 0f, 4f);
 
+            var views = Segmented("Views", content, vertical: false, onGlass: false);
             var levels = Segmented("Levels", content, vertical: false, onGlass: false);
 
-            var planCard = Card("PlanCard", content, 16f);
-            Size(planCard, height: 300f);
+            var planCard = Card("PlanCard", content, 16f, clip: true);
+            Size(planCard, height: PlanHeight);
             var outline = Stretch(Node("Outline", planCard), 14f, 14f, 14f, 14f).gameObject.AddComponent<PlanOutlineGraphic>();
             outline.raycastTarget = false;
+            var outlineGroup = outline.gameObject.AddComponent<CanvasGroup>();
+            var picture = Stretch(Node("Preview", planCard)).gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            picture.enabled = false;
+            var preview = picture.gameObject.AddComponent<PlanPreview>();
+            SerializedWiring.Set(preview, "stage", stage);
+            SerializedWiring.Set(preview, "scroll", scroll);
+            SerializedWiring.Set(preview, "stack", stack);
 
             var stats = Node("Stats", content);
             Row(stats, Pad(0), 10f, TextAnchor.MiddleLeft, expand: true);
@@ -51,15 +67,21 @@ namespace FloorPlanViz.Editor
 
             var (back, more, navTitle) = NavBar(screen.transform, scroll);
             var view = BottomBar(screen.transform);
+            var edge = Place(Node("Edge", screen.transform), Vector2.zero, Vector2.up, Vector2.zero, Vector2.zero, new Vector2(EdgeWidth, -NavHeight));
+            HitArea(edge);
+            SerializedWiring.Set(edge.gameObject.AddComponent<EdgeSwipe>(), "stack", stack);
 
             SerializedWiring.Set(screen, "backButton", back);
             SerializedWiring.Set(screen, "moreButton", more);
             SerializedWiring.Set(screen, "navTitle", navTitle);
             SerializedWiring.Set(screen, "titleText", title);
             SerializedWiring.Set(screen, "levelPicker", levels);
+            SerializedWiring.Set(screen, "viewPicker", views);
+            SerializedWiring.Set(screen, "preview", preview);
             SerializedWiring.Set(screen, "outline", outline);
-            SerializedWiring.Set(screen, "roomsValue", rooms);
-            SerializedWiring.Set(screen, "areaValue", area);
+            SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
+            SerializedWiring.Set(screen, "roomsValue", rooms.gameObject.AddComponent<CountUp>());
+            SerializedWiring.Set(screen, "areaValue", area.gameObject.AddComponent<CountUp>());
             SerializedWiring.Set(screen, "sizeValue", size);
             SerializedWiring.Set(screen, "furnishButton", furnish);
             SerializedWiring.Set(screen, "clearFurnitureButton", clearFurniture);
@@ -113,11 +135,9 @@ namespace FloorPlanViz.Editor
             return row;
         }
 
-        static (UnityEngine.UI.Button back, UnityEngine.UI.Button more, TMP_Text title) NavBar(Transform parent, UnityEngine.UI.ScrollRect scroll)
+        static (UnityEngine.UI.Button back, UnityEngine.UI.Button more, TMP_Text title) NavBar(Transform parent, MomentumScroll scroll)
         {
-            var bar = Place(Node("NavBar", parent), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, NavHeight));
-            Fill(bar, Theme.Background.WithAlpha(0.96f)).raycastTarget = true;
-
+            var (bar, title) = NavigationBar(parent, scroll, NavHeight, 36f);
             var back = TextButton("BackButton", bar, "Plans", ButtonStyle.Plain, Icons.ChevronLeft, NavHeight, 0f);
             back.GetComponent<UnityEngine.UI.Image>().color = Color.clear;
             back.gameObject.AddComponent<PressFeedback>();
@@ -132,23 +152,14 @@ namespace FloorPlanViz.Editor
             var more = IconButton("MoreButton", bar, Icons.MoreHoriz, 30f, 22f, Theme.Accent, Theme.AccentTint);
             Place((RectTransform)more.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-16f, 0f), Vector2.one * 30f);
 
-            var fading = Stretch(Node("Fading", bar));
-            var group = fading.gameObject.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            var title = Label("Title", fading, "", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center, wrap: false);
-            Stretch(title.rectTransform, 120f, 0f, 120f, 0f);
-            BottomSeparator(fading, 0f);
-
-            var fade = bar.gameObject.AddComponent<ScrollFadeIn>();
-            SerializedWiring.Set(fade, "scroll", scroll);
-            SerializedWiring.Set(fade, "target", group);
             return (back, more, title);
         }
 
         static UnityEngine.UI.Button BottomBar(Transform parent)
         {
             var bar = Place(Node("BottomBar", parent), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, BottomBarHeight));
-            Fill(bar, Theme.Background.WithAlpha(0.96f)).raycastTarget = true;
+            OwnCanvas(bar);
+            Fill(Stretch(Node("Back", bar), bottom: -HomeIndicator), Theme.Background).raycastTarget = true;
             var column = Stretch(Node("Column", bar));
             Column(column, Pad(20, 20, 12, 16), 0f, TextAnchor.UpperCenter);
             Responsive(column, LibraryBuilder.MaxWidth, 20);

@@ -10,6 +10,8 @@ namespace FloorPlanViz.Geometry
     {
         const float Clearance = 0.35f;
         const float Step = 0.2f;
+        const float HalfView = 38f;
+        const int Headings = 24;
 
         /// <summary>The clear floor nearest the middle of the room, or the middle itself if there is none.</summary>
         public static Vector2 In(RoomData room, IReadOnlyList<FixtureData> fixtures)
@@ -36,11 +38,23 @@ namespace FloorPlanViz.Geometry
             return best;
         }
 
-        /// <summary>The heading, in degrees clockwise from plan +y, that looks across the room to its farthest corner.</summary>
-        public static float Outlook(RoomData room, Vector2 spot)
+        /// <summary>The heading, in degrees clockwise from plan +y, that takes in the most furniture, or looks to the farthest corner of a bare room.</summary>
+        public static float Outlook(RoomData room, Vector2 spot, IReadOnlyList<FixtureData> fixtures)
         {
-            var view = room.Polygon.Select(p => p.ToVector2() - spot).OrderByDescending(v => v.sqrMagnitude).FirstOrDefault();
-            return Mathf.Atan2(view.x, view.y) * Mathf.Rad2Deg;
+            var outline = room.Polygon.Select(p => p.ToVector2()).ToList();
+            var inView = fixtures.Where(f => PolygonTriangulator.Contains(outline, f.Position.ToVector2())).ToList();
+            if (inView.Count == 0)
+                return Heading(outline.Select(p => p - spot).OrderByDescending(v => v.sqrMagnitude).FirstOrDefault());
+            return Enumerable.Range(0, Headings).Select(i => i * 360f / Headings).OrderByDescending(heading => inView.Sum(f => Presence(f, spot, heading))).First();
+        }
+
+        static float Heading(Vector2 view) => Mathf.Atan2(view.x, view.y) * Mathf.Rad2Deg;
+
+        /// <summary>How much a piece adds to a view: more when wide and near the middle of it, nothing when out of sight.</summary>
+        static float Presence(FixtureData fixture, Vector2 spot, float heading)
+        {
+            var angle = Mathf.Abs(Mathf.DeltaAngle(heading, Heading(fixture.Position.ToVector2() - spot)));
+            return angle > HalfView ? 0f : (1f + fixture.Width) * Mathf.Cos(angle * Mathf.Deg2Rad);
         }
 
         /// <summary>Whether a point is in the room and an arm's length from its walls.</summary>

@@ -27,14 +27,15 @@ namespace FloorPlanViz.UI
             iconText.color = kind == ToastKind.Error ? Theme.Red : Theme.Green;
             messageText.text = message;
             hideAt = Time.unscaledTime + Mathf.Clamp(message.Length * SecondsPerCharacter, MinSeconds, MaxSeconds);
-            SetVisible(false);
-            SetVisible(true);
+            Replay();
         }
+
+        protected override bool BlocksTouches => false;
 
         protected override void Update()
         {
             base.Update();
-            if (Time.unscaledTime > hideAt)
+            if (IsVisible && Time.unscaledTime > hideAt)
                 SetVisible(false);
         }
     }

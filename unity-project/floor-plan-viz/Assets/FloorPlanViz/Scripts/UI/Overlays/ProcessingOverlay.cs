@@ -5,50 +5,43 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A centred card with a spinner, the current stage of the work and how long it has taken.</summary>
-    public sealed class ProcessingOverlay : AppScreen
+    /// <summary>A small centred card with a spinner for short waits. It stays out of sight if the work finishes almost at once.</summary>
+    public sealed class ProcessingOverlay : AppScreen, IWorkDisplay
     {
-        const float SecondsPerStage = 9f;
+        const float Patience = 0.35f;
 
         [SerializeField] TMP_Text titleText;
         [SerializeField] TMP_Text stageText;
-        [SerializeField] TMP_Text elapsedText;
         [SerializeField] Button cancelButton;
+        [SerializeField] CanvasGroup content;
 
-        string[] stages = Array.Empty<string>();
-        string reported;
-        float startedAt;
+        float shownAt;
 
         public event Action Cancelled;
 
         void Awake() => cancelButton.onClick.AddListener(() => Cancelled?.Invoke());
 
-        public void Show(string title, string[] workStages)
+        public void Begin(string title, string[] stages)
         {
             titleText.text = title;
-            stages = workStages ?? Array.Empty<string>();
-            reported = null;
-            startedAt = Time.unscaledTime;
+            Report(new WorkProgress(stages is { Length: > 0 } ? stages[0] : ""));
+            shownAt = Time.unscaledTime + Patience;
+            content.alpha = 0f;
             SetVisible(true);
-            Refresh();
         }
 
-        /// <summary>Shows the stage the work reports, in place of the timed stages.</summary>
-        public void Report(string stage) => reported = stage;
+        public void Report(WorkProgress progress)
+        {
+            stageText.text = progress.Stage;
+            stageText.gameObject.SetActive(!string.IsNullOrEmpty(progress.Stage));
+        }
+
+        public void Close() => SetVisible(false);
 
         protected override void Update()
         {
             base.Update();
-            Refresh();
-        }
-
-        void Refresh()
-        {
-            var elapsed = Time.unscaledTime - startedAt;
-            var stage = reported ?? (stages.Length == 0 ? "" : stages[Mathf.Min((int)(elapsed / SecondsPerStage), stages.Length - 1)]);
-            if (stageText.text != stage)
-                stageText.text = stage;
-            elapsedText.text = elapsed < 2f ? "" : $"{elapsed:0} s";
+            content.alpha = Mathf.MoveTowards(content.alpha, Time.unscaledTime > shownAt ? 1f : 0f, Time.unscaledDeltaTime * 6f);
         }
     }
 }

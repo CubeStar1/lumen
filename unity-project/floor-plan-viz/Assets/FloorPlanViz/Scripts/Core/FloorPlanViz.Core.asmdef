@@ -1,7 +1,11 @@
 {
     "name": "FloorPlanViz.Core",
     "rootNamespace": "FloorPlanViz",
-    "references": [],
+    "references": [
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.Mathematics"
+    ],
     "autoReferenced": true,
     "noEngineReferences": false
 }

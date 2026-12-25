@@ -6,28 +6,31 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>An iOS segmented control: choices on a shared track with the selected one raised. On glass it uses the AR HUD's colours.</summary>
+    /// <summary>An iOS segmented control: choices on a shared track with a raised thumb that slides to the selected one. On glass it uses the AR HUD's colours.</summary>
     public sealed class SegmentedControl : MonoBehaviour
     {
+        const float SlideResponse = 0.32f;
+
         [SerializeField] RectTransform track;
         [SerializeField] Button segmentTemplate;
+        [SerializeField] RectTransform thumb;
         [SerializeField] bool onGlass;
 
-        readonly List<(Image fill, TMP_Text label)> segments = new();
+        readonly List<(RectTransform rect, TMP_Text label)> segments = new();
+        Vector2 speed;
+        bool isPlaced;
 
         public event Action<int> Changed;
 
         public int Selected { get; private set; }
 
-        Color SelectedFill => onGlass ? Theme.GlassActive : Theme.Surface;
-        Color SelectedText => Theme.Label;
         Color IdleText => onGlass ? Theme.OnGlass : Theme.Label;
 
         public void SetSegments(IReadOnlyList<string> labels, int selected)
         {
             segmentTemplate.gameObject.SetActive(false);
-            foreach (var (fill, _) in segments)
-                Destroy(fill.gameObject);
+            foreach (var (rect, _) in segments)
+                Destroy(rect.gameObject);
             segments.Clear();
 
             for (var i = 0; i < labels.Count; i++)
@@ -38,8 +41,9 @@ namespace FloorPlanViz.UI
                 label.text = labels[i];
                 var index = i;
                 button.onClick.AddListener(() => Select(index, notify: true));
-                segments.Add(((Image)button.targetGraphic, label));
+                segments.Add(((RectTransform)button.transform, label));
             }
+            isPlaced = false;
             Select(selected);
         }
 
@@ -49,12 +53,36 @@ namespace FloorPlanViz.UI
             for (var i = 0; i < segments.Count; i++)
             {
                 var chosen = i == Selected;
-                segments[i].fill.color = chosen ? SelectedFill : Color.clear;
-                segments[i].label.color = chosen ? SelectedText : IdleText;
+                segments[i].label.color = chosen ? Theme.Label : IdleText;
                 segments[i].label.fontWeight = chosen ? FontWeight.SemiBold : FontWeight.Regular;
             }
             if (notify)
                 Changed?.Invoke(Selected);
+        }
+
+        void LateUpdate()
+        {
+            if (segments.Count == 0)
+                return;
+            var target = segments[Selected].rect;
+            var goal = (Vector2)target.localPosition + target.rect.center;
+            if (thumb.sizeDelta != target.rect.size)
+            {
+                thumb.sizeDelta = target.rect.size;
+                isPlaced = false;
+            }
+            var current = (Vector2)thumb.localPosition;
+            if (!isPlaced)
+            {
+                isPlaced = target.rect.width > 0f;
+                (current, speed) = (goal, Vector2.zero);
+            }
+            if ((Vector2)thumb.localPosition == goal)
+                return;
+            var delta = Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+            current.x = Motion.Spring(current.x, goal.x, ref speed.x, SlideResponse, delta);
+            current.y = Motion.Spring(current.y, goal.y, ref speed.y, SlideResponse, delta);
+            thumb.localPosition = (current - goal).sqrMagnitude < 0.01f ? goal : current;
         }
     }
 }

@@ -18,7 +18,7 @@ namespace FloorPlanViz.Geometry
         }
     }
 
-    /// <summary>Accumulates faces and turns them into a single mesh. UVs are in metres.</summary>
+    /// <summary>Accumulates faces and turns them into a single mesh. UVs are in metres, and flat faces take theirs from their position so neighbouring faces line up.</summary>
     public sealed class MeshData
     {
         readonly List<Vector3> vertices = new();
@@ -48,14 +48,16 @@ namespace FloorPlanViz.Geometry
         /// <summary>Adds a rectangle centred on <paramref name="center"/>, visible from the side its normal points to.</summary>
         public void AddFace(Vector3 center, Vector3 normal, Vector3 up, float width, float height)
         {
-            var right = Vector3.Cross(normal, up) * (width / 2f);
+            var across = Vector3.Cross(normal, up);
+            var right = across * (width / 2f);
             var top = up * (height / 2f);
             var start = vertices.Count;
 
-            AddVertex(center - right + top, normal, new Vector2(0f, height));
-            AddVertex(center + right + top, normal, new Vector2(width, height));
-            AddVertex(center + right - top, normal, new Vector2(width, 0f));
-            AddVertex(center - right - top, normal, new Vector2(0f, 0f));
+            void Corner(Vector3 position) => AddVertex(position, normal, new Vector2(Vector3.Dot(position, across), Vector3.Dot(position, up)));
+            Corner(center - right + top);
+            Corner(center + right + top);
+            Corner(center + right - top);
+            Corner(center - right - top);
             triangles.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
         }
 
@@ -78,17 +80,15 @@ namespace FloorPlanViz.Geometry
         }
 
         /// <summary>Adds a horizontal polygon given in plan coordinates (plan y maps to world z).</summary>
-        public void AddPolygon(IReadOnlyList<Vector2> polygon, float height, bool faceUp)
-        {
-            AddTriangulated(polygon, PolygonTriangulator.Triangulate(polygon), height, faceUp);
-        }
+        public void AddPolygon(IReadOnlyList<Vector2> polygon, float height, bool faceUp, bool turnUv = false) =>
+            AddTriangulated(polygon, PolygonTriangulator.Triangulate(polygon), height, faceUp, turnUv);
 
-        void AddTriangulated(IReadOnlyList<Vector2> polygon, List<int> indices, float height, bool faceUp)
+        void AddTriangulated(IReadOnlyList<Vector2> polygon, List<int> indices, float height, bool faceUp, bool turnUv)
         {
             var normal = faceUp ? Vector3.up : Vector3.down;
             var start = vertices.Count;
             foreach (var p in polygon)
-                AddVertex(new Vector3(p.x, height, p.y), normal, p);
+                AddVertex(new Vector3(p.x, height, p.y), normal, turnUv ? new Vector2(p.y, -p.x) : p);
 
             for (var i = 0; i < indices.Count; i += 3)
             {
@@ -100,15 +100,15 @@ namespace FloorPlanViz.Geometry
         }
 
         /// <summary>Adds a horizontal polygon with holes, in plan coordinates.</summary>
-        public void AddPolygon(IReadOnlyList<Vector2> outer, IReadOnlyList<IReadOnlyList<Vector2>> holes, float height, bool faceUp)
+        public void AddPolygon(IReadOnlyList<Vector2> outer, IReadOnlyList<IReadOnlyList<Vector2>> holes, float height, bool faceUp, bool turnUv = false)
         {
             if (holes.Count == 0)
             {
-                AddPolygon(outer, height, faceUp);
+                AddPolygon(outer, height, faceUp, turnUv);
                 return;
             }
             var indices = PolygonTriangulator.Triangulate(outer, holes, out var ring);
-            AddTriangulated(ring, indices, height, faceUp);
+            AddTriangulated(ring, indices, height, faceUp, turnUv);
         }
 
         /// <summary>A vertical quad from plan point a to b, facing right of a to b: outward for a counter-clockwise ring, into a clockwise one.</summary>

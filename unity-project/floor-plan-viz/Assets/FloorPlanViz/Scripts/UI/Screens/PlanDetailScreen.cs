@@ -17,9 +17,12 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text navTitle;
         [SerializeField] TMP_Text titleText;
         [SerializeField] SegmentedControl levelPicker;
+        [SerializeField] SegmentedControl viewPicker;
+        [SerializeField] PlanPreview preview;
         [SerializeField] PlanOutlineGraphic outline;
-        [SerializeField] TMP_Text roomsValue;
-        [SerializeField] TMP_Text areaValue;
+        [SerializeField] CanvasGroup outlineGroup;
+        [SerializeField] CountUp roomsValue;
+        [SerializeField] CountUp areaValue;
         [SerializeField] TMP_Text sizeValue;
         [SerializeField] Button furnishButton;
         [SerializeField] Button clearFurnitureButton;
@@ -28,7 +31,7 @@ namespace FloorPlanViz.UI
         [SerializeField] GameObject notesSection;
         [SerializeField] TMP_Text notesText;
         [SerializeField] Button viewButton;
-        [SerializeField] ScrollRect scroll;
+        [SerializeField] MomentumScroll scroll;
 
         public event Action BackRequested;
         public event Action MoreRequested;
@@ -39,6 +42,11 @@ namespace FloorPlanViz.UI
 
         public event Action ClearFurnitureRequested;
 
+        const float OutlineFade = 2.6f;
+
+        static readonly string[] Views = { "3D model", "Floor plan" };
+
+        readonly List<RoomRow> rows = new();
         List<LevelGeometry> levels = new();
         PlanBounds bounds;
         int shownLevel;
@@ -53,12 +61,14 @@ namespace FloorPlanViz.UI
             clearFurnitureButton.onClick.AddListener(() => ClearFurnitureRequested?.Invoke());
             roomTemplate.gameObject.SetActive(false);
             levelPicker.Changed += ShowLevel;
+            viewPicker.SetSegments(Views, 0);
+            viewPicker.Changed += _ => ShowView();
         }
 
         public void Show(PlanDocument document)
         {
             Refresh(document, level: 0);
-            scroll.verticalNormalizedPosition = 1f;
+            scroll.JumpToTop();
         }
 
         /// <summary>Shows a changed plan without losing the user's place.</summary>
@@ -80,6 +90,25 @@ namespace FloorPlanViz.UI
             sizeValue.text = Format.Size(size.x, size.y);
             ShowLevel(level);
             ShowNotes(document);
+            preview.Show(geometry);
+            ShowView();
+        }
+
+        /// <summary>The model draws every level, so its picker only matters to the floor plan.</summary>
+        void ShowView()
+        {
+            var isModel = viewPicker.Selected == 0;
+            preview.gameObject.SetActive(isModel);
+            if (!isModel)
+                outline.Draw();
+        }
+
+        /// <summary>The floor plan stands in until the model is ready, then clears for it.</summary>
+        protected override void Update()
+        {
+            base.Update();
+            var isCovered = viewPicker.Selected == 0 && preview.IsReady;
+            outlineGroup.alpha = Mathf.MoveTowards(outlineGroup.alpha, isCovered ? 0f : 1f, Time.unscaledDeltaTime * OutlineFade);
         }
 
         public void SetName(string name) => navTitle.text = titleText.text = name;
@@ -90,8 +119,8 @@ namespace FloorPlanViz.UI
             var level = levels[index];
             var indoor = level.Rooms.Where(r => !r.Outdoor).ToList();
             outline.SetGeometry(level, bounds);
-            roomsValue.text = indoor.Count.ToString();
-            areaValue.text = Format.Area(indoor.Sum(r => r.Area));
+            roomsValue.Show(indoor.Count, value => Mathf.RoundToInt(value).ToString());
+            areaValue.Show(indoor.Sum(r => r.Area), Format.Area);
             furnishButton.gameObject.SetActive(canFurnish && level.Rooms.Any(r => r.Furnishable));
             clearFurnitureButton.gameObject.SetActive(canFurnish && levels.SelectMany(l => l.Fixtures).Any(f => f.Source == FixtureSource.Suggested));
             ShowRooms(level);
@@ -99,18 +128,14 @@ namespace FloorPlanViz.UI
 
         void ShowRooms(LevelGeometry level)
         {
-            foreach (Transform child in roomGroup)
-            {
-                if (child != roomTemplate.transform)
-                    Destroy(child.gameObject);
-            }
-
             var rooms = level.Rooms.OrderByDescending(r => r.Area).ToList();
-            for (var i = 0; i < rooms.Count; i++)
+            while (rows.Count < rooms.Count)
+                rows.Add(Instantiate(roomTemplate, roomGroup));
+            for (var i = 0; i < rows.Count; i++)
             {
-                var row = Instantiate(roomTemplate, roomGroup);
-                row.gameObject.SetActive(true);
-                row.Bind(rooms[i], i == rooms.Count - 1);
+                rows[i].gameObject.SetActive(i < rooms.Count);
+                if (i < rooms.Count)
+                    rows[i].Bind(rooms[i], i == rooms.Count - 1);
             }
         }
 

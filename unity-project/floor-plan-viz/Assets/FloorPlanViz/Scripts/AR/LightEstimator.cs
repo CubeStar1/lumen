@@ -1,32 +1,25 @@
+using FloorPlanViz.Lighting;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 
 namespace FloorPlanViz.AR
 {
-    /// <summary>Matches the sun and ambient light to the brightness and colour temperature of the real room.</summary>
-    [RequireComponent(typeof(Light))]
+    /// <summary>Matches the light on the model to the brightness and colour temperature of the real room.</summary>
+    [RequireComponent(typeof(Surroundings))]
     public sealed class LightEstimator : MonoBehaviour
     {
         const float NeutralLumens = 1000f;
         const float MinFactor = 0.35f;
         const float MaxFactor = 1.4f;
+        const float ColourStrength = 0.6f;
+        const float Smoothing = 4f;
 
         [SerializeField] ARCameraManager cameraManager;
 
-        Light sun;
-        float baseIntensity;
-        Color baseSky;
-        Color baseEquator;
-        Color baseGround;
+        Surroundings surroundings;
+        Color current = Color.white;
 
-        void Awake()
-        {
-            sun = GetComponent<Light>();
-            baseIntensity = sun.intensity;
-            baseSky = RenderSettings.ambientSkyColor;
-            baseEquator = RenderSettings.ambientEquatorColor;
-            baseGround = RenderSettings.ambientGroundColor;
-        }
+        void Awake() => surroundings = GetComponent<Surroundings>();
 
         void OnEnable() => cameraManager.frameReceived += OnFrame;
 
@@ -38,15 +31,12 @@ namespace FloorPlanViz.AR
             var factor = estimate.averageIntensityInLumens is { } lumens ? lumens / NeutralLumens
                 : estimate.averageBrightness is { } brightness ? brightness * 2f
                 : 1f;
-            factor = Mathf.Clamp(factor, MinFactor, MaxFactor);
-
-            sun.intensity = baseIntensity * factor;
-            if (estimate.averageColorTemperature is { } kelvin)
-                sun.colorTemperature = kelvin;
-
-            RenderSettings.ambientSkyColor = baseSky * factor;
-            RenderSettings.ambientEquatorColor = baseEquator * factor;
-            RenderSettings.ambientGroundColor = baseGround * factor;
+            var tint = estimate.averageColorTemperature is { } kelvin
+                ? Color.Lerp(Color.white, Mathf.CorrelatedColorTemperatureToRGB(kelvin), ColourStrength)
+                : Color.white;
+            var target = tint * Mathf.Clamp(factor, MinFactor, MaxFactor);
+            current = Color.Lerp(current, target, 1f - Mathf.Exp(-Smoothing * Time.unscaledDeltaTime));
+            surroundings.Estimate = current;
         }
     }
 }

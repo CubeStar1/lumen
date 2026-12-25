@@ -5,55 +5,67 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>Runs a server call behind the progress overlay; errors become toasts unless the caller handles them.</summary>
+    /// <summary>Runs a server call behind a progress display; errors become toasts.</summary>
     public sealed class RequestRunner : MonoBehaviour
     {
         [SerializeField] ProcessingOverlay overlay;
+        [SerializeField] GenerationScreen generation;
         [SerializeField] Toast toast;
 
         CancellationTokenSource pending;
 
         public bool IsBusy => pending != null;
 
-        void Awake() => overlay.Cancelled += () => pending?.Cancel();
+        void Awake()
+        {
+            overlay.Cancelled += Cancel;
+            generation.Cancelled += Cancel;
+        }
 
-        void OnDestroy() => pending?.Cancel();
+        void OnDestroy() => Cancel();
 
-        /// <summary>Runs a call that reports its own progress through the overlay.</summary>
-        public Awaitable Run<T>(string title, Func<CancellationToken, Action<string>, Awaitable<T>> call, Action<T> onSuccess) =>
-            Run(title, null, token => call(token, overlay.Report), onSuccess);
+        void Cancel() => pending?.Cancel();
 
-        public async Awaitable Run<T>(string title, string[] stages, Func<CancellationToken, Awaitable<T>> call,
-            Action<T> onSuccess, Action<string> onError = null)
+        /// <summary>A short call, behind a small card.</summary>
+        public Awaitable Run<T>(string title, Func<CancellationToken, Awaitable<T>> call, Action<T> onSuccess) =>
+            Run(overlay, title, null, call, result =>
+            {
+                overlay.Close();
+                onSuccess(result);
+            }, null);
+
+        /// <summary>
+        /// Long work, with words over the 3D scene. The words stay up on success, for the caller to close once it has shown the result;
+        /// <paramref name="onFailure"/> puts the scene back when there is none.
+        /// </summary>
+        public Awaitable Generate<T>(string title, string[] stages, Func<CancellationToken, Action<WorkProgress>, Awaitable<T>> call,
+            Action<T> onSuccess, Action onFailure) =>
+            Run(generation, title, stages, token => call(token, generation.Report), onSuccess, onFailure);
+
+        async Awaitable Run<T>(IWorkDisplay display, string title, string[] stages, Func<CancellationToken, Awaitable<T>> call, Action<T> onSuccess,
+            Action onFailure)
         {
             if (IsBusy)
                 return;
             pending = new CancellationTokenSource();
-            overlay.Show(title, stages);
+            display.Begin(title, stages);
             try
             {
-                var result = await call(pending.Token);
-                overlay.SetVisible(false);
-                onSuccess(result);
-            }
-            catch (OperationCanceledException)
-            {
-                overlay.SetVisible(false);
+                onSuccess(await call(pending.Token));
             }
             catch (Exception error)
             {
-                overlay.SetVisible(false);
+                display.Close();
+                onFailure?.Invoke();
+                if (error is OperationCanceledException)
+                    return;
                 if (error is not PlanApiException)
                     Debug.LogException(error);
-                var message = error is PlanApiException ? error.Message : "Something went wrong while reading the response.";
-                if (onError != null)
-                    onError(message);
-                else
-                    toast.Show(message, ToastKind.Error);
+                toast.Show(error is PlanApiException ? error.Message : "Something went wrong while reading the response.", ToastKind.Error);
             }
             finally
             {
-                pending.Dispose();
+                pending?.Dispose();
                 pending = null;
             }
         }

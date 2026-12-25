@@ -18,5 +18,6 @@ namespace FloorPlanViz.Geometry
         CarPaint,
         Foliage,
         Glass,
+        Shade,
     }
 }

@@ -26,6 +26,11 @@ class FurnishingError(FloorPlanError):
         super().__init__("No furniture could be placed this time. Your plan is unchanged.")
 
 
+class NothingToUndoError(FloorPlanError):
+    def __init__(self):
+        super().__init__("There is no change to undo.")
+
+
 class LevelNotFoundError(FloorPlanError):
     def __init__(self, level: int):
         super().__init__(f"The plan has no level {level}.")

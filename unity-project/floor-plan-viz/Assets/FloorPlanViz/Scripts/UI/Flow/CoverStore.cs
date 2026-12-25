@@ -19,6 +19,9 @@ namespace FloorPlanViz.UI
         const int Height = 600;
         const int JpegQuality = 90;
 
+        /// <summary>Goes up when pictures are to be taken differently, so that those already kept are taken again.</summary>
+        const int Look = 2;
+
         sealed class Cover
         {
             public long Version;
@@ -39,7 +42,7 @@ namespace FloorPlanViz.UI
 
         static long Version(PlanSummary plan) => plan.UpdatedAt.ToUniversalTime().Ticks;
 
-        string FilePath(string id, long version) => Path.Combine(folder, $"{id}_{version}.jpg");
+        string FilePath(string id, long version) => Path.Combine(folder, $"{id}_{version}_{Look}.jpg");
 
         /// <summary>The picture on hand, if any. One of an earlier state of the plan will do until <see cref="TakeAsync"/> has replaced it.</summary>
         public async Awaitable<Texture2D> LoadAsync(PlanSummary plan, CancellationToken cancellation)

@@ -34,6 +34,9 @@ namespace FloorPlanViz.Editor
         /// <summary>Inter's line height as a multiple of font size. Ellipsis text renders nothing if its box is shorter.</summary>
         const float LineHeight = 1.22f;
 
+        /// <summary>Narrow enough for all seven of the AR toolbar's buttons to fit across a 390 pt phone.</summary>
+        const float ToolbarItemWidth = 50f;
+
         static UiAssets assets;
 
         public static void Use(UiAssets value) => assets = value;
@@ -487,6 +490,31 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(control, "thumb", thumb);
             SerializedWiring.Set(control, "onGlass", onGlass);
             return control;
+        }
+
+        /// <summary>A round icon button over a caption, for a toolbar on glass or on a light surface.</summary>
+        public static ToolbarButton ToolbarItem(Transform parent, string name, bool onGlass = true)
+        {
+            var ink = onGlass ? Theme.OnGlass : Theme.SecondaryLabel;
+            var rect = Node(name, parent);
+            Size(rect, width: ToolbarItemWidth, height: 64f);
+            var top = new Vector2(0.5f, 1f);
+            var disc = Place(Node("Disc", rect), top, top, top, Vector2.zero, Vector2.one * 44f);
+            var discImage = Fill(disc, onGlass ? Color.white.WithAlpha(0.18f) : Theme.Fill, 22f);
+            var button = Pressable(rect, discImage, 0.7f);
+            rect.gameObject.AddComponent<PressFeedback>();
+            var icon = Icon("Icon", disc, Icons.Label, 23f, ink);
+            Stretch(icon.rectTransform);
+            var caption = Label("Caption", rect, name, TextStyle.Caption, ink, TextAlignmentOptions.Center, wrap: false);
+            Place(caption.rectTransform, Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 16f));
+
+            var item = rect.gameObject.AddComponent<ToolbarButton>();
+            SerializedWiring.Set(item, "button", button);
+            SerializedWiring.Set(item, "disc", discImage);
+            SerializedWiring.Set(item, "iconText", icon);
+            SerializedWiring.Set(item, "captionText", caption);
+            SerializedWiring.Set(item, "onGlass", onGlass);
+            return item;
         }
 
         public static Image Circle(string name, Transform parent, float size, Color colour)

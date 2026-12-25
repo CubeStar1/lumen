@@ -1,15 +1,17 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FloorPlanViz.Data;
 using FloorPlanViz.Geometry;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
     /// <summary>Draws a top-down 2D view of one level: room fills, furniture, walls, openings, stairs and columns.</summary>
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class PlanOutlineGraphic : MaskableGraphic
+    public sealed class PlanOutlineGraphic : MaskableGraphic, IPointerClickHandler
     {
         const float Margin = 0.9f;
         const float MinWallPixels = 2.5f;
@@ -26,6 +28,9 @@ namespace FloorPlanViz.UI
         const float FurnitureLinePixels = 1.2f;
         const float DashPixels = 5f;
 
+        const float UnpickedAlpha = 0.28f;
+        const float PickedOutline = 3f;
+
         const float DrawSeconds = 1.1f;
         const float WallsDone = 0.7f;
         const float WallStagger = 0.55f;
@@ -34,12 +39,55 @@ namespace FloorPlanViz.UI
         PlanBounds bounds;
         float drawn = 1f;
         float fill = 1f;
+        RoomData highlighted;
+
+        /// <summary>The plan has moved, changed size or had a room picked out, so anything placed on it has to follow.</summary>
+        public event Action Arranged;
+
+        /// <summary>A room has been tapped, or null for somewhere outside them all.</summary>
+        public event Action<RoomData> Tapped;
+
+        public LevelGeometry Level => level;
+
+        /// <summary>The room to pick out from the others, or null.</summary>
+        public RoomData Highlighted
+        {
+            get => highlighted;
+            set
+            {
+                highlighted = value;
+                SetVerticesDirty();
+                Arranged?.Invoke();
+            }
+        }
+
+        float Scale => Mathf.Min(rectTransform.rect.width / bounds.Size.x, rectTransform.rect.height / bounds.Size.y) * Margin;
+
+        Vector2 Middle => (bounds.Min.ToVector2() + bounds.Max.ToVector2()) / 2f;
+
+        /// <summary>Where a point of the plan is drawn.</summary>
+        public Vector2 Locate(Vector2 point) => rectTransform.rect.center + (point - Middle) * Scale;
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (level == null || !RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, eventData.position, eventData.pressEventCamera, out var at))
+                return;
+            Tapped?.Invoke(RoomFacts.RoomAt(level, (at - rectTransform.rect.center) / Scale + Middle));
+        }
+
+        protected override void OnRectTransformDimensionsChange()
+        {
+            base.OnRectTransformDimensionsChange();
+            if (level != null)
+                Arranged?.Invoke();
+        }
 
         public void SetGeometry(LevelGeometry value, PlanBounds frame)
         {
             level = value;
             bounds = frame;
             Draw();
+            Arranged?.Invoke();
         }
 
         /// <summary>Plays the drawing from the start: walls trace themselves out one after another, then the rooms fill in.</summary>
@@ -71,17 +119,16 @@ namespace FloorPlanViz.UI
                 return;
 
             fill = Mathf.SmoothStep(0f, 1f, (drawn - 0.35f) / 0.65f);
-            var rect = rectTransform.rect;
-            var size = bounds.Size;
-            var scale = Mathf.Min(rect.width / size.x, rect.height / size.y) * Margin;
-            var centre = (bounds.Min.ToVector2() + bounds.Max.ToVector2()) / 2f;
-            Vector2 ToRect(Vector2 p) => rect.center + (p - centre) * scale;
+            var scale = Scale;
+            Vector2 ToRect(Vector2 p) => Locate(p);
 
             foreach (var room in level.Rooms)
             {
                 var colour = RoomStyle.Colour(room.Type);
                 if (room.Outdoor)
                     colour.a *= OutdoorAlpha;
+                if (highlighted != null && !ReferenceEquals(room, highlighted))
+                    colour.a *= UnpickedAlpha;
                 AddPolygon(vh, room.Polygon.Select(p => ToRect(p.ToVector2())).ToList(), Faded(colour));
             }
 
@@ -144,6 +191,12 @@ namespace FloorPlanViz.UI
                     }
                 }
             }
+
+            if (highlighted == null)
+                return;
+            var edge = highlighted.Polygon.Select(p => ToRect(p.ToVector2())).ToList();
+            for (var i = 0; i < edge.Count; i++)
+                AddSegment(vh, edge[i], edge[(i + 1) % edge.Count], PickedOutline, Theme.Accent);
         }
 
         /// <summary>One edge of a piece of furniture; suggested pieces are dashed.</summary>

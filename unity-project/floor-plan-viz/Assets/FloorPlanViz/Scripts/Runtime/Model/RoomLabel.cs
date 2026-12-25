@@ -14,6 +14,9 @@ namespace FloorPlanViz.Model
         /// <summary>Nearer than this, in the model's metres, a label would only be in the way.</summary>
         const float ClosestView = 1.9f;
 
+        /// <summary>The camera to face, or null for the main one.</summary>
+        public Camera Viewer { private get; set; }
+
         TextMeshPro text;
         MeshRenderer lettering;
 
@@ -37,7 +40,7 @@ namespace FloorPlanViz.Model
 
         void LateUpdate()
         {
-            var camera = Camera.main;
+            var camera = Viewer != null ? Viewer : Camera.main;
             if (camera == null)
                 return;
             var viewer = camera.transform;

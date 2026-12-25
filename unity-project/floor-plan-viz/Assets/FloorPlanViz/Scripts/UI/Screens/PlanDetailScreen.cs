@@ -2,55 +2,42 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using FloorPlanViz.Api;
 using FloorPlanViz.Data;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A plan's 3D model, 2D drawing and original upload, key figures, room list and the model's notes, with the way into AR. A building shows one level at a time.</summary>
+    /// <summary>
+    /// A plan's page: its 3D model, floor plan or original drawing, beside a panel of details. Picking a room, in the picture or in the list,
+    /// brings it forward in both.
+    /// </summary>
     public sealed class PlanDetailScreen : AppScreen
     {
+        /// <summary>The place of "All" in a building's level picker, as the level that is shown.</summary>
+        const int AllLevels = -1;
+
+        const float OutlineFade = 2.6f;
+
+        static readonly string[] Views = { "3D", "Plan" };
+        static readonly string[] ViewsWithOriginal = { "3D", "Plan", "Original" };
+
+        [SerializeField] DetailLayout layout;
         [SerializeField] Button backButton;
         [SerializeField] Button moreButton;
-        [SerializeField] TMP_Text navTitle;
-        [SerializeField] TMP_Text titleText;
         [SerializeField] SegmentedControl levelPicker;
         [SerializeField] SegmentedControl viewPicker;
         [SerializeField] PlanPreview preview;
+        [SerializeField] ModelToolbar toolbar;
         [SerializeField] RoundedPicture cover;
         [SerializeField] PlanOutlineGraphic outline;
         [SerializeField] CanvasGroup outlineGroup;
         [SerializeField] UploadedPicture original;
-        [SerializeField] CountUp roomsValue;
-        [SerializeField] CountUp areaValue;
-        [SerializeField] TMP_Text sizeValue;
-        [SerializeField] TMP_Text furnitureText;
-        [SerializeField] Button furnishButton;
-        [SerializeField] Button clearFurnitureButton;
-        [SerializeField] RectTransform roomGroup;
-        [SerializeField] RoomRow roomTemplate;
-        [SerializeField] GameObject notesSection;
-        [SerializeField] TMP_Text notesText;
+        [SerializeField] OverviewPanel overview;
+        [SerializeField] RoomPanel roomPanel;
+        [SerializeField] CanvasGroup panelGroup;
         [SerializeField] Button viewButton;
-        [SerializeField] MomentumScroll scroll;
-
-        public event Action BackRequested;
-        public event Action<RectTransform> MoreRequested;
-        public event Action ViewRequested;
-
-        /// <summary>Asks for furniture in the empty rooms of the level with this index.</summary>
-        public event Action<int> FurnishRequested;
-
-        public event Action ClearFurnitureRequested;
-
-        /// <summary>The original drawing has been tapped, to be seen larger.</summary>
-        public event Action<Texture> PictureOpened;
-
-        /// <summary>Downloads the drawing a plan, or one level of it, was read from.</summary>
-        public Func<string, int?, CancellationToken, Awaitable<Texture2D>> LoadPicture { private get; set; }
+        [SerializeField] Button editButton;
 
         enum View
         {
@@ -59,40 +46,65 @@ namespace FloorPlanViz.UI
             Original,
         }
 
-        const float OutlineFade = 2.6f;
-
-        static readonly string[] Views = { "3D model", "Floor plan" };
-        static readonly string[] ViewsWithOriginal = { "3D model", "Floor plan", "Original" };
-
-        readonly List<RoomRow> rows = new();
         List<LevelGeometry> levels = new();
-        IReadOnlyList<string> warnings = Array.Empty<string>();
         PlanDocument shown;
-        PlanBounds bounds;
         int shownLevel;
-        bool canFurnish;
+        (int level, RoomData room)? picked;
+
+        public event Action BackRequested;
+        public event Action<RectTransform> MoreRequested;
+        public event Action ViewRequested;
+        public event Action EditRequested;
+
+        /// <summary>Asks for furniture in the empty rooms of the level with this index, or of every level.</summary>
+        public event Action<int?> FurnishRequested;
+
+        public event Action<RectTransform> FurnitureMenuRequested;
+
+        /// <summary>The original drawing has been tapped, to be seen larger.</summary>
+        public event Action<Texture> PictureOpened;
+
+        /// <summary>Downloads the drawing a plan, or one level of it, was read from.</summary>
+        public Func<string, int?, CancellationToken, Awaitable<Texture2D>> LoadPicture { private get; set; }
+
+        View Selected => (View)viewPicker.Selected;
+
+        bool IsBuilding => levels.Count > 1;
+
+        /// <summary>The level on show, or the lowest while all of them are.</summary>
+        int NearestLevel => Mathf.Max(shownLevel, 0);
+
+        /// <summary>The index of the level a change should apply to, as the backend numbers it.</summary>
+        public int EditedLevel => levels[picked?.level ?? NearestLevel].Index;
+
+        /// <summary>Where the plan's picture sits on the page.</summary>
+        public RectTransform PictureArea => (RectTransform)preview.transform;
+
+        public bool ShowsModel => Selected == View.Model && preview.IsReady;
 
         void Awake()
         {
             backButton.onClick.AddListener(() => BackRequested?.Invoke());
             moreButton.onClick.AddListener(() => MoreRequested?.Invoke((RectTransform)moreButton.transform));
             viewButton.onClick.AddListener(() => ViewRequested?.Invoke());
-            furnishButton.onClick.AddListener(() => FurnishRequested?.Invoke(levels[shownLevel].Index));
-            clearFurnitureButton.onClick.AddListener(() => ClearFurnitureRequested?.Invoke());
-            roomTemplate.gameObject.SetActive(false);
-            levelPicker.Changed += ShowLevel;
+            editButton.onClick.AddListener(() => EditRequested?.Invoke());
+            levelPicker.Changed += segment => ShowLevel(segment == 0 ? AllLevels : levels.Count - segment);
             viewPicker.Changed += _ => ShowView();
             original.Opened += picture => PictureOpened?.Invoke(picture);
+            toolbar.Changed += DressModel;
+            toolbar.ResetRequested += ShowWhole;
+            preview.Built += OnBuilt;
+            preview.Tapped += Pick;
+            preview.DoubleTapped += ShowWhole;
+            outline.Tapped += room => Pick(room == null ? null : (NearestLevel, room));
+            overview.RoomPicked += (level, room) => Pick((level, room));
+            overview.FurnishRequested += () => FurnishRequested?.Invoke(shownLevel == AllLevels ? null : levels[shownLevel].Index);
+            overview.FurnitureMenuRequested += button => FurnitureMenuRequested?.Invoke(button);
+            roomPanel.BackRequested += () => Pick(null);
+            roomPanel.StepRequested += Step;
         }
 
         void OnDisable() => original.Release();
-
-        View Selected => (View)viewPicker.Selected;
-
-        /// <summary>Where the plan's picture sits on the page.</summary>
-        public RectTransform PictureArea => (RectTransform)preview.transform;
-
-        public bool ShowsModel => Selected == View.Model && preview.IsReady;
 
         /// <summary>Shows a plan. A picture of its model, if there is one, stands in until the model itself is ready.</summary>
         public void Show(PlanDocument document, Texture picture = null)
@@ -100,48 +112,64 @@ namespace FloorPlanViz.UI
             if (picture != null)
                 viewPicker.Select((int)View.Model);
             cover.Picture = picture;
-            Refresh(document, level: 0);
-            scroll.JumpToTop();
+            toolbar.Restore();
+            layout.LowerSheet();
+            SetWorking(false);
+            Forget();
+            Load(document, document.Plan.Geometry.Levels.Count > 1 ? AllLevels : 0);
+            overview.JumpToTop();
         }
 
         /// <summary>Shows a changed plan without losing the user's place.</summary>
         public void Refresh(PlanDocument document)
         {
             cover.Picture = null;
-            Refresh(document, shownLevel);
+            var before = picked;
+            Forget();
+            Load(document, shownLevel);
+            if (before is not { } last || last.level >= levels.Count)
+                return;
+            var same = levels[last.level].Rooms.FirstOrDefault(r => r.Id == last.room.Id);
+            if (same != null)
+                Pick((last.level, same));
         }
 
-        void Refresh(PlanDocument document, int level)
+        void Load(PlanDocument document, int level)
         {
             shown = document;
             var geometry = document.Plan.Geometry;
-            var size = geometry.Bounds.Size;
             levels = geometry.Levels.OrderBy(l => l.Elevation).ToList();
-            bounds = geometry.Bounds;
-            warnings = document.Plan.Warnings;
-            canFurnish = document.IsSaved;
-            level = Mathf.Clamp(level, 0, levels.Count - 1);
-
-            SetName(document.Name);
+            level = Mathf.Clamp(level, IsBuilding ? AllLevels : 0, levels.Count - 1);
             moreButton.gameObject.SetActive(document.IsSaved);
-            levelPicker.gameObject.SetActive(levels.Count > 1);
-            levelPicker.SetSegments(levels.Select(l => Format.LevelLabel(l.Name)).ToList(), level);
+            levelPicker.gameObject.SetActive(IsBuilding);
+            levelPicker.SetSegments(levels.Select(l => Format.LevelLabel(l.Name)).Append("All").Reverse().ToList(), level == AllLevels ? 0 : levels.Count - level);
             viewPicker.SetSegments(document.HasImage ? ViewsWithOriginal : Views, viewPicker.Selected);
-            sizeValue.text = Format.Size(size.x, size.y);
-            ShowLevel(level);
-            ShowNotes(document);
             preview.Show(geometry, makesEntrance: cover.Picture == null);
+            ShowLevel(level);
             ShowView();
         }
 
-        /// <summary>The model draws every level, so its picker only matters to the floor plan.</summary>
+        public void SetName(string name) => overview.SetName(name);
+
+        /// <summary>Holds the panel while a change to the plan is worked out.</summary>
+        public void SetWorking(bool working)
+        {
+            panelGroup.interactable = !working;
+            panelGroup.alpha = working ? 0.5f : 1f;
+        }
+
         void ShowView()
         {
-            preview.SetShown(Selected == View.Model);
-            cover.gameObject.SetActive(Selected == View.Model);
+            var isModel = Selected == View.Model;
+            preview.SetShown(isModel);
+            toolbar.gameObject.SetActive(isModel);
+            cover.gameObject.SetActive(isModel);
             original.gameObject.SetActive(Selected == View.Original);
-            if (Selected == View.Plan)
-                outline.Draw();
+            if (Selected != View.Plan)
+                return;
+            outline.Draw();
+            if (shownLevel == AllLevels)
+                levelPicker.Select(levels.Count - (picked?.level ?? 0), notify: true);
         }
 
         /// <summary>Without a picture of the model, the floor plan stands in until the model is ready, then clears for it.</summary>
@@ -150,49 +178,84 @@ namespace FloorPlanViz.UI
             base.Update();
             var isCovered = Selected == View.Original || (Selected == View.Model && (preview.IsReady || cover.Picture != null));
             outlineGroup.alpha = Mathf.MoveTowards(outlineGroup.alpha, isCovered ? 0f : 1f, Time.unscaledDeltaTime * OutlineFade);
+            outlineGroup.blocksRaycasts = !isCovered;
         }
 
-        public void SetName(string name) => navTitle.text = titleText.text = name;
-
-        void ShowLevel(int index)
+        void ShowLevel(int level)
         {
-            shownLevel = index;
-            var level = levels[index];
-            var indoor = level.Rooms.Where(r => !r.Outdoor).ToList();
-            outline.SetGeometry(level, bounds);
-            roomsValue.Show(indoor.Count, value => Mathf.RoundToInt(value).ToString());
-            areaValue.Show(indoor.Sum(r => r.Area), Format.Area);
-            var furniture = new FurnitureSummary(new[] { level }, warnings);
-            furnitureText.text = furniture.Status;
-            furnishButton.gameObject.SetActive(canFurnish && furniture.EmptyRooms > 0);
-            clearFurnitureButton.gameObject.SetActive(canFurnish && levels.SelectMany(l => l.Fixtures).Any(f => f.Source == FixtureSource.Suggested));
-            ShowRooms(level);
+            shownLevel = level;
+            if (picked is { } last && level != AllLevels && last.level != level)
+                Pick(null);
+            var first = NearestLevel;
+            outline.SetGeometry(levels[first], shown.Plan.Geometry.Bounds);
+            overview.Show(shown, ShownLevels(), IsBuilding);
             if (shown.HasImage)
-                PointToOriginal(shown.Id, shown.HasLevelImages ? level.Index : null);
+                PointToOriginal(shown.Id, shown.HasLevelImages ? levels[first].Index : null);
+            DressModel();
         }
+
+        List<(int index, LevelGeometry level)> ShownLevels() =>
+            levels.Select((level, index) => (index, level)).Where(l => shownLevel == AllLevels || l.index == shownLevel).ToList();
 
         void PointToOriginal(string id, int? level) =>
             original.SetSource($"{id}/{level}", cancellation => LoadPicture(id, level, cancellation));
 
-        void ShowRooms(LevelGeometry level)
+        void OnBuilt()
         {
-            var rooms = level.Rooms.OrderByDescending(r => r.Area).ToList();
-            while (rows.Count < rooms.Count)
-                rows.Add(Instantiate(roomTemplate, roomGroup));
-            for (var i = 0; i < rows.Count; i++)
-            {
-                rows[i].gameObject.SetActive(i < rooms.Count);
-                if (i < rooms.Count)
-                    rows[i].Bind(rooms[i], i == rooms.Count - 1);
-            }
+            DressModel();
+            if (picked is { } room)
+                preview.Bring(room.level, room.room);
         }
 
-        void ShowNotes(PlanDocument document)
+        /// <summary>Lifts off the floors above the one on show, or above the room that is picked out.</summary>
+        void DressModel()
         {
-            var warnings = document.Plan.Warnings.Select(w => $"<color=#FF9500><b>Check:</b></color> {w}");
-            var lines = PlanJson.Notes(document.Plan).Concat(warnings).Where(l => !string.IsNullOrWhiteSpace(l)).ToList();
-            notesSection.SetActive(lines.Count > 0);
-            notesText.text = string.Join("\n\n", lines);
+            if (!preview.IsReady)
+                return;
+            toolbar.Apply(preview.Model, picked != null);
+            preview.Model.VisibleUpTo = picked?.level ?? (shownLevel == AllLevels ? levels.Count - 1 : shownLevel);
+        }
+
+        void ShowWhole()
+        {
+            Pick(null);
+            if (preview.IsReady)
+                preview.ShowWhole();
+        }
+
+        void Forget()
+        {
+            picked = null;
+            roomPanel.Cut(false);
+            outline.Highlighted = null;
+        }
+
+        void Pick((int level, RoomData room)? choice)
+        {
+            if (choice == null && picked == null)
+                return;
+            picked = choice;
+            outline.Highlighted = choice?.room;
+            DressModel();
+            if (preview.IsReady)
+                preview.Bring(choice?.level ?? 0, choice?.room);
+            if (choice is { } room)
+            {
+                roomPanel.Show(room.room, levels[room.level], IsBuilding);
+                layout.LowerSheet();
+            }
+            else
+                roomPanel.SetVisible(false);
+        }
+
+        /// <summary>Goes along the list of rooms, round from the last to the first.</summary>
+        void Step(int by)
+        {
+            if (picked is not { } current)
+                return;
+            var rooms = ShownLevels().SelectMany(l => l.level.Rooms.Select(room => (level: l.index, room))).OrderByDescending(r => r.room.Area).ToList();
+            var index = rooms.FindIndex(r => ReferenceEquals(r.room, current.room));
+            Pick(rooms[(index + by + rooms.Count) % rooms.Count]);
         }
     }
 }

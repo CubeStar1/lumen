@@ -1,4 +1,8 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using FloorPlanViz.Data;
+using FloorPlanViz.Model;
 using FloorPlanViz.Stage;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -6,34 +10,71 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>The live 3D model on a plan's page. A sideways drag turns it; an up or down drag scrolls the page as usual.</summary>
+    /// <summary>
+    /// The live 3D model on a plan's page. One finger turns and tilts it, two fingers move closer or away, a tap picks a room and a double tap
+    /// goes back to the whole model.
+    /// </summary>
     [RequireComponent(typeof(RawImage), typeof(CanvasGroup))]
-    public sealed class PlanPreview : MonoBehaviour, IInitializePotentialDragHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
+    public sealed class PlanPreview : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IInitializePotentialDragHandler, IDragHandler, IScrollHandler
     {
         const float DegreesPerPoint = 0.42f;
+        const float TiltPerPoint = 0.24f;
         const float FadeSeconds = 0.5f;
-        const float MaxPixels = 1600f;
+        const float MaxPixels = 1700f;
+        const float TapDistance = 12f;
+        const float DoubleTapSeconds = 0.24f;
+        const float WheelStep = 1.12f;
 
         [SerializeField] PlanStage stage;
-        [SerializeField] MomentumScroll scroll;
         [SerializeField] PageStack stack;
 
+        readonly Dictionary<int, Vector2> fingers = new();
         RawImage image;
         CanvasGroup group;
         Canvas canvas;
         BuildingGeometry wanted;
-        bool rises;
-        bool isTurning;
+        Vector2 drawnSize;
+        Vector2 pressedAt;
         float speed;
+        float? tapWaitsUntil;
+        bool rises;
+        bool isTap;
+
+        /// <summary>A new model has been built and is about to be seen.</summary>
+        public event Action Built;
+
+        /// <summary>A room has been tapped, or somewhere outside them all.</summary>
+        public event Action<(int level, RoomData room)?> Tapped;
+
+        public event Action DoubleTapped;
 
         /// <summary>Whether the model is up and drawn, so whatever stands in for it can go.</summary>
         public bool IsReady => stage.HasModel && wanted == null && image.enabled;
+
+        public FloorPlanModel Model => stage.Model;
+
+        /// <summary>Moves in on a room, or back to the whole model when there is none.</summary>
+        public void Bring(int level, RoomData room)
+        {
+            stage.Camera.Drift = 0f;
+            stage.ShowRoom(level, room);
+        }
+
+        public void ShowWhole() => stage.ResetView();
+
+        RectTransform Area => (RectTransform)transform;
 
         void Awake()
         {
             image = GetComponent<RawImage>();
             group = GetComponent<CanvasGroup>();
             canvas = GetComponentInParent<Canvas>().rootCanvas;
+        }
+
+        void OnDisable()
+        {
+            fingers.Clear();
+            tapWaitsUntil = null;
         }
 
         /// <summary>
@@ -62,49 +103,105 @@ namespace FloorPlanViz.UI
             if (!image.enabled)
                 return;
             group.alpha = Mathf.MoveTowards(group.alpha, 1f, Time.unscaledDeltaTime / FadeSeconds);
-            stage.IsPaused = (scroll.IsMoving && !isTurning) || stack.IsMoving;
+            stage.IsPaused = stack.IsMoving;
+            if (Area.rect.size != drawnSize)
+            {
+                var (width, height) = Pixels();
+                stage.SizePreview(width, height);
+                image.texture = stage.Preview;
+            }
+            if (tapWaitsUntil < Time.unscaledTime)
+            {
+                tapWaitsUntil = null;
+                Tapped?.Invoke(stage.RoomAt(Rect.PointToNormalized(Area.rect, pressedAt)));
+            }
         }
 
         void Begin()
         {
-            var size = ((RectTransform)transform).rect.size * canvas.scaleFactor;
-            var fit = Mathf.Min(1f, MaxPixels / Mathf.Max(size.x, size.y));
-            stage.ShowPreview(wanted, Mathf.Max(16, Mathf.RoundToInt(size.x * fit)), Mathf.Max(16, Mathf.RoundToInt(size.y * fit)),
-                rises);
+            var (width, height) = Pixels();
+            stage.ShowPreview(wanted, width, height, rises);
             image.texture = stage.Preview;
             image.enabled = true;
             wanted = null;
+            Built?.Invoke();
         }
 
-        public void OnInitializePotentialDrag(PointerEventData eventData) => scroll.OnInitializePotentialDrag(eventData);
-
-        public void OnBeginDrag(PointerEventData eventData)
+        (int width, int height) Pixels()
         {
-            isTurning = Mathf.Abs(eventData.delta.x) > Mathf.Abs(eventData.delta.y);
+            drawnSize = Area.rect.size;
+            var size = drawnSize * canvas.scaleFactor;
+            var fit = Mathf.Min(1f, MaxPixels / Mathf.Max(size.x, size.y, 1f));
+            return (Mathf.Max(16, Mathf.RoundToInt(size.x * fit)), Mathf.Max(16, Mathf.RoundToInt(size.y * fit)));
+        }
+
+        public void OnInitializePotentialDrag(PointerEventData eventData) => eventData.useDragThreshold = false;
+
+        public void OnPointerDown(PointerEventData eventData)
+        {
+            var at = Locate(eventData);
+            fingers[eventData.pointerId] = at;
+            isTap = fingers.Count == 1;
             speed = 0f;
-            if (!isTurning)
-                scroll.OnBeginDrag(eventData);
+            if (isTap && tapWaitsUntil != null && (at - pressedAt).magnitude < TapDistance * 3f)
+            {
+                tapWaitsUntil = null;
+                isTap = false;
+                DoubleTapped?.Invoke();
+            }
+            pressedAt = at;
+            stage.Camera.Drift = 0f;
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!isTurning)
+            if (!fingers.TryGetValue(eventData.pointerId, out var before))
+                return;
+            var at = Locate(eventData);
+            isTap &= (at - pressedAt).magnitude < TapDistance;
+            var spread = Spread();
+            fingers[eventData.pointerId] = at;
+            if (isTap)
+                return;
+            if (fingers.Count > 1)
             {
-                scroll.OnDrag(eventData);
+                if (spread > 1f)
+                    stage.Camera.Approach(Spread() / spread);
                 return;
             }
-            var degrees = eventData.delta.x / canvas.scaleFactor * DegreesPerPoint;
-            speed = Mathf.Lerp(speed, degrees / Mathf.Max(Time.unscaledDeltaTime, 0.001f), 0.4f);
-            stage.Camera.Turn(degrees);
+            var moved = at - before;
+            stage.Camera.Turn(moved.x * DegreesPerPoint);
+            stage.Camera.Tilt(-moved.y * TiltPerPoint);
+            speed = Mathf.Lerp(speed, moved.x * DegreesPerPoint / Mathf.Max(Time.unscaledDeltaTime, 0.001f), 0.4f);
         }
 
-        public void OnEndDrag(PointerEventData eventData)
+        public void OnPointerUp(PointerEventData eventData)
         {
-            if (isTurning)
-                stage.Camera.Fling(speed);
+            if (!fingers.Remove(eventData.pointerId) || fingers.Count > 0)
+                return;
+            if (isTap)
+                tapWaitsUntil = Time.unscaledTime + DoubleTapSeconds;
             else
-                scroll.OnEndDrag(eventData);
-            isTurning = false;
+                stage.Camera.Fling(speed);
+        }
+
+        public void OnScroll(PointerEventData eventData)
+        {
+            stage.Camera.Drift = 0f;
+            stage.Camera.Approach(Mathf.Pow(WheelStep, Mathf.Clamp(eventData.scrollDelta.y, -1f, 1f)));
+        }
+
+        /// <summary>How far apart the fingers are.</summary>
+        float Spread()
+        {
+            var centre = fingers.Values.Aggregate(Vector2.zero, (sum, finger) => sum + finger) / fingers.Count;
+            return fingers.Values.Sum(finger => (finger - centre).magnitude);
+        }
+
+        Vector2 Locate(PointerEventData eventData)
+        {
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(Area, eventData.position, eventData.pressEventCamera, out var local);
+            return local;
         }
     }
 }

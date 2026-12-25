@@ -58,7 +58,7 @@ Shader "FloorPlanViz/Glass"
                 half3 mirrored = GlossyEnvironmentReflection(reflect(-view, normal), input.positionWS, 0.02, 1);
                 half reflection = fresnel * _Reflection;
                 half alpha = saturate(_Tint.a + reflection);
-                return half4(_Tint.rgb * baked.irradiance * _Tint.a + mirrored * reflection + edge * 0.4, alpha);
+                return half4(ApplyFocus(_Tint.rgb * baked.irradiance * _Tint.a + mirrored * reflection, input.positionWS) + edge * 0.4, alpha);
             }
             ENDHLSL
         }

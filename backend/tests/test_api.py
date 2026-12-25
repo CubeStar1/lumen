@@ -139,6 +139,22 @@ def test_a_photo_job_saves_every_photo(client):
     assert client.get(f"/plans/{job['plan_id']}").json()["has_level_images"]
 
 
+def test_the_last_change_can_be_undone_once(client):
+    plan_id = upload(client)["id"]
+    app.dependency_overrides[get_service] = shelf_service
+    drawn = client.get(f"/plans/{plan_id}").json()["plan"]
+    furnished = client.post(f"/plans/{plan_id}/furnish", json={}).json()["plan"]
+    client.patch(f"/plans/{plan_id}", json={"name": "Flat"})
+
+    undone = client.post(f"/plans/{plan_id}/undo").json()
+
+    assert furnished != drawn
+    assert undone["plan"] == drawn
+    assert undone["name"] == "Flat"
+    assert client.get(f"/plans/{plan_id}").json()["plan"] == drawn
+    assert client.post(f"/plans/{plan_id}/undo").status_code == 409
+
+
 def test_unknown_or_malformed_ids_are_not_found(client):
     assert client.get("/plans/0123456789ab").status_code == 404
     assert client.get("/plans/..%2Fsecret").status_code in (404, 422)
@@ -153,13 +169,18 @@ def test_edit_saved_plan_updates_it(client):
     assert response.json()["id"] == plan_id
 
 
-def test_saved_plan_can_be_furnished_and_cleared(client):
-    plan_id = upload(client)["id"]
+def shelf_service() -> PlanService:
+    """Suggests one bookshelf for the first room."""
     shelf = {"type": "bookshelf", "wall": 0, "along": 0.5}
     fields = ("beside", "side", "centre", "faces", "width", "seats")
     item = {**dict.fromkeys(fields), **shelf}
     layout = FurnishPlan.model_validate({"rooms": [{"room": "r1", "items": [item]}], "notes": ""})
-    app.dependency_overrides[get_service] = lambda: PlanService(ScriptedModel(layout=layout))
+    return PlanService(ScriptedModel(layout=layout))
+
+
+def test_saved_plan_can_be_furnished_and_cleared(client):
+    plan_id = upload(client)["id"]
+    app.dependency_overrides[get_service] = shelf_service
 
     furnished = client.post(f"/plans/{plan_id}/furnish", json={}).json()
     cleared = client.delete(f"/plans/{plan_id}/suggestions").json()

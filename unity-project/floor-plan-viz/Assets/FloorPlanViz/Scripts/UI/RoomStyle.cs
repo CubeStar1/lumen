@@ -19,6 +19,13 @@ namespace FloorPlanViz.UI
             _ => Theme.Hex(0xE6E6EB),
         };
 
+        /// <summary>The same hue, strong enough to stand on its own without an outline or an icon.</summary>
+        public static Color Strong(RoomType type)
+        {
+            Color.RGBToHSV(Colour(type), out var hue, out var saturation, out var value);
+            return Color.HSVToRGB(hue, Mathf.Min(1f, saturation * 1.7f), value * 0.92f);
+        }
+
         public static string Name(RoomType type) => type switch
         {
             RoomType.Living => "Living",

@@ -121,7 +121,7 @@ Shader "FloorPlanViz/Surface"
 
                 half fuzz = _Sheen * Pow4(1 - facing);
                 lit += colour * fuzz * (indirect + sun.color * sun.shadowAttenuation * saturate(dot(normal, sun.direction)));
-                return half4(lit + _EmissionColor.rgb * base.rgb + edge, 1);
+                return half4(ApplyFocus(lit + _EmissionColor.rgb * base.rgb, input.positionWS) + edge, 1);
             }
             ENDHLSL
         }

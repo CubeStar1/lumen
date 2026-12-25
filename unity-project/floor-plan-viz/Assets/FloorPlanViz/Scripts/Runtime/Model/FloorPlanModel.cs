@@ -80,6 +80,44 @@ namespace FloorPlanViz.Model
 
         public ModelEffects Effects => GetComponent<ModelEffects>();
 
+        public RoomFocus Focus => GetComponent<RoomFocus>();
+
+        /// <summary>The camera the room labels turn to, where that isn't the main one.</summary>
+        public Camera LabelViewer
+        {
+            set
+            {
+                foreach (var label in parts.Labels.GetComponentsInChildren<RoomLabel>(true))
+                    label.Viewer = value;
+            }
+        }
+
+        /// <summary>From just under a level's floor to the top of its walls, as it stands now.</summary>
+        public Vector2 HeightsOf(int level)
+        {
+            var floor = parts.Levels[level].localPosition.y;
+            return new Vector2(floor - 0.05f, floor + Levels[level].Height + 0.05f);
+        }
+
+        /// <summary>The room that a spot on the model's surface belongs to. A wall belongs to the room it faces, or from outside to the room behind it.</summary>
+        public (int level, RoomData room)? RoomAt(Vector3 point, Vector3 normal, Transform part)
+        {
+            const float faces = 0.25f;
+            const float behind = -0.4f;
+            for (var i = 0; i < Levels.Count; i++)
+            {
+                if (!part.IsChildOf(parts.Levels[i]))
+                    continue;
+                var spot = parts.Levels[i].InverseTransformPoint(point);
+                var outwards = parts.Levels[i].InverseTransformDirection(normal);
+                RoomData Beside(float distance) =>
+                    RoomFacts.RoomAt(Levels[i], new Vector2(spot.x + outwards.x * distance, spot.z + outwards.z * distance));
+                var room = Beside(faces) ?? Beside(behind);
+                return room == null ? null : (i, room);
+            }
+            return null;
+        }
+
         /// <summary>
         /// Dresses the model to be stood in by <paramref name="viewer"/>: ceilings and lamps on, and doors that open as they approach.
         /// With no viewer it goes back to a dollhouse, open from above.

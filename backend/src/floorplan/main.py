@@ -25,6 +25,7 @@ from floorplan.errors import (
     JobNotFoundError,
     LevelNotFoundError,
     ModelError,
+    NothingToUndoError,
     PlanNotFoundError,
     PlanRejectedError,
 )
@@ -92,6 +93,11 @@ def invalid_image(_: Request, exc: InvalidImageError) -> JSONResponse:
 @app.exception_handler(JobNotFoundError)
 def plan_not_found(_: Request, exc: PlanNotFoundError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(NothingToUndoError)
+def nothing_to_undo(_: Request, exc: NothingToUndoError) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 @app.exception_handler(ModelError)
@@ -225,6 +231,12 @@ def furnish_plan(
 def remove_suggestions(plan_id: PlanId, store: StoreDep) -> PlanRecord:
     """Takes the suggested furniture out again, leaving what was drawn or asked for."""
     return store.replace_plan(plan_id, clear_suggestions(store.get(plan_id).plan.spec))
+
+
+@app.post("/plans/{plan_id}/undo")
+def undo_change(plan_id: PlanId, store: StoreDep) -> PlanRecord:
+    """Takes back the last edit, furnishing or removal of suggestions."""
+    return store.undo(plan_id)
 
 
 @app.get("/plans/{plan_id}/image")

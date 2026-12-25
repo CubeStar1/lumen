@@ -8,11 +8,12 @@ from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
 
-from floorplan.errors import PlanNotFoundError
+from floorplan.errors import NothingToUndoError, PlanNotFoundError
 from floorplan.legacy import upgrade_record
 from floorplan.models import BuildingKind, PlanRecord, PlanResponse, PlanSummary, RoomType
 
 RECORD = "record.json"
+PREVIOUS = "previous.json"
 IMAGE = "image.jpg"
 THUMBNAIL = "thumbnail.jpg"
 ANSWERS = "answers.json"
@@ -69,12 +70,26 @@ class PlanStore:
         return self._read(plan_id)
 
     def replace_plan(self, plan_id: str, plan: PlanResponse) -> PlanRecord:
-        return self._update(
-            plan_id,
-            lambda r: _record(
-                r.id, r.name, r.created_at, _now(), r.has_image, r.has_level_images, plan
-            ),
-        )
+        """Saves a changed plan, keeping the one it replaces for `undo`."""
+        with self._lock:
+            current = self._read(plan_id)
+            folder = self._folder(plan_id)
+            _write(folder / PREVIOUS, current)
+            record = _with_plan(current, plan)
+            _write(folder / RECORD, record)
+        return record
+
+    def undo(self, plan_id: str) -> PlanRecord:
+        """Puts back the plan as it was before its last change. Only one change is remembered."""
+        with self._lock:
+            current = self._read(plan_id)
+            folder = self._folder(plan_id)
+            if not (folder / PREVIOUS).exists():
+                raise NothingToUndoError()
+            record = _with_plan(current, _load(folder / PREVIOUS).plan)
+            _write(folder / RECORD, record)
+            (folder / PREVIOUS).unlink()
+        return record
 
     def rename(self, plan_id: str, name: str) -> PlanRecord:
         """Changes the name only: the plan itself is no newer, so it keeps its place in the list."""
@@ -109,8 +124,7 @@ class PlanStore:
         return record
 
     def _read(self, plan_id: str) -> PlanRecord:
-        data = json.loads((self._folder(plan_id) / RECORD).read_text("utf-8"))
-        return PlanRecord.model_validate(upgrade_record(data))
+        return _load(self._folder(plan_id) / RECORD)
 
     def _folder(self, plan_id: str) -> Path:
         folder = self._root / plan_id
@@ -164,6 +178,22 @@ def _record(
         depth=round(bounds.max.y - bounds.min.y, 2),
         plan=plan,
     )
+
+
+def _with_plan(record: PlanRecord, plan: PlanResponse) -> PlanRecord:
+    return _record(
+        record.id,
+        record.name,
+        record.created_at,
+        _now(),
+        record.has_image,
+        record.has_level_images,
+        plan,
+    )
+
+
+def _load(path: Path) -> PlanRecord:
+    return PlanRecord.model_validate(upgrade_record(json.loads(path.read_text("utf-8"))))
 
 
 def _write(path: Path, record: PlanRecord) -> None:

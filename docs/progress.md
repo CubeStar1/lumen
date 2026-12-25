@@ -3,6 +3,17 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V12: the plan page as a workspace (2026-12-25)
+
+Checked in the Editor at iPad (both ways up) and iPhone sizes against a stand-in server, **not yet on a device**.
+
+- **Layout.** `DetailLayout` puts the model beside, above or, on a phone, under a sheet of details. The picture is 3D, *Plan* or *Original*.
+- **Picking a room**, in the model, the floor plan or the list, brings it forward everywhere. `PlanStage.RoomAt` finds the room under a tap,
+  `RoomFocus` fades the rest (through `PlanLight.hlsl`), and `RoomPanel` shows its size, windows, doors and furniture (`RoomFacts`).
+- **Model controls.** Turn, tilt, pinch, double-tap to reset; roof, furniture, labels and spread-out floors (`ModelToolbar`).
+- **Edit with AI** works on the page as well as in AR. `POST /plans/{id}/undo` takes back the last edit, furnishing or removal; one step only.
+- Covers are framed by `PlanStage.FramePreview`. After changing it, raise `CoverStore.Look` so that kept pictures are taken again.
+
 ## V11: Lumen, and a new home page (2026-12-25)
 
 The app is now called **Lumen** (`Theme.AppName`, `PlayerSettings.productName`; the bundle id is unchanged). Checked in the Editor, **not yet on a

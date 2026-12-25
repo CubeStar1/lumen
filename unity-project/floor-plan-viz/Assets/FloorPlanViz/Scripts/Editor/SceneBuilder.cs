@@ -129,6 +129,7 @@ namespace FloorPlanViz.Editor
             var requests = app.AddComponent<RequestRunner>();
             SerializedWiring.Set(requests, "overlay", processing);
             SerializedWiring.Set(requests, "generation", generation);
+            SerializedWiring.Set(requests, "pill", detail.GetComponentInChildren<WorkPill>(true));
             SerializedWiring.Set(requests, "toast", toast);
 
             var flow = app.AddComponent<AppFlow>();

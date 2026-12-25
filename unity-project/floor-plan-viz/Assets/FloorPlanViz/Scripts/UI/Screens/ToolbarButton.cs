@@ -5,13 +5,14 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A round glass icon button with a caption, used in the AR toolbar. Active buttons turn solid white.</summary>
+    /// <summary>A round icon button with a caption, for a toolbar over the camera view or, off glass, over a light page. An active one stands out.</summary>
     public sealed class ToolbarButton : MonoBehaviour
     {
         [SerializeField] Button button;
         [SerializeField] Image disc;
         [SerializeField] TMP_Text iconText;
         [SerializeField] TMP_Text captionText;
+        [SerializeField] bool onGlass = true;
 
         public event Action Clicked;
 
@@ -22,8 +23,8 @@ namespace FloorPlanViz.UI
             iconText.text = icon;
             captionText.text = caption;
             button.interactable = interactable;
-            disc.color = active ? Theme.GlassActive : Color.white.WithAlpha(0.18f);
-            iconText.color = active ? Theme.Label : Theme.OnGlass;
+            disc.color = onGlass ? (active ? Theme.GlassActive : Color.white.WithAlpha(0.18f)) : active ? Theme.AccentTint : Theme.Fill;
+            iconText.color = onGlass ? (active ? Theme.Label : Theme.OnGlass) : active ? Theme.Accent : Theme.SecondaryLabel;
             var alpha = interactable ? 1f : 0.4f;
             iconText.alpha = alpha;
             captionText.alpha = alpha;

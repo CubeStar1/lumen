@@ -2,13 +2,17 @@ using UnityEngine;
 
 namespace FloorPlanViz.Stage
 {
-    /// <summary>A camera that orbits the middle of the stage. It glides towards where it is asked to be, and frames the subject whatever the shape of the view.</summary>
+    /// <summary>A camera that orbits a point on the stage, usually its middle. It glides towards where it is asked to be, and frames the subject whatever the shape of the view.</summary>
     [RequireComponent(typeof(Camera))]
     public sealed class StageCamera : MonoBehaviour
     {
         const float SubjectRadius = 0.62f;
         const float Glide = 2.6f;
         const float SpinFriction = 2.4f;
+        const float LowestPitch = 12f;
+        const float HighestPitch = 88f;
+        const float NearestZoom = 0.18f;
+        const float FarthestZoom = 1.9f;
 
         float yaw;
         float goalYaw;
@@ -17,6 +21,8 @@ namespace FloorPlanViz.Stage
         float zoom = 1f;
         float goalZoom = 1f;
         float spin;
+        Vector3 pivot;
+        Vector3 goalPivot;
 
         Camera view;
 
@@ -29,16 +35,41 @@ namespace FloorPlanViz.Stage
         public float Raise { get; set; }
 
         /// <summary>Glides to a view; <paramref name="cut"/> jumps there instead.</summary>
-        public void Frame(float toYaw, float toPitch, float toZoom, bool cut = false)
+        /// <param name="height">How far above the stage to look, for a tall subject.</param>
+        public void Frame(float toYaw, float toPitch, float toZoom, bool cut = false, float height = 0f)
         {
             spin = 0f;
-            goalYaw = toYaw;
+            goalYaw = cut ? toYaw : yaw + Mathf.DeltaAngle(yaw, toYaw);
             goalPitch = toPitch;
             goalZoom = toZoom;
+            goalPivot = Vector3.up * height;
             if (!cut)
                 return;
-            (yaw, pitch, zoom) = (toYaw, toPitch, toZoom);
+            (yaw, pitch, zoom, pivot) = (toYaw, toPitch, toZoom, goalPivot);
             Place();
+        }
+
+        /// <summary>Glides to look down at a part of the subject, from the same side as now.</summary>
+        /// <param name="radius">How far around the point has to be in view.</param>
+        public void LookAt(Vector3 point, float radius, float toPitch)
+        {
+            spin = 0f;
+            goalPivot = point;
+            goalPitch = toPitch;
+            goalZoom = Mathf.Clamp(radius / SubjectRadius, NearestZoom, 1f);
+        }
+
+        public void Tilt(float degrees)
+        {
+            goalPitch = Mathf.Clamp(goalPitch + degrees, LowestPitch, HighestPitch);
+            pitch = Mathf.Clamp(pitch + degrees, LowestPitch, HighestPitch);
+        }
+
+        /// <summary>Moves closer by this factor, or away if it is less than one.</summary>
+        public void Approach(float factor)
+        {
+            goalZoom = Mathf.Clamp(goalZoom / factor, NearestZoom, FarthestZoom);
+            zoom = Mathf.Clamp(zoom / factor, NearestZoom, FarthestZoom);
         }
 
         public void Turn(float degrees)
@@ -59,6 +90,7 @@ namespace FloorPlanViz.Stage
             yaw = Mathf.Lerp(yaw, goalYaw, blend);
             pitch = Mathf.Lerp(pitch, goalPitch, blend);
             zoom = Mathf.Lerp(zoom, goalZoom, blend);
+            pivot = Vector3.Lerp(pivot, goalPivot, blend);
             Place();
         }
 
@@ -69,7 +101,7 @@ namespace FloorPlanViz.Stage
             var distance = SubjectRadius / Mathf.Sin(Mathf.Min(halfAngle, across)) * zoom;
             var rotation = Quaternion.Euler(pitch, yaw, 0f);
             var drop = rotation * Vector3.down * (distance * Mathf.Tan(halfAngle) * 2f * Raise);
-            transform.localPosition = rotation * Vector3.back * distance + drop;
+            transform.localPosition = pivot + rotation * Vector3.back * distance + drop;
             transform.localRotation = rotation;
         }
     }

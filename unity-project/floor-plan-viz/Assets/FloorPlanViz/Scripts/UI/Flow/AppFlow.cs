@@ -68,9 +68,11 @@ namespace FloorPlanViz.UI
             detail.BackRequested += ShowLibrary;
             pages.Popped += LeavePlan;
             detail.MoreRequested += ShowPlanActions;
+            detail.EditRequested += editSheet.Show;
             detail.ViewRequested += () => EnterAr(current, fromLibrary: false);
             detail.FurnishRequested += FurnishLevel;
-            detail.ClearFurnitureRequested += RemoveSuggestedFurniture;
+            detail.FurnitureMenuRequested += button =>
+                menu.Show(button, new MenuAction("Remove suggested furniture", Icons.Delete, RemoveSuggestedFurniture, destructive: true));
             detail.LoadPicture = api.ImageAsync;
             detail.PictureOpened += picture => pictureViewer.Show(picture, current.Name);
 
@@ -124,6 +126,7 @@ namespace FloorPlanViz.UI
         /// <summary>Back in the library: the plan and its model are let go, and the list is brought up to date where the user left it.</summary>
         void LeavePlan()
         {
+            requests.Cancel();
             current = null;
             stage.Clear();
             RefreshLibrary();
@@ -268,8 +271,13 @@ namespace FloorPlanViz.UI
                 RenameAction(plan.Id, plan.Name),
                 DeleteAction(plan.Id, plan.Name));
 
-        void ShowPlanActions(RectTransform button) =>
-            menu.Show(button, RenameAction(current.Id, current.Name), DeleteAction(current.Id, current.Name));
+        void ShowPlanActions(RectTransform button)
+        {
+            var actions = new List<MenuAction> { RenameAction(current.Id, current.Name), DeleteAction(current.Id, current.Name) };
+            if (current.Previous != null)
+                actions.Insert(0, new MenuAction("Undo last change", Icons.Undo, () => Undo(current)));
+            menu.Show(button, actions.ToArray());
+        }
 
         MenuAction RenameAction(string id, string name) => new("Rename", Icons.Edit, () => AskForName(id, name));
 
@@ -314,7 +322,7 @@ namespace FloorPlanViz.UI
             });
         }
 
-        async void FurnishLevel(int level)
+        async void FurnishLevel(int? level)
         {
             var document = current;
             var before = document.Furniture.Suggested;
@@ -322,9 +330,9 @@ namespace FloorPlanViz.UI
             stage.Rework(document.Plan.Geometry);
             await requests.Generate("Furnishing the rooms", FurnishStages, (token, _) => api.FurnishAsync(document.Id, level, token), async saved =>
             {
-                document.Plan = saved.Plan;
+                document.Change(saved.Plan);
                 await Unveil(document);
-                toast.Show($"{FurnitureSummary.Pieces(document.Furniture.Suggested - before)} added", ToastKind.Success);
+                ToastWithUndo($"{FurnitureSummary.Pieces(document.Furniture.Suggested - before)} added", document);
             }, () =>
             {
                 ShowPages(true);
@@ -337,9 +345,9 @@ namespace FloorPlanViz.UI
             var document = current;
             await requests.Run("Removing furniture", token => api.RemoveSuggestionsAsync(document.Id, token), saved =>
             {
-                document.Plan = saved.Plan;
+                document.Change(saved.Plan);
                 detail.Refresh(document);
-                toast.Show("Suggested furniture removed", ToastKind.Success);
+                ToastWithUndo("Suggested furniture removed", document);
             });
         }
 
@@ -373,26 +381,67 @@ namespace FloorPlanViz.UI
         {
             editSheet.SetVisible(false);
             var document = current;
-            var level = ar.IsActive ? ar.SelectedLevel : document.Plan.Geometry.Ground.Index;
+            var isInAr = ar.IsActive;
+            var level = isInAr ? ar.SelectedLevel : detail.EditedLevel;
             async Awaitable<PlanResponse> Edit(CancellationToken token) => document.IsSaved
                 ? (await api.EditAsync(document.Id, instruction, level, token)).Plan
                 : await api.EditUnsavedAsync(document.Plan, instruction, level, token);
 
-            ar.SetWorking(true);
-            await requests.Generate("Applying your change", EditStages, (token, _) => Edit(token), plan =>
+            void Finish(PlanResponse plan)
             {
-                generation.Close();
-                ShowEdited(document, plan);
-            }, () => ar.SetWorking(false));
+                SetWorking(false);
+                document.Change(plan);
+                ShowChanged(document);
+                ToastWithUndo(plan.Warnings.Count > 0 ? $"Updated, with a note: {plan.Warnings[0]}" : "Plan updated", document);
+            }
+
+            SetWorking(true);
+            if (isInAr)
+                await requests.Generate("Applying your change", EditStages, (token, _) => Edit(token), plan =>
+                {
+                    generation.Close();
+                    Finish(plan);
+                }, () => SetWorking(false));
+            else
+                await requests.Rework("Updating the plan", EditStages, Edit, Finish, () => SetWorking(false));
         }
 
-        void ShowEdited(PlanDocument document, PlanResponse plan)
+        /// <summary>Sweeps the model with light, in AR or on its page, while a change to it is worked out.</summary>
+        void SetWorking(bool working)
         {
-            document.Plan = plan;
+            ar.SetWorking(working);
+            detail.SetWorking(working);
+            if (stage.HasModel)
+                stage.Model.Effects.IsScanning = working;
+        }
+
+        void ShowChanged(PlanDocument document)
+        {
             if (ar.IsActive)
-                ar.Rebuild(plan);
-            var message = plan.Warnings.Count > 0 ? $"Updated, with a note: {plan.Warnings[0]}" : "Plan updated";
-            toast.Show(message, ToastKind.Success);
+                ar.Rebuild(document.Plan);
+            else if (current == document)
+                detail.Refresh(document);
+        }
+
+        void ToastWithUndo(string message, PlanDocument document) => toast.Show(message, ToastKind.Success, "Undo", () => Undo(document));
+
+        /// <summary>Takes back the last change to a plan. The server keeps the plan before it for a saved one; the sample's is at hand.</summary>
+        async void Undo(PlanDocument document)
+        {
+            if (document.Previous == null || document != current)
+                return;
+            if (!document.IsSaved)
+            {
+                document.Restore(document.Previous);
+                ShowChanged(document);
+                return;
+            }
+            await requests.Run("Undoing the change", token => api.UndoAsync(document.Id, token), saved =>
+            {
+                document.Restore(saved.Plan);
+                ShowChanged(document);
+                toast.Show("Change undone", ToastKind.Success);
+            });
         }
 
         async void TestServer(string url)

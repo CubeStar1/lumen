@@ -24,6 +24,14 @@ float4 _PlanRevealColour;
 // A band of light that sweeps along the plan while it is being worked on: x its position, y its width, z its strength.
 float4 _PlanScan;
 
+// One room picked out from the rest, set by RoomFocus.cs. The map holds the room shown before (r) and now (g).
+TEXTURE2D(_PlanFocusMap);
+SAMPLER(sampler_PlanFocusMap);
+float4 _PlanFocusArea;      // xy: smallest corner, zw: extent
+float4 _PlanFocusBand;      // xy: heights of the room before, zw: heights of the room now
+float4 _PlanFocus;          // x: 1 while in use, y: how far the change from one to the other has got
+half4 _PlanFocusPaper;
+
 struct PlanLight
 {
     half3 irradiance;
@@ -61,6 +69,19 @@ PlanLight SamplePlanLight(float3 positionWS, half3 normalWS)
     light.irradiance = colour.rgb * max(0.08, 1 + dot(direction, normal)) * _PlanLightTint.rgb;
     light.openness = lerp(1, saturate(colour.a), _PlanLightTint.w);
     return light;
+}
+
+// Fades whatever is outside the room picked out towards the background.
+half3 ApplyFocus(half3 colour, float3 positionWS)
+{
+    if (_PlanFocus.x < 0.5)
+        return colour;
+    float3 position = mul(_PlanFromWorld, float4(positionWS, 1)).xyz;
+    half2 inside = SAMPLE_TEXTURE2D_LOD(_PlanFocusMap, sampler_PlanFocusMap, (position.xz - _PlanFocusArea.xy) / _PlanFocusArea.zw, 0).rg;
+    inside.x *= step(_PlanFocusBand.x, position.y) * step(position.y, _PlanFocusBand.y);
+    inside.y *= step(_PlanFocusBand.z, position.y) * step(position.y, _PlanFocusBand.w);
+    half3 faded = lerp(dot(colour, half3(0.3, 0.59, 0.11)).xxx, _PlanFocusPaper.rgb, 0.72);
+    return lerp(faded, colour, lerp(inside.x, inside.y, _PlanFocus.y));
 }
 
 float RevealNoise(float3 p)

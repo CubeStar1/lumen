@@ -9,9 +9,6 @@ namespace FloorPlanViz.Editor
 {
     static class HudBuilder
     {
-        /// <summary>Narrow enough for all seven tabletop buttons to fit across a 390 pt phone.</summary>
-        const float ToolbarButtonWidth = 50f;
-
         public static ArHud Build(Transform root)
         {
             var hud = Page<ArHud>("ArHud", root);
@@ -36,14 +33,14 @@ namespace FloorPlanViz.Editor
             Fill(toolbar, Theme.Glass, 30f).raycastTarget = true;
             Row(toolbar, Pad(10, 10, 9, 7), 2f, TextAnchor.MiddleCenter);
             FitContent(toolbar, horizontal: true, vertical: true);
-            var roof = BuildToolbarButton(toolbar, "Roof");
-            var furniture = BuildToolbarButton(toolbar, "Furniture");
-            var labels = BuildToolbarButton(toolbar, "Labels");
-            var mode = BuildToolbarButton(toolbar, "Mode");
-            var controls = BuildToolbarButton(toolbar, "Controls");
-            var reset = BuildToolbarButton(toolbar, "Reset");
-            var explode = BuildToolbarButton(toolbar, "Explode");
-            var edit = BuildToolbarButton(toolbar, "Edit");
+            var roof = ToolbarItem(toolbar, "Roof");
+            var furniture = ToolbarItem(toolbar, "Furniture");
+            var labels = ToolbarItem(toolbar, "Labels");
+            var mode = ToolbarItem(toolbar, "Mode");
+            var controls = ToolbarItem(toolbar, "Controls");
+            var reset = ToolbarItem(toolbar, "Reset");
+            var explode = ToolbarItem(toolbar, "Explode");
+            var edit = ToolbarItem(toolbar, "Edit");
 
             var levels = Segmented("Levels", rect, vertical: true, onGlass: true);
             Place((RectTransform)levels.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 40f), Vector2.zero);
@@ -108,27 +105,6 @@ namespace FloorPlanViz.Editor
             var text = Label("Text", pill, "", style, Theme.OnGlass, TextAlignmentOptions.Center, wrap: false);
             Size(text).maxWidth = 320f;
             return (pill.gameObject, text);
-        }
-
-        static ToolbarButton BuildToolbarButton(Transform parent, string name)
-        {
-            var rect = Node(name, parent);
-            Size(rect, width: ToolbarButtonWidth, height: 64f);
-            var disc = Place(Node("Disc", rect), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, Vector2.one * 44f);
-            var discImage = Fill(disc, Color.white.WithAlpha(0.18f), 22f);
-            var button = Pressable(rect, discImage, 0.7f);
-            rect.gameObject.AddComponent<PressFeedback>();
-            var icon = Icon("Icon", disc, Icons.Label, 23f, Theme.OnGlass);
-            Stretch(icon.rectTransform);
-            var caption = Label("Caption", rect, name, TextStyle.Caption, Theme.OnGlass, TextAlignmentOptions.Center, wrap: false);
-            Place(caption.rectTransform, Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 16f));
-
-            var item = rect.gameObject.AddComponent<ToolbarButton>();
-            SerializedWiring.Set(item, "button", button);
-            SerializedWiring.Set(item, "disc", discImage);
-            SerializedWiring.Set(item, "iconText", icon);
-            SerializedWiring.Set(item, "captionText", caption);
-            return item;
         }
     }
 }

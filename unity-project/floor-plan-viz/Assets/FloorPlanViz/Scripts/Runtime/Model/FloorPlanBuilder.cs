@@ -63,6 +63,7 @@ namespace FloorPlanViz.Model
             model.Initialize(geometry, levels, parts, meshes);
             model.RoofVisible = false;
             root.gameObject.AddComponent<ModelEffects>();
+            root.gameObject.AddComponent<RoomFocus>();
             return model;
         }
 

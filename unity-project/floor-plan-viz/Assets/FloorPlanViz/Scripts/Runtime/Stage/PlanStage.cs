@@ -1,5 +1,7 @@
+using System.Linq;
 using System.Threading;
 using FloorPlanViz.Data;
+using FloorPlanViz.Geometry;
 using FloorPlanViz.Model;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -23,9 +25,14 @@ namespace FloorPlanViz.Stage
         const float PreviewYaw = 32f;
         const float PreviewPitch = 42f;
         const float PreviewZoom = 1.12f;
+        const float TallShare = 0.55f;
+        const float RoomPitch = 58f;
+        const float RoomMargin = 1.45f;
+        const float Reach = 30f;
 
         static readonly Color Night = new(0.006f, 0.012f, 0.032f);
-        static readonly Color Paper = new(0.925f, 0.933f, 0.95f);
+        /// <summary>What a finished model stands on.</summary>
+        public static readonly Color Paper = new(0.925f, 0.933f, 0.95f);
 
         [SerializeField] FloorPlanBuilder builder;
         [SerializeField] GameObject scenery;
@@ -43,6 +50,9 @@ namespace FloorPlanViz.Stage
         public Texture Preview => preview;
 
         public bool HasModel => model != null;
+
+        /// <summary>The model on the stage, or null.</summary>
+        public FloorPlanModel Model => model;
 
         public StageCamera Camera => stageCamera;
 
@@ -103,9 +113,54 @@ namespace FloorPlanViz.Stage
             stageCamera.Raise = 0f;
             stageCamera.Drift = PreviewDrift;
             stageCamera.View.enabled = true;
-            stageCamera.Frame(PreviewYaw, PreviewPitch, PreviewZoom, cut: true);
+            FramePreview(cut: true);
             if (isNew && rises)
                 model.Effects.Reveal(PreviewRise);
+        }
+
+        /// <summary>Changes the size of the live picture, for when its place on the page has changed shape.</summary>
+        public void SizePreview(int width, int height)
+        {
+            Resize(width, height);
+            stageCamera.View.targetTexture = preview;
+        }
+
+        /// <summary>Moves in on one room of the model and fades the rest, or goes back to the whole of it when there is none.</summary>
+        public void ShowRoom(int level, RoomData room)
+        {
+            model.Focus.Show(level, room, Paper);
+            if (room == null)
+            {
+                ResetView();
+                return;
+            }
+            var outline = RoomFacts.Outline(room);
+            var (min, max) = (outline.Aggregate(Vector2.Min), outline.Aggregate(Vector2.Max));
+            var middle = (min + max) / 2f;
+            var heights = model.HeightsOf(level);
+            var place = model.transform;
+            var centre = place.localPosition + place.localScale.x * new Vector3(middle.x, Mathf.Lerp(heights.x, heights.y, 0.25f), middle.y);
+            stageCamera.LookAt(centre, (max - min).magnitude / 2f * RoomMargin * place.localScale.x, RoomPitch);
+        }
+
+        public void ResetView() => FramePreview(cut: false);
+
+        /// <summary>The view a finished model is first seen from. A building of several floors is looked at higher up, to sit in the middle.</summary>
+        void FramePreview(bool cut)
+        {
+            var top = model.HeightsOf(model.Levels.Count - 1).x;
+            stageCamera.Frame(PreviewYaw, PreviewPitch, PreviewZoom, cut, Mathf.Max(0f, top) * TallShare * model.transform.localScale.x);
+        }
+
+        /// <summary>The room seen at a point of the live picture, given as shares of its width and height from the bottom left.</summary>
+        public (int level, RoomData room)? RoomAt(Vector2 viewport)
+        {
+            if (model == null)
+                return null;
+            Physics.SyncTransforms();
+            return Physics.Raycast(stageCamera.View.ViewportPointToRay(viewport), out var hit, Reach)
+                ? model.RoomAt(hit.point, hit.normal, hit.transform)
+                : null;
         }
 
         /// <summary>
@@ -151,7 +206,7 @@ namespace FloorPlanViz.Stage
             var view = stageCamera.View;
             view.targetTexture = film;
             stageCamera.Raise = 0f;
-            stageCamera.Frame(PreviewYaw, PreviewPitch, PreviewZoom, cut: true);
+            FramePreview(cut: true);
             RenderPipeline.SubmitRenderRequest(view, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
             view.targetTexture = null;
         }
@@ -202,6 +257,7 @@ namespace FloorPlanViz.Stage
             geometry = wanted;
             model = builder.Build(wanted, scenery.transform);
             model.LabelsVisible = false;
+            model.LabelViewer = stageCamera.View;
             var scale = ModelSize / model.Footprint;
             var centre = (wanted.Bounds.Min.ToVector2() + wanted.Bounds.Max.ToVector2()) / 2f;
             model.transform.localScale = Vector3.one * scale;

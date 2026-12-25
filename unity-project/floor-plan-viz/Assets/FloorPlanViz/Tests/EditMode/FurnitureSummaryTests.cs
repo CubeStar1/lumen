@@ -32,12 +32,5 @@ namespace FloorPlanViz.Tests
         [Test]
         public void AFailedReadingIsNotReportedAsNoFurniture() =>
             Assert.AreEqual("Furniture couldn't be read · 3 empty rooms", Summary(0, 0, 3, "The furniture could not be read: timed out").Status);
-
-        [TestCase(0, 0, 4, true)]
-        [TestCase(0, 0, 0, false)]
-        [TestCase(3, 0, 4, false)]
-        [TestCase(0, 3, 1, false)]
-        public void OnlyPlansWithRoomsAndNoFurnitureAreBare(int drawn, int suggested, int empty, bool bare) =>
-            Assert.AreEqual(bare, Summary(drawn, suggested, empty).IsBare);
     }
 }

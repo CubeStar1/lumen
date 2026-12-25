@@ -96,40 +96,6 @@ namespace FloorPlanViz.Editor
             var title = Label("Title", body, "Rename", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center);
             var field = TextField("Field", body, "Name", multiline: false, height: 38f, radius: 8f);
 
-            var (cancel, _, confirm, confirmLabel) = AlertButtons(card);
-
-            Wire(screen, card, Vector2.zero, AlertScale);
-            SerializedWiring.Set(screen, "titleText", title);
-            SerializedWiring.Set(screen, "field", field);
-            SerializedWiring.Set(screen, "cancelButton", cancel);
-            SerializedWiring.Set(screen, "confirmButton", confirm);
-            SerializedWiring.Set(screen, "confirmLabel", confirmLabel);
-            return screen;
-        }
-
-        public static ConfirmDialog Confirm(Transform root)
-        {
-            var (screen, safe, _) = Overlay<ConfirmDialog>("ConfirmDialog", root, Theme.Scrim);
-            var card = Alert(safe);
-            var body = Node("Body", card);
-            Column(body, Pad(16, 16, 20, 20), 6f);
-            var title = Label("Title", body, "", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center);
-            var detail = Label("Detail", body, "", TextStyle.Footnote, Theme.Label, TextAlignmentOptions.Center);
-            var (cancel, cancelLabel, confirm, confirmLabel) = AlertButtons(card);
-
-            Wire(screen, card, Vector2.zero, AlertScale);
-            SerializedWiring.Set(screen, "titleText", title);
-            SerializedWiring.Set(screen, "detailText", detail);
-            SerializedWiring.Set(screen, "cancelButton", cancel);
-            SerializedWiring.Set(screen, "cancelLabel", cancelLabel);
-            SerializedWiring.Set(screen, "confirmButton", confirm);
-            SerializedWiring.Set(screen, "confirmLabel", confirmLabel);
-            return screen;
-        }
-
-        /// <summary>The two answers along the bottom of an alert, the main one in bold.</summary>
-        static (UButton cancel, TMP_Text cancelLabel, UButton confirm, TMP_Text confirmLabel) AlertButtons(RectTransform card)
-        {
             Separator(card);
             var buttons = Node("Buttons", card);
             Size(buttons, height: 46f);
@@ -143,7 +109,14 @@ namespace FloorPlanViz.Editor
             Size(confirm, width: 0f, height: 46f, flexibleWidth: 1f);
             var confirmLabel = confirm.GetComponentInChildren<TMP_Text>();
             confirmLabel.fontWeight = FontWeight.SemiBold;
-            return (cancel, cancel.GetComponentInChildren<TMP_Text>(), confirm, confirmLabel);
+
+            Wire(screen, card, Vector2.zero, AlertScale);
+            SerializedWiring.Set(screen, "titleText", title);
+            SerializedWiring.Set(screen, "field", field);
+            SerializedWiring.Set(screen, "cancelButton", cancel);
+            SerializedWiring.Set(screen, "confirmButton", confirm);
+            SerializedWiring.Set(screen, "confirmLabel", confirmLabel);
+            return screen;
         }
 
         public static ProcessingOverlay Processing(Transform root)

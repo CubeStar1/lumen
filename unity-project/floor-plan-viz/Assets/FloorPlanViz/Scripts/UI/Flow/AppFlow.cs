@@ -16,7 +16,6 @@ namespace FloorPlanViz.UI
         const int MaxSheetSize = 4096;
         const int JpegQuality = 90;
         const float PollSeconds = 1.5f;
-        const float OfferDelay = 0.9f;
 
         static readonly string[] EditStages = { "Sending your change", "Updating the plan", "Rebuilding the model" };
         static readonly string[] FurnishStages = { "Looking at the empty rooms", "Choosing furniture", "Arranging the rooms" };
@@ -37,7 +36,6 @@ namespace FloorPlanViz.UI
         [SerializeField] SettingsSheet settingsSheet;
         [SerializeField] ActionSheet actionSheet;
         [SerializeField] PromptDialog promptDialog;
-        [SerializeField] ConfirmDialog confirmDialog;
         [SerializeField] Toast toast;
 
         PlanApiClient api;
@@ -62,7 +60,7 @@ namespace FloorPlanViz.UI
             pages.Popped += LeavePlan;
             detail.MoreRequested += ShowPlanActions;
             detail.ViewRequested += EnterAr;
-            detail.FurnishRequested += level => Furnish(level);
+            detail.FurnishRequested += FurnishLevel;
             detail.ClearFurnitureRequested += RemoveSuggestedFurniture;
 
             ar.CloseRequested += ExitAr;
@@ -170,11 +168,9 @@ namespace FloorPlanViz.UI
             var title = kind == ParseKind.Floor ? "Reading your floor plan" : "Reading your building";
             await requests.Generate(title, null, (token, report) => ParseAsync(kind, jpegs, report, token), async saved =>
             {
-                var document = PlanDocument.From(saved);
-                await Unveil(document);
+                await Unveil(PlanDocument.From(saved));
                 Release();
                 toast.Show("Saved to your plans", ToastKind.Success);
-                await OfferFurniture(document);
             }, () =>
             {
                 Release();
@@ -182,20 +178,6 @@ namespace FloorPlanViz.UI
                 pages.Pop(animate: false);
                 LeavePlan();
             });
-        }
-
-        /// <summary>Asks whether to furnish a plan that was read without any furniture, once its page has settled.</summary>
-        async Awaitable OfferFurniture(PlanDocument document)
-        {
-            var furniture = document.Furniture;
-            if (!furniture.IsBare)
-                return;
-            await Awaitable.WaitForSecondsAsync(OfferDelay, destroyCancellationToken);
-            if (current != document || requests.IsBusy || ar.IsActive)
-                return;
-            var rooms = furniture.EmptyRooms == 1 ? "the empty room" : $"the {furniture.EmptyRooms} empty rooms";
-            confirmDialog.Show(furniture.ReadFailed ? "The furniture couldn't be read" : "No furniture on this plan",
-                $"Do you want AI to furnish {rooms}? You can remove its suggestions at any time.", "Not now", "Furnish", () => Furnish(level: null));
         }
 
         /// <summary>Builds the finished plan in the 3D scene, then opens its page.</summary>
@@ -281,8 +263,7 @@ namespace FloorPlanViz.UI
             });
         }
 
-        /// <summary>Fills the empty rooms of one level, or of the whole building.</summary>
-        async void Furnish(int? level)
+        async void FurnishLevel(int level)
         {
             var document = current;
             var before = document.Furniture.Suggested;

@@ -28,7 +28,7 @@ namespace FloorPlanViz.Api
 
         sealed class FurnishRequest
         {
-            public int? Level { get; set; }
+            public int Level { get; set; }
         }
 
         sealed class RenameRequest
@@ -79,8 +79,8 @@ namespace FloorPlanViz.Api
             SendAsync<PlanResponse>(Json("POST", "/plans/edit", new EditRequest { Spec = plan.Spec, Instruction = instruction, Level = level }),
                 cancellation);
 
-        /// <summary>Asks the server to suggest furniture for the empty rooms of a level, or of every level when it is null.</summary>
-        public Awaitable<SavedPlan> FurnishAsync(string id, int? level, CancellationToken cancellation) =>
+        /// <summary>Asks the server to suggest furniture for a level's empty rooms.</summary>
+        public Awaitable<SavedPlan> FurnishAsync(string id, int level, CancellationToken cancellation) =>
             SendAsync<SavedPlan>(Json("POST", $"/plans/{id}/furnish", new FurnishRequest { Level = level }), cancellation);
 
         public Awaitable<SavedPlan> RemoveSuggestionsAsync(string id, CancellationToken cancellation)

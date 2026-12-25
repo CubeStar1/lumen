@@ -112,7 +112,6 @@ namespace FloorPlanViz.Editor
             var settingsSheet = OverlayBuilder.Settings(overlays);
             var actionSheet = OverlayBuilder.Actions(overlays);
             var promptDialog = OverlayBuilder.Prompt(overlays);
-            var confirmDialog = OverlayBuilder.Confirm(overlays);
             var generation = OverlayBuilder.Generation(overlays);
             var processing = OverlayBuilder.Processing(overlays);
             var toast = OverlayBuilder.ToastBanner(overlays);
@@ -146,10 +145,9 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(flow, "settingsSheet", settingsSheet);
             SerializedWiring.Set(flow, "actionSheet", actionSheet);
             SerializedWiring.Set(flow, "promptDialog", promptDialog);
-            SerializedWiring.Set(flow, "confirmDialog", confirmDialog);
             SerializedWiring.Set(flow, "toast", toast);
 
-            foreach (var hidden in new AppScreen[] { detail, hud, editSheet, settingsSheet, actionSheet, promptDialog, confirmDialog, generation, processing, toast })
+            foreach (var hidden in new AppScreen[] { detail, hud, editSheet, settingsSheet, actionSheet, promptDialog, generation, processing, toast })
                 hidden.gameObject.SetActive(false);
 
             EditorSceneManager.SaveScene(scene, ProjectPaths.MainScene);

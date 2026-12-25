@@ -25,9 +25,6 @@ namespace FloorPlanViz.UI
             ReadFailed = OnPlan == 0 && warnings.Any(w => w.Contains(ReadFailure, StringComparison.OrdinalIgnoreCase));
         }
 
-        /// <summary>Whether to offer furniture for a plan that came without any.</summary>
-        public bool IsBare => OnPlan + Suggested == 0 && EmptyRooms > 0;
-
         public string Status
         {
             get

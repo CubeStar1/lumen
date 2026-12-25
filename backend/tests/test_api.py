@@ -10,7 +10,7 @@ from test_service import ScriptedModel
 from floorplan.config import Settings, get_settings
 from floorplan.furniture.furnish import FurnishPlan
 from floorplan.main import app, get_service, get_store
-from floorplan.service import PlanService, single_floor
+from floorplan.service import PlanService, from_spec, single_floor
 from floorplan.store import PlanStore
 
 
@@ -34,6 +34,15 @@ def upload(client) -> dict:
     response = client.post("/plans/parse", files={"image": ("plan.png", png_bytes(), "image/png")})
     assert response.status_code == 200
     return response.json()
+
+
+def finished(client, job: dict) -> dict:
+    for _ in range(200):
+        job = client.get(f"/jobs/{job['id']}").json()
+        if job["state"] != "running":
+            break
+        time.sleep(0.01)
+    return job
 
 
 def test_health(client):
@@ -84,6 +93,34 @@ def test_thumbnail_is_served(client):
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/jpeg"
+
+
+def test_the_uploaded_image_is_served_for_any_level(client):
+    record = upload(client)
+
+    assert not record["has_level_images"]
+    for query in ("", "?level=0", "?level=5"):
+        response = client.get(f"/plans/{record['id']}/image{query}")
+        assert response.status_code == 200
+        assert Image.open(io.BytesIO(response.content)).size == (64, 48)
+
+
+def test_each_level_keeps_the_photo_it_was_read_from(client, two_rooms, tmp_path):
+    store = PlanStore(tmp_path)
+    plan = from_spec(single_floor(two_rooms))
+    saved = store.create(plan, image=b"whole", level_images=[b"ground", b"first"])
+
+    assert store.replace_plan(saved.id, plan).has_level_images
+    images = [store.image_path(saved.id, level).read_bytes() for level in (0, 1, 2, None)]
+    assert images == [b"ground", b"first", b"whole", b"whole"]
+
+
+def test_a_photo_job_saves_every_photo(client):
+    images = [("images", (f"{i}.png", png_bytes(), "image/png")) for i in range(2)]
+    job = finished(client, client.post("/jobs", data={"kind": "photos"}, files=images).json())
+
+    assert job["state"] == "done", job
+    assert client.get(f"/plans/{job['plan_id']}").json()["has_level_images"]
 
 
 def test_unknown_or_malformed_ids_are_not_found(client):
@@ -146,12 +183,7 @@ def test_jobs_parse_in_the_background_and_save_the_plan(client):
     response = client.post("/jobs", data={"kind": "floor"}, files=[("images", image)])
 
     assert response.status_code == 202
-    job = response.json()
-    for _ in range(200):
-        job = client.get(f"/jobs/{job['id']}").json()
-        if job["state"] != "running":
-            break
-        time.sleep(0.01)
+    job = finished(client, response.json())
     assert job["state"] == "done", job
     assert job["stages"] == [{"name": "Reading plan", "state": "done"}]
     assert client.get(f"/plans/{job['plan_id']}").json()["kind"] == "floor"

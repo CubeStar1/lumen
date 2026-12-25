@@ -25,6 +25,7 @@ namespace FloorPlanViz.UI
         public const string Label = "";
         public const string Laundry = "";
         public const string MoreHoriz = "";
+        public const string OpenInFull = "\uf1ce";
         public const string Refresh = "";
         public const string RestartAlt = "";
         public const string Roofing = "";

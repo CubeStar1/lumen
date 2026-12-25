@@ -119,6 +119,39 @@ namespace FloorPlanViz.Editor
             return screen;
         }
 
+        public static PictureViewer Picture(Transform root)
+        {
+            var screen = Page<PictureViewer>("PictureViewer", root);
+            var backdrop = Fill(Stretch(Node("Backdrop", screen.transform)), Color.black);
+            var panel = Stretch(Node("Panel", screen.transform));
+            HitArea(panel);
+            var middle = Vector2.one * 0.5f;
+            var picture = Place(Node("Picture", panel), middle, middle, middle, Vector2.zero, Vector2.zero).gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            picture.raycastTarget = false;
+            var zoom = panel.gameObject.AddComponent<PinchZoom>();
+            SerializedWiring.Set(zoom, "picture", picture);
+
+            var safe = SafeArea(screen.transform);
+            var bar = Place(Node("Bar", safe), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 56f));
+            var controls = bar.gameObject.AddComponent<CanvasGroup>();
+            var titleBack = Place(Node("TitleBack", bar), middle, middle, middle, Vector2.zero, new Vector2(0f, 34f));
+            Fill(titleBack, Theme.Glass, 17f);
+            Row(titleBack, Pad(16, 16, 0, 0), 0f, TextAnchor.MiddleCenter);
+            FitContent(titleBack, horizontal: true, vertical: false);
+            var title = Label("Title", titleBack, "", TextStyle.Headline, Theme.OnGlass, TextAlignmentOptions.Center, wrap: false);
+            var close = IconButton("CloseButton", bar, Icons.Close, 36f, 21f, Theme.OnGlass, Theme.Glass);
+            var right = new Vector2(1f, 0.5f);
+            Place((RectTransform)close.transform, right, right, right, new Vector2(-16f, 0f), Vector2.one * 36f);
+
+            Wire(screen, panel, Vector2.zero, 0.94f);
+            SerializedWiring.Set(screen, "zoom", zoom);
+            SerializedWiring.Set(screen, "backdrop", backdrop);
+            SerializedWiring.Set(screen, "controls", controls);
+            SerializedWiring.Set(screen, "titleText", title);
+            SerializedWiring.Set(screen, "closeButton", close);
+            return screen;
+        }
+
         public static ProcessingOverlay Processing(Transform root)
         {
             var screen = Page<ProcessingOverlay>("Processing", root);

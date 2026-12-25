@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using FloorPlanViz.Api;
 using FloorPlanViz.Data;
 using TMPro;
@@ -9,7 +10,7 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A plan's 2D drawing, key figures, room list and the model's notes, with the way into AR. A building shows one level at a time.</summary>
+    /// <summary>A plan's 3D model, 2D drawing and original upload, key figures, room list and the model's notes, with the way into AR. A building shows one level at a time.</summary>
     public sealed class PlanDetailScreen : AppScreen
     {
         [SerializeField] Button backButton;
@@ -21,6 +22,7 @@ namespace FloorPlanViz.UI
         [SerializeField] PlanPreview preview;
         [SerializeField] PlanOutlineGraphic outline;
         [SerializeField] CanvasGroup outlineGroup;
+        [SerializeField] UploadedPicture original;
         [SerializeField] CountUp roomsValue;
         [SerializeField] CountUp areaValue;
         [SerializeField] TMP_Text sizeValue;
@@ -43,13 +45,28 @@ namespace FloorPlanViz.UI
 
         public event Action ClearFurnitureRequested;
 
+        /// <summary>The original drawing has been tapped, to be seen larger.</summary>
+        public event Action<Texture> PictureOpened;
+
+        /// <summary>Downloads the drawing a plan, or one level of it, was read from.</summary>
+        public Func<string, int?, CancellationToken, Awaitable<Texture2D>> LoadPicture { private get; set; }
+
+        enum View
+        {
+            Model,
+            Plan,
+            Original,
+        }
+
         const float OutlineFade = 2.6f;
 
         static readonly string[] Views = { "3D model", "Floor plan" };
+        static readonly string[] ViewsWithOriginal = { "3D model", "Floor plan", "Original" };
 
         readonly List<RoomRow> rows = new();
         List<LevelGeometry> levels = new();
         IReadOnlyList<string> warnings = Array.Empty<string>();
+        PlanDocument shown;
         PlanBounds bounds;
         int shownLevel;
         bool canFurnish;
@@ -63,9 +80,13 @@ namespace FloorPlanViz.UI
             clearFurnitureButton.onClick.AddListener(() => ClearFurnitureRequested?.Invoke());
             roomTemplate.gameObject.SetActive(false);
             levelPicker.Changed += ShowLevel;
-            viewPicker.SetSegments(Views, 0);
             viewPicker.Changed += _ => ShowView();
+            original.Opened += picture => PictureOpened?.Invoke(picture);
         }
+
+        void OnDisable() => original.Release();
+
+        View Selected => (View)viewPicker.Selected;
 
         public void Show(PlanDocument document)
         {
@@ -78,6 +99,7 @@ namespace FloorPlanViz.UI
 
         void Refresh(PlanDocument document, int level)
         {
+            shown = document;
             var geometry = document.Plan.Geometry;
             var size = geometry.Bounds.Size;
             levels = geometry.Levels.OrderBy(l => l.Elevation).ToList();
@@ -90,6 +112,7 @@ namespace FloorPlanViz.UI
             moreButton.gameObject.SetActive(document.IsSaved);
             levelPicker.gameObject.SetActive(levels.Count > 1);
             levelPicker.SetSegments(levels.Select(l => Format.LevelLabel(l.Name)).ToList(), level);
+            viewPicker.SetSegments(document.HasImage ? ViewsWithOriginal : Views, viewPicker.Selected);
             sizeValue.text = Format.Size(size.x, size.y);
             ShowLevel(level);
             ShowNotes(document);
@@ -100,9 +123,9 @@ namespace FloorPlanViz.UI
         /// <summary>The model draws every level, so its picker only matters to the floor plan.</summary>
         void ShowView()
         {
-            var isModel = viewPicker.Selected == 0;
-            preview.gameObject.SetActive(isModel);
-            if (!isModel)
+            preview.SetShown(Selected == View.Model);
+            original.gameObject.SetActive(Selected == View.Original);
+            if (Selected == View.Plan)
                 outline.Draw();
         }
 
@@ -110,7 +133,7 @@ namespace FloorPlanViz.UI
         protected override void Update()
         {
             base.Update();
-            var isCovered = viewPicker.Selected == 0 && preview.IsReady;
+            var isCovered = Selected == View.Original || (Selected == View.Model && preview.IsReady);
             outlineGroup.alpha = Mathf.MoveTowards(outlineGroup.alpha, isCovered ? 0f : 1f, Time.unscaledDeltaTime * OutlineFade);
         }
 
@@ -129,7 +152,12 @@ namespace FloorPlanViz.UI
             furnishButton.gameObject.SetActive(canFurnish && furniture.EmptyRooms > 0);
             clearFurnitureButton.gameObject.SetActive(canFurnish && levels.SelectMany(l => l.Fixtures).Any(f => f.Source == FixtureSource.Suggested));
             ShowRooms(level);
+            if (shown.HasImage)
+                PointToOriginal(shown.Id, shown.HasLevelImages ? level.Index : null);
         }
+
+        void PointToOriginal(string id, int? level) =>
+            original.SetSource($"{id}/{level}", cancellation => LoadPicture(id, level, cancellation));
 
         void ShowRooms(LevelGeometry level)
         {

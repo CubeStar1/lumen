@@ -36,6 +36,7 @@ namespace FloorPlanViz.UI
         [SerializeField] SettingsSheet settingsSheet;
         [SerializeField] ActionSheet actionSheet;
         [SerializeField] PromptDialog promptDialog;
+        [SerializeField] PictureViewer pictureViewer;
         [SerializeField] Toast toast;
 
         PlanApiClient api;
@@ -62,6 +63,8 @@ namespace FloorPlanViz.UI
             detail.ViewRequested += EnterAr;
             detail.FurnishRequested += FurnishLevel;
             detail.ClearFurnitureRequested += RemoveSuggestedFurniture;
+            detail.LoadPicture = api.ImageAsync;
+            detail.PictureOpened += picture => pictureViewer.Show(picture, current.Name);
 
             ar.CloseRequested += ExitAr;
             ar.EditRequested += editSheet.Show;

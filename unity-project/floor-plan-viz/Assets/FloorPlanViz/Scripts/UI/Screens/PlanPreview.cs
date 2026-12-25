@@ -43,6 +43,13 @@ namespace FloorPlanViz.UI
             group.alpha = 0f;
         }
 
+        /// <summary>Puts the model on or off the page. While it is off, nothing is spent on drawing it.</summary>
+        public void SetShown(bool shown)
+        {
+            gameObject.SetActive(shown);
+            stage.IsPaused = !shown;
+        }
+
         void Update()
         {
             if (wanted != null && !stack.IsMoving)
@@ -61,12 +68,6 @@ namespace FloorPlanViz.UI
             image.texture = stage.Preview;
             image.enabled = true;
             wanted = null;
-        }
-
-        void OnDisable()
-        {
-            if (image != null)
-                image.enabled = false;
         }
 
         public void OnInitializePotentialDrag(PointerEventData eventData) => scroll.OnInitializePotentialDrag(eventData);

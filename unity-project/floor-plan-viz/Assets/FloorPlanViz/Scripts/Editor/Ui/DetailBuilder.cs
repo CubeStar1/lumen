@@ -41,6 +41,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(preview, "stage", stage);
             SerializedWiring.Set(preview, "scroll", scroll);
             SerializedWiring.Set(preview, "stack", stack);
+            var original = Original(planCard);
 
             var stats = Node("Stats", content);
             Row(stats, Pad(0), 10f, TextAnchor.MiddleLeft, expand: true);
@@ -86,6 +87,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "preview", preview);
             SerializedWiring.Set(screen, "outline", outline);
             SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
+            SerializedWiring.Set(screen, "original", original);
             SerializedWiring.Set(screen, "roomsValue", rooms.gameObject.AddComponent<CountUp>());
             SerializedWiring.Set(screen, "areaValue", area.gameObject.AddComponent<CountUp>());
             SerializedWiring.Set(screen, "sizeValue", size);
@@ -99,6 +101,41 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "viewButton", view);
             SerializedWiring.Set(screen, "scroll", scroll);
             return screen;
+        }
+
+        static UploadedPicture Original(Transform card)
+        {
+            var rect = Stretch(Node("Original", card));
+            var button = Pressable(rect, HitArea(rect), 1f);
+
+            var frame = Stretch(Node("Frame", rect), 10f, 10f, 10f, 10f);
+            var picture = Stretch(Node("Picture", frame)).gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            picture.raycastTarget = false;
+            var pictureGroup = picture.gameObject.AddComponent<CanvasGroup>();
+            var fitter = picture.gameObject.AddComponent<UnityEngine.UI.AspectRatioFitter>();
+            fitter.aspectMode = UnityEngine.UI.AspectRatioFitter.AspectMode.FitInParent;
+
+            var corner = Vector2.right;
+            var hint = Place(Node("Expand", rect), corner, corner, corner, new Vector2(-12f, 12f), Vector2.one * 32f);
+            Fill(hint, Theme.Glass, 16f);
+            Stretch(Icon("Icon", hint, Icons.OpenInFull, 17f, Theme.OnGlass).rectTransform);
+
+            var middle = Vector2.one * 0.5f;
+            var spinner = ActivityIndicator("Spinner", rect, 28f, Theme.SecondaryLabel);
+            Place(spinner.rectTransform, middle, middle, middle, Vector2.zero, Vector2.one * 28f);
+            var failure = Label("Failure", rect, "Couldn't load your drawing.\nTap to try again.", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Center);
+            Stretch(failure.rectTransform, 24f, 0f, 24f, 0f);
+
+            var original = rect.gameObject.AddComponent<UploadedPicture>();
+            SerializedWiring.Set(original, "image", picture);
+            SerializedWiring.Set(original, "fitter", fitter);
+            SerializedWiring.Set(original, "imageGroup", pictureGroup);
+            SerializedWiring.Set(original, "expandHint", hint.gameObject);
+            SerializedWiring.Set(original, "spinner", spinner.gameObject);
+            SerializedWiring.Set(original, "failure", failure.gameObject);
+            SerializedWiring.Set(original, "button", button);
+            rect.gameObject.SetActive(false);
+            return original;
         }
 
         static TMP_Text Stat(Transform parent, string caption)

@@ -10,6 +10,7 @@ from fastapi import (
     Form,
     HTTPException,
     Path,
+    Query,
     Request,
     Response,
     UploadFile,
@@ -143,6 +144,7 @@ def start_job(
 
     def work(progress: JobProgress) -> str:
         answers = None
+        photos: list[bytes] = []
         if kind == ParseKind.FLOOR:
             progress.plan([READING_PLAN])
             progress.start(READING_PLAN)
@@ -154,11 +156,13 @@ def start_job(
                 else reader.from_photos(pictures, progress)
             )
             plan, answers = read.response, read.answers.model_dump_json()
+            photos = [to_jpeg(pictures[i], stored_side) for i in read.photo_order]
         record = store.create(
             plan,
             image=to_jpeg(pictures[0], stored_side),
             thumbnail=to_jpeg(pictures[0], settings.thumbnail_side),
             answers=answers,
+            level_images=photos,
         )
         return record.id
 
@@ -224,8 +228,11 @@ def remove_suggestions(plan_id: PlanId, store: StoreDep) -> PlanRecord:
 
 
 @app.get("/plans/{plan_id}/image")
-def plan_image(plan_id: PlanId, store: StoreDep) -> FileResponse:
-    return FileResponse(store.image_path(plan_id), media_type="image/jpeg")
+def plan_image(
+    plan_id: PlanId, store: StoreDep, level: Annotated[int | None, Query(ge=0)] = None
+) -> FileResponse:
+    """The uploaded drawing, or the photo of one level when each was photographed on its own."""
+    return FileResponse(store.image_path(plan_id, level), media_type="image/jpeg")
 
 
 def _read_upload(upload: UploadFile, settings: Settings):
@@ -237,4 +244,4 @@ def _read_upload(upload: UploadFile, settings: Settings):
 
 @app.get("/plans/{plan_id}/thumbnail")
 def plan_thumbnail(plan_id: PlanId, store: StoreDep) -> FileResponse:
-    return FileResponse(store.image_path(plan_id, thumbnail=True), media_type="image/jpeg")
+    return FileResponse(store.thumbnail_path(plan_id), media_type="image/jpeg")

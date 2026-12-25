@@ -11,6 +11,12 @@ namespace FloorPlanViz.UI
 
         public bool IsSaved => Id != null;
 
+        /// <summary>Whether the drawing the plan was read from is on the server.</summary>
+        public bool HasImage { get; private set; }
+
+        /// <summary>Whether each level has a drawing of its own.</summary>
+        public bool HasLevelImages { get; private set; }
+
         /// <summary>The furniture across every level.</summary>
         public FurnitureSummary Furniture => new(Plan.Geometry.Levels, Plan.Warnings);
 
@@ -21,7 +27,11 @@ namespace FloorPlanViz.UI
             Plan = plan;
         }
 
-        public static PlanDocument From(SavedPlan saved) => new(saved.Id, saved.Name, saved.Plan);
+        public static PlanDocument From(SavedPlan saved) => new(saved.Id, saved.Name, saved.Plan)
+        {
+            HasImage = saved.HasImage,
+            HasLevelImages = saved.HasLevelImages,
+        };
 
         public static PlanDocument Sample(PlanResponse plan) => new(null, "Sample apartment", plan);
     }

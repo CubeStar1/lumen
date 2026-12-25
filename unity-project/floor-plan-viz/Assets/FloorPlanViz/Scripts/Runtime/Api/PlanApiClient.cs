@@ -12,6 +12,7 @@ namespace FloorPlanViz.Api
     public sealed class PlanApiClient
     {
         const int QuickTimeoutSeconds = 6;
+        const int ImageTimeoutSeconds = 30;
 
         sealed class EditRequest
         {
@@ -104,6 +105,19 @@ namespace FloorPlanViz.Api
             using var request = UnityWebRequestTexture.GetTexture(Url($"/plans/{id}/thumbnail"));
             await SendRawAsync(request, cancellation, QuickTimeoutSeconds);
             return DownloadHandlerTexture.GetContent(request);
+        }
+
+        /// <summary>The drawing a plan was read from. A level asks for its own photo, where each was photographed separately.</summary>
+        public async Awaitable<Texture2D> ImageAsync(string id, int? level, CancellationToken cancellation)
+        {
+            var query = level is { } index ? $"?level={index}" : "";
+            var sharpWhenSmall = new DownloadedTextureParams { readable = false, mipmapChain = true, linearColorSpace = false };
+            using var request = UnityWebRequestTexture.GetTexture(Url($"/plans/{id}/image{query}"), sharpWhenSmall);
+            await SendRawAsync(request, cancellation, ImageTimeoutSeconds);
+            var texture = DownloadHandlerTexture.GetContent(request);
+            texture.filterMode = FilterMode.Trilinear;
+            texture.wrapMode = TextureWrapMode.Clamp;
+            return texture;
         }
 
         UnityWebRequest Json(string method, string path, object body)

@@ -3,6 +3,7 @@ import re
 import shutil
 import threading
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -31,12 +32,16 @@ class PlanStore:
         image: bytes | None = None,
         thumbnail: bytes | None = None,
         answers: str | None = None,
+        level_images: Sequence[bytes] = (),
     ) -> PlanRecord:
         """Saves a new plan. `answers` is the model's raw reading, kept so the plan can be
-        rebuilt later without asking the model again."""
+        rebuilt later without asking the model again. `level_images` holds the photo each level
+        was read from, when they were photographed one by one."""
         now = datetime.now(UTC)
         plan_id = uuid.uuid4().hex[:12]
-        record = _record(plan_id, default_name(plan), now, now, image is not None, plan)
+        record = _record(
+            plan_id, default_name(plan), now, now, image is not None, bool(level_images), plan
+        )
         with self._lock:
             folder = self._root / plan_id
             folder.mkdir(parents=True)
@@ -44,6 +49,8 @@ class PlanStore:
                 (folder / IMAGE).write_bytes(image)
             if thumbnail is not None:
                 (folder / THUMBNAIL).write_bytes(thumbnail)
+            for level, level_image in enumerate(level_images):
+                (folder / _level_image(level)).write_bytes(level_image)
             if answers is not None:
                 (folder / ANSWERS).write_text(answers, "utf-8")
             _write(folder / RECORD, record)
@@ -63,7 +70,10 @@ class PlanStore:
 
     def replace_plan(self, plan_id: str, plan: PlanResponse) -> PlanRecord:
         return self._update(
-            plan_id, lambda r: _record(r.id, r.name, r.created_at, _now(), r.has_image, plan)
+            plan_id,
+            lambda r: _record(
+                r.id, r.name, r.created_at, _now(), r.has_image, r.has_level_images, plan
+            ),
         )
 
     def rename(self, plan_id: str, name: str) -> PlanRecord:
@@ -75,8 +85,20 @@ class PlanStore:
         with self._lock:
             shutil.rmtree(self._folder(plan_id))
 
-    def image_path(self, plan_id: str, thumbnail: bool = False) -> Path:
-        path = self._folder(plan_id) / (THUMBNAIL if thumbnail else IMAGE)
+    def image_path(self, plan_id: str, level: int | None = None) -> Path:
+        """The upload a plan was read from: the level's own photo if it has one, otherwise the
+        image that shows the whole plan."""
+        if level is not None:
+            path = self._folder(plan_id) / _level_image(level)
+            if path.exists():
+                return path
+        return self._file(plan_id, IMAGE)
+
+    def thumbnail_path(self, plan_id: str) -> Path:
+        return self._file(plan_id, THUMBNAIL)
+
+    def _file(self, plan_id: str, name: str) -> Path:
+        path = self._folder(plan_id) / name
         if not path.exists():
             raise PlanNotFoundError(plan_id)
         return path
@@ -98,6 +120,10 @@ class PlanStore:
         return folder
 
 
+def _level_image(level: int) -> str:
+    return f"level_{level}.jpg"
+
+
 def default_name(plan: PlanResponse) -> str:
     if plan.spec.kind == BuildingKind.BUILDING:
         return f"{len(plan.spec.levels)}-floor building"
@@ -112,6 +138,7 @@ def _record(
     created: datetime,
     updated: datetime,
     has_image: bool,
+    has_level_images: bool,
     plan: PlanResponse,
 ) -> PlanRecord:
     bounds = plan.geometry.bounds
@@ -122,6 +149,7 @@ def _record(
         created_at=created,
         updated_at=updated,
         has_image=has_image,
+        has_level_images=has_level_images,
         kind=plan.spec.kind,
         level_count=len(plan.spec.levels),
         room_count=len(indoor),

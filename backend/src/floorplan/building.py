@@ -11,7 +11,7 @@ also correct the scale.
 """
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Protocol
 
@@ -77,6 +77,8 @@ class BuildingAnswers(BaseModel):
 class BuildingRead:
     response: PlanResponse
     answers: BuildingAnswers
+    photo_order: tuple[int, ...] = ()
+    """Which photo shows each level, lowest first. Empty when every level is on one sheet."""
 
 
 class BuildingReader:
@@ -126,7 +128,7 @@ class BuildingReader:
             for i in order
         ]
         answers = BuildingAnswers(source=BuildingSource.PHOTOS, sheet=None, floors=floors)
-        return self._build(answers, progress)
+        return replace(self._build(answers, progress), photo_order=tuple(order))
 
     def _read_floors(
         self, images: list[Image.Image], names: list[str], progress: Progress

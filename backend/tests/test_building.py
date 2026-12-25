@@ -193,13 +193,13 @@ def test_photos_are_ordered_by_the_floor_names_the_model_reads():
     upper = two_room_drawing().model_copy(update={"name": "First floor"})
     model = ScriptedModel(upper, two_room_drawing())
 
-    response = (
-        BuildingReader(PlanService(model), 2048)
-        .from_photos([Image.new("RGB", (100, 100))] * 2, Stages())
-        .response
+    read = BuildingReader(PlanService(model), 2048).from_photos(
+        [Image.new("RGB", (100, 100))] * 2, Stages()
     )
 
-    assert [lv.floor.name for lv in response.spec.levels] == ["Ground floor", "First floor"]
+    levels = read.response.spec.levels
+    assert [lv.floor.name for lv in levels] == ["Ground floor", "First floor"]
+    assert sorted(read.photo_order) == [0, 1]
 
 
 def test_job_board_reports_stages_and_the_saved_plan():

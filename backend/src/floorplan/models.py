@@ -341,6 +341,8 @@ class PlanSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     has_image: bool
+    has_level_images: bool = False
+    """Whether each level was read from its own photo, rather than all from one image."""
     room_count: int
     area: float
     width: float

@@ -11,6 +11,10 @@ namespace FloorPlanViz.Data
         public string Kind { get; set; } = "floor";
         public int LevelCount { get; set; } = 1;
         public bool HasImage { get; set; }
+
+        /// <summary>Whether each level was read from its own photo, rather than all from one image.</summary>
+        public bool HasLevelImages { get; set; }
+
         public int RoomCount { get; set; }
         public float Area { get; set; }
         public float Width { get; set; }

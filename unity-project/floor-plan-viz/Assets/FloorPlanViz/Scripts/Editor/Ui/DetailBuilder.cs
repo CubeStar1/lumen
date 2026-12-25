@@ -48,6 +48,12 @@ namespace FloorPlanViz.Editor
             var area = Stat(stats, "Floor area");
             var size = Stat(stats, "Footprint");
 
+            var furnitureRow = Node("Furniture", content);
+            Row(furnitureRow, Pad(4, 4, 2, 2), 8f);
+            Icon("Icon", furnitureRow, Icons.Weekend, 20f, Theme.SecondaryLabel);
+            var furniture = Label("Status", furnitureRow, "", TextStyle.Subhead, Theme.SecondaryLabel);
+            Size(furniture, width: 0f, flexibleWidth: 1f);
+
             var furnish = TextButton("FurnishButton", content, "Furnish empty rooms", ButtonStyle.Tinted, Icons.AutoAwesome);
             var clearFurniture = TextButton("ClearFurnitureButton", content, "Remove suggested furniture", ButtonStyle.Gray, Icons.Weekend);
 
@@ -83,6 +89,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "roomsValue", rooms.gameObject.AddComponent<CountUp>());
             SerializedWiring.Set(screen, "areaValue", area.gameObject.AddComponent<CountUp>());
             SerializedWiring.Set(screen, "sizeValue", size);
+            SerializedWiring.Set(screen, "furnitureText", furniture);
             SerializedWiring.Set(screen, "furnishButton", furnish);
             SerializedWiring.Set(screen, "clearFurnitureButton", clearFurniture);
             SerializedWiring.Set(screen, "roomGroup", roomList);

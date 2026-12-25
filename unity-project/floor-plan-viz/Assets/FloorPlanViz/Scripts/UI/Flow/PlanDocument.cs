@@ -11,6 +11,9 @@ namespace FloorPlanViz.UI
 
         public bool IsSaved => Id != null;
 
+        /// <summary>The furniture across every level.</summary>
+        public FurnitureSummary Furniture => new(Plan.Geometry.Levels, Plan.Warnings);
+
         PlanDocument(string id, string name, PlanResponse plan)
         {
             Id = id;

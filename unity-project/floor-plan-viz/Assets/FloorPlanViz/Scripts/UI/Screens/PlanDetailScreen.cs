@@ -24,6 +24,7 @@ namespace FloorPlanViz.UI
         [SerializeField] CountUp roomsValue;
         [SerializeField] CountUp areaValue;
         [SerializeField] TMP_Text sizeValue;
+        [SerializeField] TMP_Text furnitureText;
         [SerializeField] Button furnishButton;
         [SerializeField] Button clearFurnitureButton;
         [SerializeField] RectTransform roomGroup;
@@ -48,6 +49,7 @@ namespace FloorPlanViz.UI
 
         readonly List<RoomRow> rows = new();
         List<LevelGeometry> levels = new();
+        IReadOnlyList<string> warnings = Array.Empty<string>();
         PlanBounds bounds;
         int shownLevel;
         bool canFurnish;
@@ -80,6 +82,7 @@ namespace FloorPlanViz.UI
             var size = geometry.Bounds.Size;
             levels = geometry.Levels.OrderBy(l => l.Elevation).ToList();
             bounds = geometry.Bounds;
+            warnings = document.Plan.Warnings;
             canFurnish = document.IsSaved;
             level = Mathf.Clamp(level, 0, levels.Count - 1);
 
@@ -121,7 +124,9 @@ namespace FloorPlanViz.UI
             outline.SetGeometry(level, bounds);
             roomsValue.Show(indoor.Count, value => Mathf.RoundToInt(value).ToString());
             areaValue.Show(indoor.Sum(r => r.Area), Format.Area);
-            furnishButton.gameObject.SetActive(canFurnish && level.Rooms.Any(r => r.Furnishable));
+            var furniture = new FurnitureSummary(new[] { level }, warnings);
+            furnitureText.text = furniture.Status;
+            furnishButton.gameObject.SetActive(canFurnish && furniture.EmptyRooms > 0);
             clearFurnitureButton.gameObject.SetActive(canFurnish && levels.SelectMany(l => l.Fixtures).Any(f => f.Source == FixtureSource.Suggested));
             ShowRooms(level);
         }

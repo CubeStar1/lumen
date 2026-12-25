@@ -98,3 +98,14 @@ def test_legacy_record_is_upgraded_when_read(tmp_path):
         upgrade_record(loaded.model_dump(mode="json"))["plan"]
         == loaded.model_dump(mode="json")["plan"]
     )
+
+
+def test_rooms_saved_before_furniture_can_still_be_furnished():
+    plan = from_spec(upgrade_spec(LEGACY_SPEC)).model_dump(mode="json")
+    (room,) = plan["geometry"]["levels"][0]["rooms"]
+    expected = room.pop("furnishable")
+
+    upgraded = upgrade_record({"plan": plan})["plan"]
+
+    assert expected is True
+    assert upgraded["geometry"]["levels"][0]["rooms"][0]["furnishable"] is True

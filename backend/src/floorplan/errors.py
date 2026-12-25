@@ -21,6 +21,11 @@ class PlanRejectedError(FloorPlanError):
         self.problems = problems
 
 
+class FurnishingError(FloorPlanError):
+    def __init__(self):
+        super().__init__("No furniture could be placed this time. Your plan is unchanged.")
+
+
 class LevelNotFoundError(FloorPlanError):
     def __init__(self, level: int):
         super().__init__(f"The plan has no level {level}.")

@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -5,7 +6,12 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from floorplan.errors import LevelNotFoundError, ModelError, PlanRejectedError
+from floorplan.errors import (
+    FurnishingError,
+    LevelNotFoundError,
+    ModelError,
+    PlanRejectedError,
+)
 from floorplan.extraction import FloorExtraction, to_floor
 from floorplan.furniture.extract import FixtureExtraction
 from floorplan.furniture.fit import fit_fixtures
@@ -23,8 +29,16 @@ from floorplan.geometry.normalize import normalize
 from floorplan.geometry.validate import ValidationReport, validate
 from floorplan.imaging import PreparedImage
 from floorplan.llm.client import Feedback
-from floorplan.models import BuildingKind, BuildingSpec, FloorSpec, LevelSpec, PlanResponse
+from floorplan.models import (
+    BuildingKind,
+    BuildingSpec,
+    FloorSpec,
+    LevelSpec,
+    PlanResponse,
+)
 from floorplan.sheet import SheetReading
+
+logger = logging.getLogger(__name__)
 
 
 class PlanModel(Protocol):
@@ -34,7 +48,7 @@ class PlanModel(Protocol):
 
     def extract_fixtures(self, image: PreparedImage) -> FixtureExtraction: ...
 
-    def furnish(self, rooms: list[RoomBrief]) -> FurnishPlan: ...
+    def furnish(self, rooms: list[RoomBrief], feedback: Feedback | None = None) -> FurnishPlan: ...
 
     def read_sheet(self, image: PreparedImage) -> SheetReading: ...
 
@@ -84,25 +98,36 @@ class PlanService:
     def furnish(
         self, spec: BuildingSpec, level: int | None = None, replace_suggested: bool = False
     ) -> PlanResponse:
-        """Fills the empty rooms of one level, or of every level."""
+        """Fills the empty rooms of one level, or of every level. Raises if there were empty rooms
+        and nothing could be placed in any of them."""
         chosen = spec.levels if level is None else [_level(spec, level)]
         with ThreadPoolExecutor(max_workers=max(len(chosen), 1)) as pool:
             results = pool.map(lambda lv: self._furnish_floor(lv.floor, replace_suggested), chosen)
             furnished = dict(zip([lv.index for lv in chosen], results, strict=True))
+        tried = [result for result in furnished.values() if result.placed is not None]
+        if tried and not any(result.placed for result in tried):
+            raise FurnishingError
         return assemble(
-            _with_floors(spec, {index: floor for index, (floor, _) in furnished.items()}),
-            [w for _, warnings in furnished.values() for w in warnings],
+            _with_floors(spec, {index: result.floor for index, result in furnished.items()}),
+            [w for result in furnished.values() for w in result.warnings],
         )
 
-    def _furnish_floor(
-        self, floor: FloorSpec, replace_suggested: bool
-    ) -> tuple[FloorSpec, list[str]]:
+    def _furnish_floor(self, floor: FloorSpec, replace_suggested: bool) -> "FurnishedFloor":
         if replace_suggested:
             floor = without_suggestions(floor)
         shells = empty_rooms(floor)
         if not shells:
-            return floor, []
-        return furnish(floor, shells, self._model.furnish(describe(shells)))
+            return FurnishedFloor(floor, [], None)
+        rooms = describe(shells)
+        answer = self._model.furnish(rooms)
+        result, warnings = furnish(floor, shells, answer)
+        if len(result.fixtures) == len(floor.fixtures):
+            logger.warning("Nothing placed from this answer: %s", answer.model_dump_json())
+            ids = ", ".join(room.id for room in rooms)
+            problems = [f"No furniture could be placed. Give items for each of these rooms: {ids}."]
+            answer = self._model.furnish(rooms, Feedback(answer, problems + warnings))
+            result, warnings = furnish(floor, shells, answer)
+        return FurnishedFloor(result, warnings, len(result.fixtures) - len(floor.fixtures))
 
     def _resolve[A: BaseModel](
         self, ask: Callable[[Feedback | None], A], convert: Callable[[A], FloorSpec]
@@ -116,6 +141,14 @@ class PlanService:
         if report.errors:
             raise PlanRejectedError(report.errors)
         return answer, floor, report
+
+
+@dataclass(frozen=True)
+class FurnishedFloor:
+    floor: FloorSpec
+    warnings: list[str]
+    placed: int | None
+    """How many pieces were added, or None if no room was empty."""
 
 
 @dataclass(frozen=True)

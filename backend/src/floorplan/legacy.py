@@ -3,6 +3,7 @@
 
 from typing import Any
 
+from floorplan.geometry.build import can_furnish
 from floorplan.models import BuildingSpec, FloorSpec
 from floorplan.service import from_spec, single_floor
 
@@ -38,7 +39,8 @@ def upgrade_plan(plan: dict[str, Any]) -> dict[str, Any]:
     """A saved PlanResponse in the current format."""
     spec = plan["spec"]
     if not is_legacy(spec):
-        return {**plan, "spec": _with_new_fields(spec)}
+        current = _with_new_fields(spec)
+        return {**plan, "spec": current, "geometry": _with_empty_rooms(plan["geometry"], current)}
     return from_spec(upgrade_spec(spec)).model_dump(mode="json")
 
 
@@ -52,3 +54,14 @@ def _with_new_fields(spec: dict[str, Any]) -> dict[str, Any]:
         floor["openings"] = [{"wall": None, **opening} for opening in floor["openings"]]
         levels.append({**level, "floor": floor})
     return {**spec, "levels": levels}
+
+
+def _with_empty_rooms(geometry: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    """Marks the living spaces of a plan saved before furniture as empty and ready to furnish."""
+    floors = {level.index: level.floor for level in BuildingSpec.model_validate(spec).levels}
+    levels = []
+    for level in geometry["levels"]:
+        living = {room.id for room in floors[level["index"]].rooms if can_furnish(room)}
+        rooms = [{"furnishable": room["id"] in living, **room} for room in level["rooms"]]
+        levels.append({**level, "rooms": rooms})
+    return {**geometry, "levels": levels}

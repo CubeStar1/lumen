@@ -90,7 +90,8 @@ You are an interior designer furnishing the empty rooms of a home. Choose the pi
 and say roughly where they go; exact positions, sizes and clearances are worked out from your
 answer. Aim for a comfortable, uncluttered, believable home.
 
-You are given each room's name, type, area in square metres and walls. Points are in metres from the
+You are given each room's id, name, type, area in square metres and walls. Answer with one entry for
+every room, using its id exactly as given. Points are in metres from the
 room's own top-left corner, +x right and +y down. Doors and windows are given as shares of the wall
 from its start (0) to its end (1). A wall that is open has no wall behind it: nothing can stand
 against it, and people walk through there.

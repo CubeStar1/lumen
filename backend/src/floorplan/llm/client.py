@@ -58,12 +58,12 @@ class OpenAIPlanModel:
         ]
         return self._parse(FIXTURE_INSTRUCTIONS, content, None, FixtureExtraction)
 
-    def furnish(self, rooms: list[RoomBrief]) -> FurnishPlan:
+    def furnish(self, rooms: list[RoomBrief], feedback: Feedback | None = None) -> FurnishPlan:
         listed = "\n".join(room.model_dump_json() for room in rooms)
         content: list[ResponseInputContentParam] = [
             {"type": "input_text", "text": f"Furnish these rooms:\n{listed}"}
         ]
-        return self._parse(FURNISH_INSTRUCTIONS, content, None, FurnishPlan)
+        return self._parse(FURNISH_INSTRUCTIONS, content, feedback, FurnishPlan)
 
     def read_sheet(self, image: PreparedImage) -> SheetReading:
         size = f"The image is {image.width} x {image.height} pixels."

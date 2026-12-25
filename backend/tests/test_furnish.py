@@ -5,6 +5,7 @@ from factories import fixture, furnished, opening, plan, rect, wall
 from shapely.geometry import box
 from test_service import ScriptedModel
 
+from floorplan.errors import FurnishingError
 from floorplan.furniture.footprint import footprint_of
 from floorplan.furniture.furnish import (
     Beside,
@@ -270,3 +271,41 @@ def test_a_fully_furnished_plan_makes_no_model_call(two_rooms):
     PlanService(model).furnish(single_floor(furnished(two_rooms, *pieces)))
 
     assert model.briefs == []
+
+
+@pytest.mark.parametrize("label", ["r1", "R1", " living ROOM "])
+def test_rooms_are_recognised_by_id_or_name(label):
+    floor = a_room()
+    room = floor.rooms[0].model_copy(update={"name": "Living room"})
+    floor = floor.model_copy(update={"rooms": [room]})
+    answer = FurnishPlan(
+        rooms=[RoomLayout(room=label, items=[item(T.DRESSER, wall=0, along=0.5)])], notes=""
+    )
+
+    result, warnings = furnish(floor, empty_rooms(floor), answer)
+
+    assert [f.type for f in result.fixtures] == [T.DRESSER]
+    assert warnings == []
+
+
+def test_an_answer_that_places_nothing_is_asked_for_again(two_rooms):
+    nothing = FurnishPlan(rooms=[], notes="")
+    model = ScriptedModel(layout=[nothing, layout(item(T.DRESSER, wall=0, along=0.5))])
+
+    response = PlanService(model).furnish(single_floor(two_rooms))
+
+    assert [f.type for f in response.spec.levels[0].floor.fixtures] == [T.DRESSER]
+    assert model.feedback[0] is None
+    assert "r1, r2" in model.feedback[1].as_text()
+
+
+def test_furnishing_that_places_nothing_twice_is_an_error(two_rooms):
+    with pytest.raises(FurnishingError):
+        PlanService(ScriptedModel()).furnish(single_floor(two_rooms))
+
+
+def test_earlier_suggestions_do_not_hide_a_failed_attempt(two_rooms):
+    old = fixture("s1", T.PLANT, 2, 1.5, (0.5, 0.5), source=FixtureSource.SUGGESTED)
+
+    with pytest.raises(FurnishingError):
+        PlanService(ScriptedModel()).furnish(single_floor(furnished(two_rooms, old)))

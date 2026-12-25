@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from floorplan.building import BuildingReader
 from floorplan.config import Settings, get_settings
 from floorplan.errors import (
+    FurnishingError,
     InvalidImageError,
     JobNotFoundError,
     LevelNotFoundError,
@@ -94,6 +95,7 @@ def plan_not_found(_: Request, exc: PlanNotFoundError) -> JSONResponse:
 
 @app.exception_handler(ModelError)
 @app.exception_handler(PlanRejectedError)
+@app.exception_handler(FurnishingError)
 def unusable_plan(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=502, content={"detail": str(exc)})
 

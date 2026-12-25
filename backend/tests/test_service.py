@@ -34,9 +34,10 @@ class ScriptedModel:
             raise self.furniture
         return self.furniture
 
-    def furnish(self, rooms):
+    def furnish(self, rooms, feedback: Feedback | None = None):
         self.briefs.append(rooms)
-        return self.layout
+        self.feedback.append(feedback)
+        return self.layout.pop(0) if isinstance(self.layout, list) else self.layout
 
     def read_sheet(self, image: PreparedImage):
         return self.sheet

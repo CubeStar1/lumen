@@ -57,7 +57,7 @@ class FurnishItem(BaseModel):
 
 
 class RoomLayout(BaseModel):
-    room: str
+    room: str = Field(description="The room's id, copied exactly from the list, such as r1.")
     items: list[FurnishItem]
 
 
@@ -120,13 +120,14 @@ def furnish(
     floor: FloorSpec, shells: list[Shell], plan: FurnishPlan
 ) -> tuple[FloorSpec, list[str]]:
     """The floor with the plan's pieces placed in its empty rooms."""
-    by_id = {shell.room.id: shell for shell in shells}
+    waiting = list(shells)
     taken = {f.id for f in floor.fixtures}
     fixtures = list(floor.fixtures)
     warnings: list[str] = []
     for layout in plan.rooms:
-        shell = by_id.pop(layout.room, None)
+        shell = _claim(waiting, layout.room)
         if shell is None:
+            warnings.append(f"Furniture was suggested for an unknown room, {layout.room}.")
             continue
         solver = _RoomSolver(shell)
         for item in layout.items:
@@ -139,6 +140,18 @@ def furnish(
             names = ", ".join(t.replace("_", " ") for t in solver.left_out)
             warnings.append(f"{shell.room.name}: no space for {names}.")
     return floor.model_copy(update={"fixtures": fixtures}), warnings
+
+
+def _claim(waiting: list[Shell], label: str) -> Shell | None:
+    """Takes the room an answer refers to off the list. Models sometimes give its name instead of
+    its id."""
+    wanted = label.strip().casefold()
+    for key in ("id", "name"):
+        for shell in waiting:
+            if getattr(shell.room, key).strip().casefold() == wanted:
+                waiting.remove(shell)
+                return shell
+    return None
 
 
 def without_suggestions(floor: FloorSpec) -> FloorSpec:

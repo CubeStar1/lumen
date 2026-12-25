@@ -61,6 +61,16 @@ namespace FloorPlanViz.UI
             stage.ShowRoom(level, room);
         }
 
+        /// <summary>Lays a compass around the model, or takes it away when there is no bearing.</summary>
+        /// <param name="covered">How many points of the view are taken up by the controls below the model.</param>
+        public void ShowCompass(float? top, Vector2 centre, float covered)
+        {
+            if (top is { } bearing)
+                stage.ShowCompass(bearing, centre, covered / Mathf.Max(1f, Area.rect.height));
+            else
+                stage.HideCompass();
+        }
+
         public void ShowWhole() => stage.ResetView();
 
         RectTransform Area => (RectTransform)transform;

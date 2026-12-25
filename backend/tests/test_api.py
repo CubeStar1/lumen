@@ -255,3 +255,15 @@ def test_a_floor_job_takes_one_image(client):
 
 def test_unknown_job_is_not_found(client):
     assert client.get("/jobs/0123456789ab").status_code == 404
+
+
+def test_a_plan_is_checked_once_its_direction_is_set(client):
+    url = f"/plans/{upload(client)['id']}"
+
+    assert client.get(f"{url}/vastu").json()["top"] is None
+    report = client.put(f"{url}/orientation", json={"top": 86.5}).json()
+
+    assert report["top"] == 86.5
+    assert client.get(f"{url}/vastu").json() == report
+    assert client.get(url).json()["orientation"]["top"] == 86.5
+    assert client.put(f"{url}/orientation", json={"top": 400}).status_code == 422

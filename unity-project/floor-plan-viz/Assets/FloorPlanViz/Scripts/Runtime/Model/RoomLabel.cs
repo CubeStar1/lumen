@@ -1,4 +1,5 @@
 using System.Globalization;
+using FloorPlanViz.Data;
 using TMPro;
 using UnityEngine;
 
@@ -17,6 +18,9 @@ namespace FloorPlanViz.Model
         /// <summary>The camera to face, or null for the main one.</summary>
         public Camera Viewer { private get; set; }
 
+        /// <summary>The room it names.</summary>
+        public RoomData Room { get; private set; }
+
         TextMeshPro text;
         MeshRenderer lettering;
 
@@ -26,10 +30,17 @@ namespace FloorPlanViz.Model
             lettering = GetComponent<MeshRenderer>();
         }
 
-        public void Show(string name, float area, Vector3 localPosition)
+        public void Show(RoomData room)
         {
-            text.text = $"{TitleCase(name)}\n<size=70%><color=#6E6E73>{area:0.#} m²</color></size>";
-            transform.localPosition = localPosition;
+            Room = room;
+            transform.localPosition = room.Centroid.ToWorld();
+            Write(null);
+        }
+
+        /// <summary>Puts other words on the card, or the room's name and area when there are none.</summary>
+        public void Write(string words)
+        {
+            text.text = words ?? $"{TitleCase(Room.Name)}\n<size=70%><color=#6E6E73>{Room.Area:0.#} m²</color></size>";
             text.ForceMeshUpdate();
             background.size = (Vector2)text.textBounds.size + padding;
             background.transform.localPosition = new Vector3(text.textBounds.center.x, text.textBounds.center.y, 0.01f);

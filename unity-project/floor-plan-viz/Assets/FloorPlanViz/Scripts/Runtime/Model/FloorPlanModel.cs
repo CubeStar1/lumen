@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using FloorPlanViz.Data;
@@ -47,6 +48,7 @@ namespace FloorPlanViz.Model
         bool exploded;
         int visibleLevels;
         bool roofWanted;
+        bool isAnnotated;
 
         public BuildingGeometry Geometry { get; private set; }
 
@@ -190,6 +192,23 @@ namespace FloorPlanViz.Model
             set => parts.Labels.gameObject.SetActive(value);
         }
 
+        /// <summary>
+        /// Writes something else on the labels of the highest level in view, and leaves out rooms with nothing to say. Null puts the names back.
+        /// </summary>
+        public void Annotate(Func<LevelGeometry, RoomData, string> words)
+        {
+            isAnnotated = words != null;
+            for (var i = 0; i < Levels.Count; i++)
+            foreach (var label in parts.LabelGroups[i].Root.GetComponentsInChildren<RoomLabel>(true))
+            {
+                var note = words?.Invoke(Levels[i], label.Room);
+                label.gameObject.SetActive(!isAnnotated || note != null);
+                if (label.gameObject.activeSelf)
+                    label.Write(note);
+            }
+            Apply();
+        }
+
         public bool BaseVisible
         {
             set
@@ -231,7 +250,7 @@ namespace FloorPlanViz.Model
                 parts.Levels[i].gameObject.SetActive(shown);
                 var group = parts.LabelGroups[i];
                 group.Root.localPosition = Vector3.up * (group.Elevation + lift + (labelHeight ?? group.DefaultHeight));
-                group.Root.gameObject.SetActive(shown);
+                group.Root.gameObject.SetActive(shown && (!isAnnotated || i == visibleLevels - 1));
             }
             parts.Roof.SetActive(roofWanted && visibleLevels == Levels.Count);
             parts.Light.SetLevelHeights(heights);

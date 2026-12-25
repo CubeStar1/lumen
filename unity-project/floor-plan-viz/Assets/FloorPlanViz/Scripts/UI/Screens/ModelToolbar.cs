@@ -11,15 +11,31 @@ namespace FloorPlanViz.UI
         [SerializeField] ToolbarButton furnitureButton;
         [SerializeField] ToolbarButton labelsButton;
         [SerializeField] ToolbarButton spreadButton;
+        [SerializeField] ToolbarButton vastuButton;
         [SerializeField] ToolbarButton resetButton;
 
         bool hasRoof;
         bool hasFurniture = true;
         bool hasLabels;
         bool isSpread;
+        bool showsVastu;
+        bool isForModel = true;
+        FloorPlanModel dressed;
 
         public event Action Changed;
         public event Action ResetRequested;
+        public event Action VastuToggled;
+
+        /// <summary>Whether the plan is being looked at through Vastu.</summary>
+        public bool ShowsVastu
+        {
+            get => showsVastu;
+            set
+            {
+                showsVastu = value;
+                Refresh();
+            }
+        }
 
         void Awake()
         {
@@ -27,6 +43,7 @@ namespace FloorPlanViz.UI
             furnitureButton.Clicked += () => Set(ref hasFurniture);
             labelsButton.Clicked += () => Set(ref hasLabels);
             spreadButton.Clicked += () => Set(ref isSpread);
+            vastuButton.Clicked += () => VastuToggled?.Invoke();
             resetButton.Clicked += () => ResetRequested?.Invoke();
             resetButton.Set(Icons.RestartAlt, "Reset", false);
             Refresh();
@@ -45,19 +62,32 @@ namespace FloorPlanViz.UI
             Changed?.Invoke();
         }
 
-        /// <summary>Shows the model as the switches say. A room can't be seen under a roof, so one that is picked out does without.</summary>
+        /// <summary>Shows the model as the switches say. A room can't be seen under a roof, so one that is picked out does without. Vastu's verdicts are the labels while it is on show.</summary>
         public void Apply(FloorPlanModel model, bool isRoomPicked)
         {
-            furnitureButton.gameObject.SetActive(model.HasFurniture);
-            spreadButton.gameObject.SetActive(model.Levels.Count > 1);
+            dressed = model;
+            Arrange(isForModel);
             model.RoofVisible = hasRoof && !isRoomPicked;
             model.FurnitureVisible = hasFurniture;
-            model.LabelsVisible = hasLabels;
+            model.LabelsVisible = showsVastu ? !isRoomPicked : hasLabels;
             model.Exploded = isSpread;
+        }
+
+        /// <summary>Leaves out the switches that have nothing to act on: on the floor plan, all those for the model.</summary>
+        public void Arrange(bool forModel)
+        {
+            isForModel = forModel;
+            roofButton.gameObject.SetActive(forModel);
+            furnitureButton.gameObject.SetActive(forModel && dressed != null && dressed.HasFurniture);
+            labelsButton.gameObject.SetActive(forModel && !showsVastu);
+            spreadButton.gameObject.SetActive(forModel && dressed != null && dressed.Levels.Count > 1);
+            resetButton.gameObject.SetActive(forModel);
         }
 
         void Refresh()
         {
+            vastuButton.Set(Icons.Explore, "Vastu", showsVastu);
+            Arrange(isForModel);
             roofButton.Set(Icons.Roofing, "Roof", hasRoof);
             furnitureButton.Set(Icons.Weekend, "Furniture", hasFurniture);
             labelsButton.Set(Icons.Label, "Labels", hasLabels);

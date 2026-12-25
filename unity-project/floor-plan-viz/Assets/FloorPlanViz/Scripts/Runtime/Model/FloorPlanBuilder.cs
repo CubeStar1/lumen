@@ -168,7 +168,7 @@ namespace FloorPlanViz.Model
             var defaultHeight = level.Height + LabelLift;
             group.localPosition = Vector3.up * (level.Elevation + defaultHeight);
             foreach (var room in level.Rooms)
-                Instantiate(labelPrefab, group).Show(room.Name, room.Area, room.Centroid.ToWorld());
+                Instantiate(labelPrefab, group).Show(room);
             return new LabelGroup(group, level.Elevation, defaultHeight);
         }
 

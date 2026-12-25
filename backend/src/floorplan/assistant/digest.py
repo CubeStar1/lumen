@@ -12,6 +12,8 @@ from floorplan.geometry.openings import rooms_beside
 from floorplan.geometry.vec import Vec, sub, vec
 from floorplan.models import EXTERIOR, LevelSpec, OpeningType, Point, RoomSpec
 from floorplan.names import room_name
+from floorplan.vastu.report import check, zone_at
+from floorplan.vastu.rules import RULES
 
 OUTSIDE = "outside"
 PROBE = 0.35
@@ -150,6 +152,33 @@ def room_view(bench: Workbench, level: LevelSpec, room: RoomSpec) -> RoomView:
 
 
 FACINGS = ("right", "bottom", "left", "top")
+
+
+def vastu_view(bench: Workbench) -> str:
+    """The home as it is now against the rules of Vastu, and the rules themselves."""
+    report = check(bench.result().geometry, bench.orientation)
+    lines = []
+    if report.top is None:
+        lines.append(
+            "The compass direction of this home is not known yet, so nothing can be checked. The "
+            "user can set it with the Vastu button under the model."
+        )
+    else:
+        top, right = zone_at(report.top), zone_at((report.top + 90) % 360)
+        lines.append(f"The top of the drawing points {top.spoken}, its right {right.spoken}.")
+    for found in report.findings:
+        name = f"{found.level}:{found.room} {found.title}" if found.room else found.title
+        verb = "opens" if found.room is None else "is in the"
+        line = f"- {name} ({found.subject}) {verb} {found.zone_name}: {found.rating}."
+        if found.close_call is not None:
+            near = found.close_call
+            line += f" Only {near.degrees} degrees from the {near.name}, which is {near.rating}."
+        lines.append(line)
+    lines.append("Where things belong; any other direction is acceptable:")
+    for subject, rule in RULES.items():
+        good, poor = (", ".join(z.spoken for z in zones) for zones in (rule.good, rule.poor))
+        lines.append(f"- {subject}: best {good}; avoid {poor}.")
+    return "\n".join(lines)
 
 
 def beyond(level: LevelSpec, side: Side, along: float) -> tuple[str, str]:

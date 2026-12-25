@@ -38,6 +38,8 @@ The phone connects to `http://<laptop-lan-ip>:8000`.
 | `GET /plans/{id}/versions` | — | `VersionLog`: which version is on show, and each one's label and changes |
 | `GET /plans/{id}/versions/{n}` | — | `PlanResponse` |
 | `POST /plans/{id}/versions/{n}/restore`, `/plans/{id}/undo` | — | `PlanRecord` showing that version, or the one before |
+| `GET /plans/{id}/vastu` | – | `VastuReport`: the main door and rooms by Vastu, once the direction is set |
+| `PUT /plans/{id}/orientation` | `Orientation`: bearing of the drawing's top, main door, main bedroom | `VastuReport` |
 | `POST /plans/{id}/furnish` | `{ "level": 0 }` (null for every level), `"replace_suggested": false` | `PlanRecord` with its empty rooms furnished |
 | `DELETE /plans/{id}/suggestions` | — | `PlanRecord` without the suggested furniture |
 | `GET /plans/{id}/image`, `/thumbnail` | — | JPEG of the uploaded plan |

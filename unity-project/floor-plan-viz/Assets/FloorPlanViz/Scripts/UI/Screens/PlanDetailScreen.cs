@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using FloorPlanViz.Data;
 using FloorPlanViz.Model;
+using FloorPlanViz.Stage;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -19,6 +20,10 @@ namespace FloorPlanViz.UI
         const int AllLevels = -1;
 
         const float OutlineFade = 2.6f;
+        const float VerdictTint = 0.24f;
+
+        /// <summary>Between the home's farthest corner and the compass around it, in metres.</summary>
+        const float CompassClearance = 0.4f;
 
         static readonly string[] Views = { "3D", "Plan" };
         static readonly string[] ViewsWithOriginal = { "3D", "Plan", "Original" };
@@ -36,6 +41,9 @@ namespace FloorPlanViz.UI
         [SerializeField] UploadedPicture original;
         [SerializeField] OverviewPanel overview;
         [SerializeField] RoomPanel roomPanel;
+        [SerializeField] VastuPanel vastuPanel;
+        [SerializeField] FindingPanel findingPanel;
+        [SerializeField] CompassWheel wheel;
         [SerializeField] Button viewButton;
         [SerializeField] ChatView chat;
         [SerializeField] ChatPanel chatPanel;
@@ -57,6 +65,7 @@ namespace FloorPlanViz.UI
         int shownLevel;
         (int level, RoomData room)? picked;
         VersionLog versions;
+        VastuReport vastu;
         RowPool<ChatOption> ideas;
 
         public event Action BackRequested;
@@ -80,6 +89,15 @@ namespace FloorPlanViz.UI
         public event Action<ChatSummary> ChatPicked;
         public event Action<ChatSummary> ChatDeleteRequested;
 
+        /// <summary>Vastu's verdicts are wanted; they are given back with <see cref="ShowVastu"/>.</summary>
+        public event Action VastuRequested;
+
+        /// <summary>The direction the home lies in is to be set again.</summary>
+        public event Action DirectionRequested;
+
+        /// <summary>This room, as level and room id, is the main bedroom.</summary>
+        public event Action<string> MainBedroomChosen;
+
         /// <summary>The original drawing has been tapped, to be seen larger.</summary>
         public event Action<Texture> PictureOpened;
 
@@ -89,6 +107,16 @@ namespace FloorPlanViz.UI
         View Selected => (View)viewPicker.Selected;
 
         bool IsBuilding => levels.Count > 1;
+
+        /// <summary>How far the toolbar reaches up the picture.</summary>
+        float ToolbarTop
+        {
+            get
+            {
+                var bar = (RectTransform)toolbar.transform;
+                return bar.anchoredPosition.y + bar.rect.height * bar.localScale.y;
+            }
+        }
 
         /// <summary>The level on show, or the lowest while all of them are.</summary>
         int NearestLevel => Mathf.Max(shownLevel, 0);
@@ -105,6 +133,8 @@ namespace FloorPlanViz.UI
         /// <summary>Where the plan's picture sits on the page.</summary>
         public RectTransform PictureArea => (RectTransform)preview.transform;
 
+        public bool ShowsVastu => vastu != null;
+
         public bool ShowsModel => Selected == View.Model && preview.IsReady;
 
         void Awake()
@@ -117,6 +147,13 @@ namespace FloorPlanViz.UI
             original.Opened += picture => PictureOpened?.Invoke(picture);
             toolbar.Changed += DressModel;
             toolbar.ResetRequested += ShowWhole;
+            toolbar.VastuToggled += () =>
+            {
+                if (ShowsVastu)
+                    HideVastu();
+                else
+                    VastuRequested?.Invoke();
+            };
             preview.Built += OnBuilt;
             preview.Tapped += Pick;
             preview.DoubleTapped += ShowWhole;
@@ -126,6 +163,18 @@ namespace FloorPlanViz.UI
             overview.FurnitureMenuRequested += button => FurnitureMenuRequested?.Invoke(button);
             roomPanel.BackRequested += () => Pick(null);
             roomPanel.StepRequested += Step;
+
+            vastuPanel.CloseRequested += HideVastu;
+            vastuPanel.DirectionRequested += () => DirectionRequested?.Invoke();
+            vastuPanel.Picked += PickFinding;
+            findingPanel.BackRequested += () =>
+            {
+                findingPanel.SetVisible(false);
+                Pick(null);
+            };
+            findingPanel.DirectionRequested += () => DirectionRequested?.Invoke();
+            findingPanel.FixRequested += () => chat.Say(VastuStyle.Request(findingPanel.Finding));
+            findingPanel.MainBedroomChosen += () => MainBedroomChosen?.Invoke($"{findingPanel.Finding.Level}:{findingPanel.Finding.Room}");
 
             layout.Arranged += () =>
             {
@@ -165,6 +214,7 @@ namespace FloorPlanViz.UI
             cover.Picture = picture;
             toolbar.Restore();
             layout.LowerSheet();
+            ForgetVastu();
             Forget();
             chatPanel.Cut(false);
             chatsPanel.Cut(false);
@@ -187,7 +237,7 @@ namespace FloorPlanViz.UI
             if (same != null)
                 Pick((before.Value.level, same));
             else if (before != null)
-                roomPanel.SetVisible(false);
+                ShowPicked();
         }
 
         void Load(PlanDocument document, int level, bool isChange = false)
@@ -258,8 +308,121 @@ namespace FloorPlanViz.UI
                 Pick((level, room));
         }
 
-        /// <summary>A phone has no room for the model's toolbar beside a conversation.</summary>
-        void ShowToolbar() => toolbar.gameObject.SetActive(Selected == View.Model && !(layout.IsSheet && chatPanel.IsVisible));
+        /// <summary>Shows how the home fares by Vastu: over its details, on its rooms and with a compass around it.</summary>
+        public void ShowVastu(VastuReport report)
+        {
+            var isNew = vastu == null;
+            vastu = report;
+            toolbar.ShowsVastu = true;
+            if (Selected == View.Original)
+                viewPicker.Select((int)View.Model, notify: true);
+            if (isNew && chatPanel.IsVisible)
+                CloseChat();
+            vastuPanel.Show(report, Look);
+            DressPlan();
+            DressModel();
+            ShowSubject();
+            if (findingPanel.IsVisible && findingPanel.Finding.Room == null)
+                ShowFinding(report.Findings.FirstOrDefault(f => f.Room == null));
+            else
+                ShowPicked();
+        }
+
+        void HideVastu()
+        {
+            ForgetVastu();
+            vastuPanel.SetVisible(false);
+            findingPanel.SetVisible(false);
+            DressPlan();
+            DressModel();
+            ShowSubject();
+            ShowPicked();
+        }
+
+        void ForgetVastu()
+        {
+            vastu = null;
+            toolbar.ShowsVastu = false;
+            vastuPanel.Cut(false);
+            findingPanel.Cut(false);
+        }
+
+        /// <summary>The icon and name of a place in Vastu's list.</summary>
+        (string icon, string name) Look(VastuFinding finding)
+        {
+            var level = levels.FirstOrDefault(l => l.Index == finding.Level);
+            var room = level?.Rooms.FirstOrDefault(r => r.Id == finding.Room);
+            var isMain = finding.Room != null && $"{finding.Level}:{finding.Room}" == vastu.Bedroom;
+            var name = finding.Title + (isMain ? " · main" : "") + (IsBuilding && level != null && room != null ? $" · {level.Name}" : "");
+            return (isMain ? Icons.KingBed : room == null ? Icons.DoorFront : RoomStyle.Icon(room.Type), name);
+        }
+
+        void PickFinding(VastuFinding finding)
+        {
+            var level = levels.FindIndex(l => l.Index == finding.Level);
+            var room = level < 0 ? null : levels[level].Rooms.FirstOrDefault(r => r.Id == finding.Room);
+            if (room != null)
+                Pick((level, room));
+            else
+                ShowFinding(finding);
+        }
+
+        void ShowFinding(VastuFinding finding)
+        {
+            if (finding == null)
+            {
+                findingPanel.SetVisible(false);
+                return;
+            }
+            var (icon, name) = Look(finding);
+            findingPanel.Show(finding, icon, name);
+        }
+
+        /// <summary>Puts the details of the room that is picked out over the plan's own: Vastu's verdict if that is on show, else its figures.</summary>
+        void ShowPicked()
+        {
+            var finding = picked is { } room ? vastu?.Of(levels[room.level].Index, room.room.Id) : null;
+            ShowFinding(finding);
+            if (picked is { } pick && finding == null)
+                roomPanel.Show(pick.room, levels[pick.level], IsBuilding);
+            else
+                roomPanel.SetVisible(false);
+        }
+
+        /// <summary>Colours the floor plan by Vastu's verdicts, inside a compass.</summary>
+        void DressPlan()
+        {
+            if (vastu == null)
+            {
+                wheel.Hide();
+                outline.Verdicts = null;
+                outline.Surround = null;
+                return;
+            }
+            var level = levels[NearestLevel];
+            outline.Verdicts = level.Rooms.Select(room => (room, finding: vastu.Of(level.Index, room.Id))).Where(r => r.finding != null)
+                .ToDictionary(r => r.room, r => (Color.Lerp(Color.white, VastuStyle.Colour(r.finding.Rating), VerdictTint), VastuStyle.Capital(r.finding.ZoneName)));
+            var bounds = shown.Plan.Geometry.Bounds;
+            var centre = vastu.Centre.ToVector2();
+            var radius = CompassRing.Radius(bounds.Min.ToVector2(), bounds.Max.ToVector2(), centre) + CompassClearance;
+            outline.Surround = (centre, radius * (1f + CompassWheel.WidthShare) * (1f + CompassWheel.ArrowShare));
+            wheel.Show(vastu.Top.Value, centre, radius);
+        }
+
+        /// <summary>What the model's label says about a room while Vastu is on show.</summary>
+        string Note(LevelGeometry level, RoomData room)
+        {
+            var finding = vastu.Of(level.Index, room.Id);
+            return finding == null ? null
+                : $"<size=130%><size=240%><voffset=-0.09em><color=#{ColorUtility.ToHtmlStringRGB(VastuStyle.Colour(finding.Rating))}>•</color></voffset></size> {finding.Title} <color=#8A8A8E>{finding.Zone}</color></size>";
+        }
+
+        /// <summary>A phone has no room for the toolbar beside a conversation.</summary>
+        void ShowToolbar()
+        {
+            toolbar.gameObject.SetActive(Selected != View.Original && !(layout.IsSheet && chatPanel.IsVisible));
+            toolbar.Arrange(Selected == View.Model);
+        }
 
         void ShowIdeas() => ideasRow.SetActive(!chatPanel.IsVisible && !layout.IsSheet);
 
@@ -281,8 +444,8 @@ namespace FloorPlanViz.UI
             layout.IsChatting = false;
             layout.LowerSheet();
             ShowSubject();
-            if (picked is { } pick)
-                roomPanel.Show(pick.room, levels[pick.level], IsBuilding);
+            if (picked != null)
+                ShowPicked();
             else
                 roomPanel.SetVisible(false);
         }
@@ -298,7 +461,7 @@ namespace FloorPlanViz.UI
             else
                 composer.SetSubject(Icons.Layers, levels[shownLevel].Name, isRoom: false);
 
-            var texts = ChatIdeas.For(shown.Plan.Geometry, picked?.room);
+            var texts = vastu != null && picked == null ? ChatIdeas.ForVastu : ChatIdeas.For(shown.Plan.Geometry, picked?.room);
             chat.ShowIdeas(texts);
             ideas ??= new RowPool<ChatOption>(ideaTemplate);
             ideas.Show(texts, (row, text, _) => row.Bind(text, true, chat.Say));
@@ -335,6 +498,7 @@ namespace FloorPlanViz.UI
                 Pick(null);
             var first = NearestLevel;
             outline.SetGeometry(levels[first], shown.Plan.Geometry.Bounds);
+            DressPlan();
             overview.Show(shown, ShownLevels(), IsBuilding);
             if (shown.HasImage)
                 PointToOriginal(shown.Id, shown.HasLevelImages ? levels[first].Index : null);
@@ -362,6 +526,8 @@ namespace FloorPlanViz.UI
                 return;
             toolbar.Apply(preview.Model, picked != null);
             preview.Model.VisibleUpTo = picked?.level ?? (shownLevel == AllLevels ? levels.Count - 1 : shownLevel);
+            preview.Model.Annotate(vastu == null ? null : Note);
+            preview.ShowCompass(vastu?.Top, vastu?.Centre.ToVector2() ?? Vector2.zero, ToolbarTop);
         }
 
         void ShowWhole()
@@ -392,10 +558,7 @@ namespace FloorPlanViz.UI
                 layout.LowerSheet();
             if (chatPanel.IsVisible)
                 return;
-            if (choice is { } room)
-                roomPanel.Show(room.room, levels[room.level], IsBuilding);
-            else
-                roomPanel.SetVisible(false);
+            ShowPicked();
         }
 
         /// <summary>Goes along the list of rooms, round from the last to the first.</summary>

@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field
 
-from floorplan.assistant.digest import beyond, room_view
+from floorplan.assistant.digest import beyond, room_view, vastu_view
 from floorplan.assistant.workbench import ToolError, Workbench, listed, ref
 from floorplan.furniture.furnish import Beside, FurnishItem
 from floorplan.geometry.build import build_walls
@@ -63,6 +63,20 @@ class LookAtRoom(Tool):
 
     def run(self, bench: Workbench) -> str:
         return room_view(bench, *bench.room(self.room)).model_dump_json()
+
+
+class CheckVastu(Tool):
+    """Checks the home against Vastu Shastra: the compass direction the main door opens to and each
+    room lies in, whether that is good, fair or poor, and where each kind of room belongs. Use it
+    for anything about Vastu or compass directions, and again after changing rooms for Vastu."""
+
+    name = "check_vastu"
+
+    def titles(self, bench: Workbench) -> Titles:
+        return "Checking Vastu", "Checked Vastu"
+
+    def run(self, bench: Workbench) -> str:
+        return vastu_view(bench)
 
 
 class Placement(BaseModel):
@@ -380,6 +394,7 @@ class AskUser(Tool):
 
 TOOLS: list[type[Tool]] = [
     LookAtRoom,
+    CheckVastu,
     AddFurniture,
     MoveFurniture,
     RemoveFurniture,

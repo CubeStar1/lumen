@@ -575,7 +575,7 @@ PlayerSettings:
   logObjCUncaughtExceptions: 1
   enableCrashReportAPI: 0
   cameraUsageDescription: The camera shows your floor plan model in augmented reality.
-  locationUsageDescription: 
+  locationUsageDescription: The compass shows which way your home faces, for Vastu.
   microphoneUsageDescription: 
   bluetoothUsageDescription: 
   macOSTargetOSVersion: 12.0

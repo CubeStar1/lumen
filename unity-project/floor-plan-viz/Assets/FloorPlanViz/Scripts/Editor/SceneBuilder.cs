@@ -109,6 +109,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(viewMode, "surroundings", surroundings);
             SerializedWiring.Set(viewMode, "reflections", new GameObject("RoomReflections").AddComponent<RoomReflections>());
             app.AddComponent<FrameRateGuard>();
+            var compass = VastuBuilder.Direction(overlays);
             var settingsSheet = OverlayBuilder.Settings(overlays);
             var menu = OverlayBuilder.Menu(overlays);
             var promptDialog = OverlayBuilder.Prompt(overlays);
@@ -147,9 +148,10 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(flow, "menu", menu);
             SerializedWiring.Set(flow, "promptDialog", promptDialog);
             SerializedWiring.Set(flow, "pictureViewer", pictureViewer);
+            SerializedWiring.Set(flow, "compass", compass);
             SerializedWiring.Set(flow, "toast", toast);
 
-            foreach (var hidden in new AppScreen[] { detail, hud, settingsSheet, menu, promptDialog, pictureViewer, generation, processing, toast })
+            foreach (var hidden in new AppScreen[] { detail, hud, compass, settingsSheet, menu, promptDialog, pictureViewer, generation, processing, toast })
                 hidden.gameObject.SetActive(false);
 
             EditorSceneManager.SaveScene(scene, ProjectPaths.MainScene);

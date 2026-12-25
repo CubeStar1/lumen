@@ -1,5 +1,8 @@
+using System.Linq;
+using FloorPlanViz.Geometry;
 using FloorPlanViz.Model;
 using FloorPlanViz.Stage;
+using TMPro;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -24,7 +27,9 @@ namespace FloorPlanViz.Editor
 
             SerializedWiring.Set(stage, "builder", builder);
             SerializedWiring.Set(stage, "scenery", scenery);
-            SerializedWiring.Set(stage, "stageCamera", AddCamera(scenery.transform));
+            var camera = AddCamera(scenery.transform);
+            SerializedWiring.Set(stage, "stageCamera", camera);
+            SerializedWiring.Set(stage, "compass", AddCompass(scenery.transform, camera.transform));
             SerializedWiring.Set(stage, "relief", AddRelief(scenery.transform));
             SerializedWiring.Set(stage, "grid", AddGrid(scenery.transform));
             SerializedWiring.Set(stage, "dust", AddDust(scenery.transform));
@@ -44,6 +49,41 @@ namespace FloorPlanViz.Editor
             view.farClipPlane = 30f;
             view.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             return camera.GetComponent<StageCamera>();
+        }
+
+        static CompassRing AddCompass(Transform parent, Transform viewer)
+        {
+            var ring = new GameObject("Compass", typeof(CompassRing));
+            ring.transform.SetParent(parent, false);
+            var renderer = ring.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = MaterialFactory.Flat("Stage_Compass");
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            var letters = Enumerable.Range(0, Bearing.Sectors).Select(i => AddLetter(ring.transform, i)).ToArray();
+            var component = ring.GetComponent<CompassRing>();
+            SerializedWiring.Set(component, "letters", letters);
+            SerializedWiring.Set(component, "major", UI.Theme.Brand);
+            SerializedWiring.Set(component, "minor", UI.Theme.Hex(0x2A3A54));
+            SerializedWiring.Set(component, "north", UI.Theme.Red);
+            SerializedWiring.Set(component, "spoke", UI.Theme.WithAlpha(UI.Theme.Brand, 0.2f));
+            SerializedWiring.Set(component, "viewer", viewer);
+            ring.SetActive(false);
+            return component;
+        }
+
+        static TextMeshPro AddLetter(Transform ring, int sector)
+        {
+            var letter = new GameObject(Bearing.Letter(sector)).AddComponent<TextMeshPro>();
+            letter.transform.SetParent(ring, false);
+            letter.font = FontFactory.Text();
+            letter.text = Bearing.Letter(sector);
+            letter.fontWeight = FontWeight.SemiBold;
+            letter.alignment = TextAlignmentOptions.Center;
+            letter.textWrappingMode = TextWrappingModes.NoWrap;
+            letter.color = sector == 0 ? UI.Theme.Hex(0xFF7A70) : Color.white;
+            letter.rectTransform.sizeDelta = new Vector2(4f, 2f);
+            letter.sortingOrder = 1;
+            letter.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+            return letter;
         }
 
         static PlanRelief AddRelief(Transform parent)

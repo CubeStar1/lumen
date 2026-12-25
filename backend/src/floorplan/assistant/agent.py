@@ -13,7 +13,7 @@ from floorplan.assistant.workbench import ToolError, Workbench
 from floorplan.errors import FloorPlanError
 from floorplan.llm.dialogue import ModelReply, ToolCall, ToolSpec
 from floorplan.llm.prompts import ASSISTANT_INSTRUCTIONS
-from floorplan.models import PlanResponse
+from floorplan.models import Orientation, PlanResponse
 from floorplan.service import PlanService
 from floorplan.versions import VersionLog
 
@@ -52,11 +52,16 @@ class Assistant:
         self._service = service
 
     def answer(
-        self, plan: PlanResponse, history: Sequence[Message], log: VersionLog, report: Reporter
+        self,
+        plan: PlanResponse,
+        history: Sequence[Message],
+        log: VersionLog,
+        report: Reporter,
+        orientation: Orientation | None = None,
     ) -> PlanResponse | None:
         """Answers the last message of `history`. Returns the changed plan, or None if it is
         still the same."""
-        bench = Workbench(self._service, plan)
+        bench = Workbench(self._service, plan, orientation)
         transcript = _transcript(history, log)
         transcript.insert(-1, _said("user", f"The plan as it is now:\n{overview(bench)}"))
         for round_number in range(1, MAX_ROUNDS + 1):

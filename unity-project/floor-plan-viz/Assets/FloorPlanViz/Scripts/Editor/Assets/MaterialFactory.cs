@@ -112,6 +112,9 @@ namespace FloorPlanViz.Editor
         /// <summary>A material for one of the generation scene's own shaders, which carry their settings as defaults.</summary>
         public static Material Stage(string shader) => Save(Load($"Stage_{shader}", $"FloorPlanViz/Stage/{shader}"));
 
+        /// <summary>Draws a mesh in the colours of its vertices, without light.</summary>
+        public static Material Flat(string name) => Save(Load(name, "Sprites/Default"));
+
         public static Material Unlit(string name, Color colour, Texture2D texture, float tiling = 1f)
         {
             var material = Load(name, UnlitShader);

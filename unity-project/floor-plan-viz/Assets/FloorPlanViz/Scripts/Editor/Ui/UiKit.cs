@@ -227,6 +227,15 @@ namespace FloorPlanViz.Editor
             return text;
         }
 
+        /// <summary>A line or two in the typeface of the app's name.</summary>
+        public static TMP_Text Serif(string name, Transform parent, float size, Color colour)
+        {
+            var text = Label(name, parent, "", TextStyle.LargeTitle, colour, TextAlignmentOptions.Center);
+            text.font = assets.BrandFont;
+            (text.fontSize, text.fontWeight, text.characterSpacing) = (size, FontWeight.Regular, -1f);
+            return text;
+        }
+
         /// <summary>The app's name in its own typeface.</summary>
         public static TMP_Text Wordmark(Transform parent, float size)
         {

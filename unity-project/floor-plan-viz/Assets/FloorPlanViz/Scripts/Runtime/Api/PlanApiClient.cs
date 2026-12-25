@@ -120,6 +120,14 @@ namespace FloorPlanViz.Api
         public Awaitable<SavedPlan> UndoAsync(string id, CancellationToken cancellation) =>
             SendAsync<SavedPlan>(Empty($"/plans/{id}/undo"), cancellation, QuickTimeoutSeconds);
 
+        /// <summary>How the plan fares by Vastu, if it is known which way it lies.</summary>
+        public Awaitable<VastuReport> VastuAsync(string id, CancellationToken cancellation) =>
+            SendAsync<VastuReport>(UnityWebRequest.Get(Url($"/plans/{id}/vastu")), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>Notes which way a home lies, and says how it fares.</summary>
+        public Awaitable<VastuReport> OrientAsync(string id, Orientation orientation, CancellationToken cancellation) =>
+            SendAsync<VastuReport>(Json("PUT", $"/plans/{id}/orientation", orientation), cancellation, QuickTimeoutSeconds);
+
         /// <summary>Asks the server to suggest furniture for the empty rooms of a level, or of every level.</summary>
         public Awaitable<SavedPlan> FurnishAsync(string id, int? level, CancellationToken cancellation) =>
             SendAsync<SavedPlan>(Json("POST", $"/plans/{id}/furnish", new FurnishRequest { Level = level }), cancellation);

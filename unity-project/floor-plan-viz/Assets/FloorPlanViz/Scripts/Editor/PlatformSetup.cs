@@ -39,6 +39,7 @@ namespace FloorPlanViz.Editor
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.iOS.targetOSVersionString = MinimumIosVersion;
             PlayerSettings.iOS.cameraUsageDescription = "The camera shows your floor plan model in augmented reality.";
+            PlayerSettings.iOS.locationUsageDescription = "The compass shows which way your home faces, for Vastu.";
             PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = true;

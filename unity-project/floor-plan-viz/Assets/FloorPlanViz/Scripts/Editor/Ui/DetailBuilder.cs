@@ -42,6 +42,8 @@ namespace FloorPlanViz.Editor
             content.gameObject.AddComponent<KeyboardAvoider>();
             var (overview, overviewBody, slot) = BuildOverview(content, layout);
             var (room, roomBody, roomBacking) = BuildRoom(content, layout);
+            var (vastu, vastuBody, vastuBacking) = VastuBuilder.Panel(content, layout);
+            var (finding, findingBody, findingBacking) = VastuBuilder.FindingDetail(content, layout);
             var (chat, log, chatBody, chatBacking) = BuildChat(content, layout);
             var (chats, chatsBody, chatsBacking) = BuildChats(content, layout);
             var (versions, versionsBody, versionsBacking) = BuildVersions(content, layout);
@@ -57,16 +59,19 @@ namespace FloorPlanViz.Editor
 
             SerializedWiring.Set(layout, "stage", stageArea);
             SerializedWiring.Set(layout, "panel", panel);
-            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, chatBody, chatsBody, versionsBody });
+            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, vastuBody, findingBody, chatBody, chatsBody, versionsBody });
             SerializedWiring.Set(layout, "overviewBody", overviewBody);
             SerializedWiring.Set(layout, "dock", dock);
             SerializedWiring.Set(layout, "stageControls", controls);
-            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, chatBacking, chatsBacking, versionsBacking });
-            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, chat.transform, chats.transform, versions.transform }.Select(Grabber).ToArray());
+            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, vastuBacking, findingBacking, chatBacking, chatsBacking, versionsBacking });
+            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, vastu.transform, finding.transform, chat.transform, chats.transform, versions.transform }
+                .Select(Grabber).ToArray());
 
             SerializedWiring.Set(screen, "layout", layout);
             SerializedWiring.Set(screen, "overview", overview);
             SerializedWiring.Set(screen, "roomPanel", room);
+            SerializedWiring.Set(screen, "vastuPanel", vastu);
+            SerializedWiring.Set(screen, "findingPanel", finding);
             SerializedWiring.Set(screen, "viewButton", view);
             SerializedWiring.Set(screen, "chat", conversation);
             SerializedWiring.Set(screen, "chatPanel", chat);
@@ -141,7 +146,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <param name="place">How many buttons it stands in from the edge.</param>
-        static Button HeaderButton(string name, Transform header, string glyph, float iconSize, bool isLeft, int place = 0)
+        internal static Button HeaderButton(string name, Transform header, string glyph, float iconSize, bool isLeft, int place = 0)
         {
             var side = new Vector2(isLeft ? 0f : 1f, 0.5f);
             var button = IconButton(name, header, glyph, 40f, iconSize, Theme.Accent, Theme.Background);
@@ -150,7 +155,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A panel's name between its header's buttons. Returns the line under it.</summary>
-        static TMP_Text HeaderTitle(Transform header, string title, int buttons = 1)
+        internal static TMP_Text HeaderTitle(Transform header, string title, int buttons = 1)
         {
             var copy = Stretch(Node("Copy", header), PanelSide + 52f, 0f, PanelSide + 4f + buttons * 48f, 8f);
             Column(copy, Pad(0), 0f, TextAnchor.MiddleLeft);
@@ -233,6 +238,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "toolbar", toolbar);
             SerializedWiring.Set(screen, "cover", cover);
             SerializedWiring.Set(screen, "outline", outline);
+            SerializedWiring.Set(screen, "wheel", VastuBuilder.Wheel(outline));
             SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
             SerializedWiring.Set(screen, "original", original);
             SerializedWiring.Set(screen, "compareBar", CompareBar(area));
@@ -262,12 +268,13 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(toolbar, "furnitureButton", ToolbarItem(bar, "Furniture", onGlass: false));
             SerializedWiring.Set(toolbar, "labelsButton", ToolbarItem(bar, "Labels", onGlass: false));
             SerializedWiring.Set(toolbar, "spreadButton", ToolbarItem(bar, "Spread", onGlass: false));
+            SerializedWiring.Set(toolbar, "vastuButton", ToolbarItem(bar, "Vastu", onGlass: false));
             SerializedWiring.Set(toolbar, "resetButton", ToolbarItem(bar, "Reset", onGlass: false));
             return toolbar;
         }
 
         /// <summary>The panel's white surface, on to the edges of the screen. Its rounded corners show only where it is a sheet.</summary>
-        static RectTransform Backing(Transform panel)
+        internal static RectTransform Backing(Transform panel)
         {
             var back = Stretch(Node("Back", panel), bottom: -Overhang);
             Fill(back, Theme.Surface, SheetRadius).raycastTarget = true;
@@ -282,7 +289,7 @@ namespace FloorPlanViz.Editor
             return grabber.gameObject;
         }
 
-        static RectTransform Header(Transform parent, DetailLayout layout)
+        internal static RectTransform Header(Transform parent, DetailLayout layout)
         {
             var header = Place(Node("Header", parent), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, HeaderHeight));
             HitArea(header);
@@ -291,7 +298,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A scrolling column that is cut off at the panel's edges.</summary>
-        static (RectTransform body, MomentumScroll scroll, RectTransform content) Body(Transform parent)
+        internal static (RectTransform body, MomentumScroll scroll, RectTransform content) Body(Transform parent)
         {
             var body = Stretch(Node("Body", parent), top: HeaderHeight);
             var side = (int)PanelSide;
@@ -453,7 +460,7 @@ namespace FloorPlanViz.Editor
             return value;
         }
 
-        static (Image badge, TMP_Text icon) RoomBadge(Transform parent, float size, float iconSize, float radius)
+        internal static (Image badge, TMP_Text icon) RoomBadge(Transform parent, float size, float iconSize, float radius)
         {
             var badge = Node("Badge", parent);
             Size(badge, width: size, height: size);

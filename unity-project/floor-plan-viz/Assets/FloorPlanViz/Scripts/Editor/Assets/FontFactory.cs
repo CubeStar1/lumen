@@ -13,6 +13,8 @@ namespace FloorPlanViz.Editor
     {
         const string Common = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×²–—…’‘“”•°→";
 
+        const string Letters = " ?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
         public static TMP_FontAsset Text()
         {
             var regular = Create("Inter-Regular", 90, 1024);
@@ -24,7 +26,7 @@ namespace FloorPlanViz.Editor
             return regular;
         }
 
-        public static TMP_FontAsset Brand() => Create("InstrumentSerif-Regular", 128, 512, Theme.AppName);
+        public static TMP_FontAsset Brand() => Create("InstrumentSerif-Regular", 128, 512, Letters);
 
         public static TMP_FontAsset Icons()
         {

@@ -15,7 +15,14 @@ from floorplan.errors import (
     PlanNotFoundError,
 )
 from floorplan.legacy import upgrade_record
-from floorplan.models import BuildingKind, PlanRecord, PlanResponse, PlanSummary, RoomType
+from floorplan.models import (
+    BuildingKind,
+    Orientation,
+    PlanRecord,
+    PlanResponse,
+    PlanSummary,
+    RoomType,
+)
 from floorplan.versions import PlanVersions, VersionLog, write_json
 
 RECORD = "record.json"
@@ -154,7 +161,11 @@ class PlanStore:
 
     def _show(self, current: PlanRecord, plan: PlanResponse, log: VersionLog) -> PlanRecord:
         record = _with_plan(current, plan).model_copy(
-            update={"version": log.current, "can_undo": log.parent is not None}
+            update={
+                "version": log.current,
+                "can_undo": log.parent is not None,
+                "orientation": current.orientation,
+            }
         )
         write_json(self._folder(current.id) / RECORD, record)
         return record
@@ -165,6 +176,10 @@ class PlanStore:
     def rename(self, plan_id: str, name: str) -> PlanRecord:
         """Changes the name only: the plan itself is no newer, so it keeps its place in the list."""
         return self._update(plan_id, lambda r: r.model_copy(update={"name": name.strip()}))
+
+    def orient(self, plan_id: str, orientation: Orientation) -> PlanRecord:
+        """Notes how the home lies on the compass, which holds for every version of the plan."""
+        return self._update(plan_id, lambda r: r.model_copy(update={"orientation": orientation}))
 
     def delete(self, plan_id: str) -> None:
         with self._lock:

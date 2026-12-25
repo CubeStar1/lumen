@@ -38,7 +38,8 @@ namespace FloorPlanViz.UI
                 var size = corners.Aggregate(Vector2.Max) - corners.Aggregate(Vector2.Min) - Vector2.one * Inset * 2f;
                 label.rectTransform.anchoredPosition = outline.Locate(room.Centroid.ToVector2());
                 label.rectTransform.sizeDelta = size;
-                label.text = size.y >= AreaHeight ? $"{RoomLabel.TitleCase(room.Name)}\n<size=85%><color=#6E6E73>{Format.Area(room.Area)}" : RoomLabel.TitleCase(room.Name);
+                var detail = outline.Verdicts != null && outline.Verdicts.TryGetValue(room, out var verdict) ? verdict.words : Format.Area(room.Area);
+                label.text = size.y >= AreaHeight ? $"{RoomLabel.TitleCase(room.Name)}\n<size=85%><color=#6E6E73>{detail}" : RoomLabel.TitleCase(room.Name);
                 label.enabled = size.y >= MinHeight && label.GetPreferredValues(label.text, float.MaxValue, float.MaxValue).x <= size.x;
                 label.alpha = outline.Highlighted == null || ReferenceEquals(room, outline.Highlighted) ? 1f : UnpickedAlpha;
             });

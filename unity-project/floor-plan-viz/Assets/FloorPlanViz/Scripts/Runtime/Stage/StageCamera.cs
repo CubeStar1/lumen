@@ -6,7 +6,9 @@ namespace FloorPlanViz.Stage
     [RequireComponent(typeof(Camera))]
     public sealed class StageCamera : MonoBehaviour
     {
-        const float SubjectRadius = 0.62f;
+        /// <summary>How much around the middle is in view when not zoomed.</summary>
+        public const float SubjectRadius = 0.62f;
+
         const float Glide = 2.6f;
         const float SpinFriction = 2.4f;
         const float LowestPitch = 12f;

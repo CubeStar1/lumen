@@ -42,6 +42,7 @@ from floorplan.jobs import Job, JobBoard, JobProgress
 from floorplan.llm.client import OpenAIPlanModel
 from floorplan.models import (
     FurnishRequest,
+    Orientation,
     PlanRecord,
     PlanResponse,
     PlanSummary,
@@ -50,6 +51,7 @@ from floorplan.models import (
 )
 from floorplan.service import PlanService, clear_suggestions, from_spec
 from floorplan.store import PlanStore
+from floorplan.vastu.report import VastuReport, check
 from floorplan.versions import VersionLog
 
 app = FastAPI(title="Floor Plan API")
@@ -286,6 +288,19 @@ def get_version(plan_id: PlanId, version: int, store: StoreDep) -> PlanResponse:
 @app.post("/plans/{plan_id}/versions/{version}/restore")
 def restore_version(plan_id: PlanId, version: int, store: StoreDep) -> PlanRecord:
     return store.restore(plan_id, version)
+
+
+@app.get("/plans/{plan_id}/vastu")
+def get_vastu(plan_id: PlanId, store: StoreDep) -> VastuReport:
+    """How the plan's main door and rooms fare by Vastu, once its direction is known."""
+    record = store.get(plan_id)
+    return check(record.plan.geometry, record.orientation)
+
+
+@app.put("/plans/{plan_id}/orientation")
+def orient_plan(plan_id: PlanId, orientation: Orientation, store: StoreDep) -> VastuReport:
+    record = store.orient(plan_id, orientation)
+    return check(record.plan.geometry, record.orientation)
 
 
 @app.post("/plans/{plan_id}/furnish")

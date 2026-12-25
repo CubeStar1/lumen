@@ -3,6 +3,20 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V14: Vastu (2026-12-25)
+
+- The Vastu button under the model checks the main door and rooms against Vastu. The direction is set once per plan,
+  by pointing the device out of the main door or by turning a dial by hand, and is kept through every version.
+- **Rules:** `backend/src/floorplan/vastu/rules.py`, one line per kind of room. Any direction not listed is acceptable.
+  `report.py` finds the entrances, guesses the main door and main bedroom (both can be changed) and rates each place.
+  It is all fixed rules: no model calls. A room within 8 degrees of a different verdict is flagged as a close call.
+- **Routes:** `GET /plans/{id}/vastu`, `PUT /plans/{id}/orientation`. The bearing stored is that of the drawing's top.
+- **App:** `UI/Vastu/` (panels, wheel, compass screen), `UI/Flow/VastuFlow`, `Runtime/Stage/CompassRing`,
+  `Runtime/Sensors/CompassSensor`. The assistant has a `check_vastu` tool that sees its own unsaved changes.
+- **Gotcha:** the Input System has no compass on iOS, so `Plugins/iOS/LumenCompass.mm` reads it from Core Location.
+  Magnetic headings need no permission. In the Editor, set `CompassSensor.Simulated` to try the live screen.
+- **Not tested yet:** the real compass on a device, and `check_vastu` with the real model.
+
 ## V13: Lumen, the assistant (2026-12-25)
 
 "Edit with AI" was one instruction in a sheet. It is now a conversation about the plan, on its page and in AR.

@@ -36,6 +36,7 @@ namespace FloorPlanViz.UI
         [SerializeField] PopoverMenu menu;
         [SerializeField] PromptDialog promptDialog;
         [SerializeField] PictureViewer pictureViewer;
+        [SerializeField] CompassScreen compass;
         [SerializeField] Toast toast;
 
         PlanApiClient api;
@@ -43,6 +44,7 @@ namespace FloorPlanViz.UI
         CoverStore covers;
         LibraryArt art;
         AssistantFlow assistant;
+        VastuFlow vastu;
         PlanDocument current;
         CancellationTokenSource libraryLoad;
         string libraryServer;
@@ -57,6 +59,7 @@ namespace FloorPlanViz.UI
             covers = new CoverStore(api, stage);
             art = new LibraryArt(library, pages, covers, drawings);
             assistant = new AssistantFlow(api, requests, detail, ar, stage, promptDialog, toast);
+            vastu = new VastuFlow(api, requests, detail, compass, menu, assistant, toast);
 
             library.NewPlanRequested += ChooseNewPlan;
             library.SampleRequested += OpenSample;
@@ -125,6 +128,7 @@ namespace FloorPlanViz.UI
         {
             requests.Cancel();
             assistant.Close();
+            vastu.Close();
             current = null;
             stage.Clear();
             RefreshLibrary();
@@ -260,6 +264,7 @@ namespace FloorPlanViz.UI
             pages.Push(animate, fade: card != null);
             detail.Show(document, card != null ? card.Cover : null);
             assistant.Open(document);
+            vastu.Open(document);
             if (card != null)
                 flight.Begin(card.Cover, card.PictureArea, detail.PictureArea);
         }

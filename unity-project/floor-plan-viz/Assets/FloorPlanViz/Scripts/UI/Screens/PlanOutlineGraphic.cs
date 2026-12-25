@@ -40,6 +40,8 @@ namespace FloorPlanViz.UI
         float drawn = 1f;
         float fill = 1f;
         RoomData highlighted;
+        IReadOnlyDictionary<RoomData, (Color colour, string words)> verdicts;
+        (Vector2 centre, float reach)? surround;
 
         /// <summary>The plan has moved, changed size or had a room picked out, so anything placed on it has to follow.</summary>
         public event Action Arranged;
@@ -61,9 +63,33 @@ namespace FloorPlanViz.UI
             }
         }
 
-        float Scale => Mathf.Min(rectTransform.rect.width / bounds.Size.x, rectTransform.rect.height / bounds.Size.y) * Margin;
+        /// <summary>Colours rooms by a verdict in place of their type, with words to go under their names. Null for the usual look.</summary>
+        public IReadOnlyDictionary<RoomData, (Color colour, string words)> Verdicts
+        {
+            get => verdicts;
+            set
+            {
+                verdicts = value;
+                SetVerticesDirty();
+                Arranged?.Invoke();
+            }
+        }
 
-        Vector2 Middle => (bounds.Min.ToVector2() + bounds.Max.ToVector2()) / 2f;
+        /// <summary>Leaves room around a point of the plan, this far in metres, for something to go round it.</summary>
+        public (Vector2 centre, float reach)? Surround
+        {
+            set
+            {
+                surround = value;
+                SetVerticesDirty();
+                Arranged?.Invoke();
+            }
+        }
+
+        /// <summary>The size a metre is drawn at.</summary>
+        public float Scale => surround is { } round ? Mathf.Min(rectTransform.rect.width, rectTransform.rect.height) / (2f * round.reach) : Mathf.Min(rectTransform.rect.width / bounds.Size.x, rectTransform.rect.height / bounds.Size.y) * Margin;
+
+        Vector2 Middle => surround?.centre ?? (bounds.Min.ToVector2() + bounds.Max.ToVector2()) / 2f;
 
         /// <summary>Where a point of the plan is drawn.</summary>
         public Vector2 Locate(Vector2 point) => rectTransform.rect.center + (point - Middle) * Scale;
@@ -124,7 +150,7 @@ namespace FloorPlanViz.UI
 
             foreach (var room in level.Rooms)
             {
-                var colour = RoomStyle.Colour(room.Type);
+                var colour = verdicts == null ? RoomStyle.Colour(room.Type) : verdicts.TryGetValue(room, out var verdict) ? verdict.colour : Theme.Fill;
                 if (room.Outdoor)
                     colour.a *= OutdoorAlpha;
                 if (highlighted != null && !ReferenceEquals(room, highlighted))

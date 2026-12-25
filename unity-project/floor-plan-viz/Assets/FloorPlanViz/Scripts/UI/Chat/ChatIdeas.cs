@@ -13,6 +13,13 @@ namespace FloorPlanViz.UI
         public static List<string> For(BuildingGeometry geometry, RoomData room) =>
             (room == null ? ForPlan(geometry) : ForRoom(room)).Take(MostIdeas).ToList();
 
+        public static readonly IReadOnlyList<string> ForVastu = new[]
+        {
+            "Improve the Vastu of this home",
+            "Where should a pooja room go?",
+            "Which rooms get the morning sun?",
+        };
+
         static IEnumerable<string> ForPlan(BuildingGeometry geometry)
         {
             var rooms = geometry.Rooms.Where(r => !r.Outdoor).ToList();

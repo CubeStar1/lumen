@@ -30,6 +30,9 @@ namespace FloorPlanViz.UI
         PlanResponse after;
         CancellationTokenSource fetching;
 
+        /// <summary>The open plan has been changed, or taken back to another version.</summary>
+        public event Action PlanChanged;
+
         public AssistantFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, ArExperience ar, PlanStage stage,
             PromptDialog promptDialog, Toast toast)
         {
@@ -105,7 +108,7 @@ namespace FloorPlanViz.UI
         }
 
         /// <summary>The sample plan only gets a place on the server once there is something to change about it.</summary>
-        Awaitable SaveSample() => requests.Run("Saving the sample plan", token => api.SaveAsync(document.Plan, document.Name, token), saved =>
+        public Awaitable SaveSample() => requests.Run("Saving the sample plan", token => api.SaveAsync(document.Plan, document.Name, token), saved =>
         {
             document.Adopt(saved);
             version = saved.Version;
@@ -172,6 +175,7 @@ namespace FloorPlanViz.UI
             else
                 detail.Refresh(document);
             ShowConversation();
+            PlanChanged?.Invoke();
         }
 
         /// <summary>Goes back to the version of the plan before the one on show.</summary>

@@ -327,6 +327,17 @@ class RenameRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
 
 
+class Orientation(BaseModel):
+    """How the home lies on the compass, and what the user has said about it for Vastu."""
+
+    top: float | None = Field(default=None, ge=0, lt=360)
+    """The compass bearing of the top of the drawing, or None if it isn't known."""
+    door: str | None = None
+    """The main door, as level and opening id ("0:o1"), or None to go by the likeliest."""
+    bedroom: str | None = None
+    """The main bedroom, as level and room id ("0:r3"), or None to go by the likeliest."""
+
+
 class PlanSummary(BaseModel):
     id: str
     name: str
@@ -347,3 +358,4 @@ class PlanRecord(PlanSummary):
     plan: PlanResponse
     version: int = 1
     can_undo: bool = False
+    orientation: Orientation | None = None

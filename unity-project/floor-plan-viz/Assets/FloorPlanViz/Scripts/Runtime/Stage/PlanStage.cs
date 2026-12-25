@@ -26,6 +26,13 @@ namespace FloorPlanViz.Stage
         const float PreviewPitch = 42f;
         const float PreviewZoom = 1.12f;
         const float TallShare = 0.55f;
+        const float RingedTallShare = 0.34f;
+        const float CompassMargin = 1.06f;
+        const float MostCovered = 0.25f;
+
+        /// <summary>How much of a move up or down is seen from where the preview is looked at.</summary>
+        const float UprightShare = 0.74f;
+
         const float RoomPitch = 58f;
         const float RoomMargin = 1.45f;
         const float Reach = 30f;
@@ -41,10 +48,12 @@ namespace FloorPlanViz.Stage
         [SerializeField] GameObject grid;
         [SerializeField] ParticleSystem dust;
         [SerializeField] Volume glow;
+        [SerializeField] CompassRing compass;
 
         FloorPlanModel model;
         BuildingGeometry geometry;
         RenderTexture preview;
+        float covered;
 
         /// <summary>The live picture of the model, or null when there is none.</summary>
         public Texture Preview => preview;
@@ -147,13 +156,33 @@ namespace FloorPlanViz.Stage
             stageCamera.LookAt(centre, (max - min).magnitude / 2f * RoomMargin * place.localScale.x, RoomPitch);
         }
 
+        /// <summary>Lays a compass around the model, whose plan's top has this bearing.</summary>
+        /// <param name="coveredShare">How much of the view, from the bottom, has something in front of it.</param>
+        public void ShowCompass(float top, Vector2 centre, float coveredShare)
+        {
+            var isNew = !compass.IsShown;
+            covered = Mathf.Min(coveredShare, MostCovered);
+            compass.Show(model, top, centre);
+            if (isNew)
+                ResetView();
+        }
+
+        public void HideCompass()
+        {
+            if (!compass.IsShown)
+                return;
+            compass.Hide();
+            ResetView();
+        }
+
         public void ResetView() => FramePreview(cut: false);
 
         /// <summary>The view a finished model is first seen from. A building of several floors is looked at higher up, to sit in the middle.</summary>
         void FramePreview(bool cut)
         {
             var top = model.HeightsOf(model.Levels.Count - 1).x;
-            stageCamera.Frame(PreviewYaw, PreviewPitch, PreviewZoom, cut, Mathf.Max(0f, top) * TallShare * model.transform.localScale.x);
+            var zoom = compass.IsShown ? Mathf.Max(PreviewZoom, compass.Reach / StageCamera.SubjectRadius * CompassMargin) : PreviewZoom;
+            stageCamera.Frame(PreviewYaw, PreviewPitch, zoom, cut, Mathf.Max(0f, top) * (compass.IsShown ? RingedTallShare : TallShare) * model.transform.localScale.x - (compass.IsShown ? covered * StageCamera.SubjectRadius * zoom / UprightShare : 0f));
         }
 
         /// <summary>The room seen at a point of the live picture, given as shares of its width and height from the bottom left.</summary>
@@ -274,6 +303,7 @@ namespace FloorPlanViz.Stage
         /// <summary>Switches the old model off at once, as destroying it only takes effect at the end of the frame.</summary>
         void Discard()
         {
+            compass.Hide();
             if (model == null)
                 return;
             model.gameObject.SetActive(false);

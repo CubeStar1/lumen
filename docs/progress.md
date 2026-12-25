@@ -3,6 +3,21 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V15: Sunlight (2026-12-25)
+
+- The Sunlight button under the model lights the home by the real sun: drag through the day or play it, for today or any
+  month. Rooms show when direct sun reaches them, and each has a page with June, December and its hours through the year.
+- **Server:** `backend/src/floorplan/sun/`. `position.py` is NOAA's approximation, `windows.py` finds each window's
+  direction and what of the home itself stands in its light, `report.py` puts the day together. No model calls.
+  It needs the direction that Vastu also uses, and a city (India only, as all keep one time zone). The default is Bengaluru.
+- **Routes:** `GET /plans/{id}/sunlight?on=`, `PUT /plans/{id}/city`, `GET /cities`. The app only moves along the path it is given.
+- **App:** `UI/Sun/` (`SunView` holds the parts together), `UI/Flow/SunFlow`, `Runtime/Stage/SunPath`, `Surroundings.ShowDaylight`.
+  `DirectionFlow` asks for the direction, for both Vastu and sunlight. The assistant has a `check_sunlight` tool.
+- **How the light works:** only the real-time sun moves. The baked light is tinted, not baked again. An unseen lid per level
+  (`FloorPlanModel.IsLidded`) keeps the sun out of rooms that are open from above, so it comes in through windows only.
+- **Not counted:** other buildings, trees, and balconies or roofs that overhang a window.
+- **Not tested yet:** frame rate on a device, and `check_sunlight` with the real model.
+
 ## V14: Vastu (2026-12-25)
 
 - The Vastu button under the model checks the main door and rooms against Vastu. The direction is set once per plan,

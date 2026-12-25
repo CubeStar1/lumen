@@ -96,14 +96,20 @@ namespace FloorPlanViz.Stage
             Place();
         }
 
-        void Place()
+        /// <summary>Looks at a part of the subject until the end of the frame, to take a picture of it.</summary>
+        public void Glance(Vector3 point, float radius, float fromYaw, float fromPitch) =>
+            Place(point, fromYaw, fromPitch, radius / SubjectRadius);
+
+        void Place() => Place(pivot, yaw, pitch, zoom);
+
+        void Place(Vector3 at, float turn, float tilt, float reach)
         {
             var halfAngle = View.fieldOfView * 0.5f * Mathf.Deg2Rad;
             var across = Mathf.Atan(Mathf.Tan(halfAngle) * View.aspect);
-            var distance = SubjectRadius / Mathf.Sin(Mathf.Min(halfAngle, across)) * zoom;
-            var rotation = Quaternion.Euler(pitch, yaw, 0f);
+            var distance = SubjectRadius / Mathf.Sin(Mathf.Min(halfAngle, across)) * reach;
+            var rotation = Quaternion.Euler(tilt, turn, 0f);
             var drop = rotation * Vector3.down * (distance * Mathf.Tan(halfAngle) * 2f * Raise);
-            transform.localPosition = pivot + rotation * Vector3.back * distance + drop;
+            transform.localPosition = at + rotation * Vector3.back * distance + drop;
             transform.localRotation = rotation;
         }
     }

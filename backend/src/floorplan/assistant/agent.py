@@ -58,10 +58,11 @@ class Assistant:
         log: VersionLog,
         report: Reporter,
         orientation: Orientation | None = None,
+        city: str | None = None,
     ) -> PlanResponse | None:
         """Answers the last message of `history`. Returns the changed plan, or None if it is
         still the same."""
-        bench = Workbench(self._service, plan, orientation)
+        bench = Workbench(self._service, plan, orientation, city)
         transcript = _transcript(history, log)
         transcript.insert(-1, _said("user", f"The plan as it is now:\n{overview(bench)}"))
         for round_number in range(1, MAX_ROUNDS + 1):

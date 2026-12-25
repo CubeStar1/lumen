@@ -20,6 +20,13 @@ namespace FloorPlanViz.UI
             "Which rooms get the morning sun?",
         };
 
+        public static readonly IReadOnlyList<string> ForSunlight = new[]
+        {
+            "Which room is best for a desk?",
+            "Which bedroom stays coolest?",
+            "How could the home get more sun?",
+        };
+
         static IEnumerable<string> ForPlan(BuildingGeometry geometry)
         {
             var rooms = geometry.Rooms.Where(r => !r.Outdoor).ToList();

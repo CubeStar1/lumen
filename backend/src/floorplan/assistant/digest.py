@@ -1,5 +1,7 @@
 """Describes a plan to the assistant: the whole home in brief, or one room in detail."""
 
+from datetime import date
+
 from pydantic import BaseModel
 from shapely.geometry import Point as ShapelyPoint
 from shapely.geometry import Polygon
@@ -12,6 +14,7 @@ from floorplan.geometry.openings import rooms_beside
 from floorplan.geometry.vec import Vec, sub, vec
 from floorplan.models import EXTERIOR, LevelSpec, OpeningType, Point, RoomSpec
 from floorplan.names import room_name
+from floorplan.sun.report import TYPICAL_DAY, sunlight
 from floorplan.vastu.report import check, zone_at
 from floorplan.vastu.rules import RULES
 
@@ -179,6 +182,38 @@ def vastu_view(bench: Workbench) -> str:
         good, poor = (", ".join(z.spoken for z in zones) for zones in (rule.good, rule.poor))
         lines.append(f"- {subject}: best {good}; avoid {poor}.")
     return "\n".join(lines)
+
+
+def sun_view(bench: Workbench, month: int | None) -> str:
+    """When the sun shines into the rooms of the home as it is now."""
+    today = date.today()
+    day = date(today.year, month, TYPICAL_DAY) if month else today
+    top = bench.orientation.top if bench.orientation else None
+    report = sunlight(bench.result().geometry, top, bench.city, day)
+    lines = [
+        f"In {report.city.name} on {day.day} {day:%B} the sun is up "
+        f"from {_clock(report.sunrise)} to {_clock(report.sunset)}."
+    ]
+    if report.top is None:
+        lines.append(
+            "The compass direction of this home is not known yet, so nothing more can be said. The "
+            "user can set it with the Sunlight button under the model."
+        )
+        return "\n".join(lines)
+    for room in report.rooms:
+        faces = f"windows face {', '.join(room.faces)}" if room.faces else "no outside window"
+        times = ", ".join(f"{_clock(s.start)} to {_clock(s.end)}" for s in room.spans)
+        hours = " ".join(f"{h:g}" for h in room.months)
+        lines.append(
+            f"- {room.level}:{room.room} {room.name}: {faces}; "
+            f"direct sun {times or 'never that day'}; hours a day January to December: {hours}."
+        )
+    lines.append("Other buildings, trees and the shade of balconies are not counted.")
+    return "\n".join(lines)
+
+
+def _clock(minute: int) -> str:
+    return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
 def beyond(level: LevelSpec, side: Side, along: float) -> tuple[str, str]:

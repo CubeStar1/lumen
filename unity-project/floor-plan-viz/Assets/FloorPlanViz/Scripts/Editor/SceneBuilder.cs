@@ -89,7 +89,7 @@ namespace FloorPlanViz.Editor
 
             UiKit.Use(AssetBuilder.Ui());
             var (backdrop, pages, overlays) = AddCanvas();
-            var stage = StageBuilder.Build(builder);
+            var stage = StageBuilder.Build(builder, surroundings);
             var stack = pages.gameObject.AddComponent<PageStack>();
             var library = LibraryBuilder.Build(pages);
             var dim = UiKit.Stretch(UiKit.Node("Dim", pages), -2000f, -200f, -2000f, -200f);

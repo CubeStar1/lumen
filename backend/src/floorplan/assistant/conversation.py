@@ -137,7 +137,9 @@ class Conversations:
         try:
             history = self._store.chat(record.id, turn.chat_id).messages
             log = self._store.versions(record.id)
-            plan = self._assistant.answer(record.plan, history, log, turn, record.orientation)
+            plan = self._assistant.answer(
+                record.plan, history, log, turn, record.orientation, record.city
+            )
             if not turn.end():
                 return
             fields = {}

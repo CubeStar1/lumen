@@ -2,6 +2,7 @@ using System.Linq;
 using System.Threading;
 using FloorPlanViz.Data;
 using FloorPlanViz.Geometry;
+using FloorPlanViz.Lighting;
 using FloorPlanViz.Model;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -30,9 +31,19 @@ namespace FloorPlanViz.Stage
         const float CompassMargin = 1.06f;
         const float MostCovered = 0.25f;
 
+        /// <summary>Room for the page's own bar above a sunlit model, whose far corner would otherwise be under it.</summary>
+        const float SunMargin = 1.13f;
+        const float BarShare = 0.09f;
+
         /// <summary>How much of a move up or down is seen from where the preview is looked at.</summary>
         const float UprightShare = 0.74f;
 
+        /// <summary>Where a sunlit model is looked at from: the south-south-west, as the sun shines in on that side for most of the day.</summary>
+        const float SunnyBearing = 28f;
+
+        const float SunnyRoomPitch = 72f;
+        const float GlancePitch = 76f;
+        const float GlanceMargin = 1.12f;
         const float RoomPitch = 58f;
         const float RoomMargin = 1.45f;
         const float Reach = 30f;
@@ -49,11 +60,15 @@ namespace FloorPlanViz.Stage
         [SerializeField] ParticleSystem dust;
         [SerializeField] Volume glow;
         [SerializeField] CompassRing compass;
+        [SerializeField] SunPath sunPath;
+        [SerializeField] Surroundings surroundings;
 
         FloorPlanModel model;
         BuildingGeometry geometry;
         RenderTexture preview;
         float covered;
+        SunReport sunlight;
+        SunPoint sun;
 
         /// <summary>The live picture of the model, or null when there is none.</summary>
         public Texture Preview => preview;
@@ -64,6 +79,9 @@ namespace FloorPlanViz.Stage
         public FloorPlanModel Model => model;
 
         public StageCamera Camera => stageCamera;
+
+        /// <summary>The colour behind the model.</summary>
+        public Color Backdrop => stageCamera.View.backgroundColor;
 
         /// <summary>Stops redrawing the preview, so the page can scroll without paying for it.</summary>
         public bool IsPaused
@@ -141,19 +159,92 @@ namespace FloorPlanViz.Stage
         /// <summary>Moves in on one room of the model and fades the rest, or goes back to the whole of it when there is none.</summary>
         public void ShowRoom(int level, RoomData room)
         {
-            model.Focus.Show(level, room, Paper);
+            model.Focus.Show(level, room);
+            if (sunlight != null)
+                sunPath.gameObject.SetActive(room == null);
             if (room == null)
             {
                 ResetView();
                 return;
             }
+            var (centre, radius) = Extent(level, room);
+            stageCamera.LookAt(centre, radius * RoomMargin, sunlight != null ? SunnyRoomPitch : RoomPitch);
+        }
+
+        /// <summary>The middle of a room on the stage, and how far it reaches from there.</summary>
+        (Vector3 centre, float radius) Extent(int level, RoomData room)
+        {
             var outline = RoomFacts.Outline(room);
             var (min, max) = (outline.Aggregate(Vector2.Min), outline.Aggregate(Vector2.Max));
             var middle = (min + max) / 2f;
             var heights = model.HeightsOf(level);
             var place = model.transform;
             var centre = place.localPosition + place.localScale.x * new Vector3(middle.x, Mathf.Lerp(heights.x, heights.y, 0.25f), middle.y);
-            stageCamera.LookAt(centre, (max - min).magnitude / 2f * RoomMargin * place.localScale.x, RoomPitch);
+            return (centre, (max - min).magnitude / 2f * place.localScale.x);
+        }
+
+        /// <summary>Lights the model by the sun of a day, with its path above. <see cref="MoveSun"/> then takes it along.</summary>
+        /// <param name="coveredShare">How much of the view, from the bottom, has something in front of it.</param>
+        public void ShowSun(SunReport report, SunPoint now, float coveredShare)
+        {
+            var isNew = sunlight == null;
+            var isRoomPicked = !isNew && !sunPath.gameObject.activeSelf;
+            (sunlight, covered) = (report, Mathf.Min(coveredShare, MostCovered));
+            model.IsLidded = true;
+            sunPath.Show(model, report);
+            MoveSun(now);
+            sunPath.gameObject.SetActive(!isRoomPicked);
+            stageCamera.Drift = 0f;
+            if (isNew)
+                ResetView();
+        }
+
+        public void MoveSun(SunPoint now)
+        {
+            sun = now;
+            surroundings.ShowDaylight(model.transform, Bearing.OnPlan(now.Azimuth, sunlight.Top.Value), now.Altitude);
+            sunPath.Move(now);
+            SetPaper(SunMood.At(now.Altitude).Paper);
+        }
+
+        public void HideSun()
+        {
+            if (sunlight == null)
+                return;
+            PutOutSun();
+            model.IsLidded = false;
+            ResetView();
+        }
+
+        void PutOutSun()
+        {
+            if (sunlight == null)
+                return;
+            sunlight = null;
+            sunPath.Hide();
+            surroundings.ShowStudio();
+            SetPaper(Paper);
+        }
+
+        void SetPaper(Color colour) => stageCamera.View.backgroundColor = RoomFocus.Paper = colour;
+
+        /// <summary>Draws one room as it looks with the sun somewhere else. The sun on the stage stays where it was.</summary>
+        public void PictureRoom(int level, RoomData room, SunPoint at, RenderTexture film)
+        {
+            var before = sun;
+            var hadPath = sunPath.gameObject.activeSelf;
+            var (centre, radius) = Extent(level, room);
+            MoveSun(at);
+            SetPaper(Paper);
+            sunPath.gameObject.SetActive(false);
+            var view = stageCamera.View;
+            var screen = view.targetTexture;
+            view.targetTexture = film;
+            stageCamera.Glance(centre, radius * GlanceMargin, SunnyBearing - sunlight.Top.Value, GlancePitch);
+            RenderPipeline.SubmitRenderRequest(view, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
+            view.targetTexture = screen;
+            sunPath.gameObject.SetActive(hadPath);
+            MoveSun(before);
         }
 
         /// <summary>Lays a compass around the model, whose plan's top has this bearing.</summary>
@@ -181,8 +272,13 @@ namespace FloorPlanViz.Stage
         void FramePreview(bool cut)
         {
             var top = model.HeightsOf(model.Levels.Count - 1).x;
-            var zoom = compass.IsShown ? Mathf.Max(PreviewZoom, compass.Reach / StageCamera.SubjectRadius * CompassMargin) : PreviewZoom;
-            stageCamera.Frame(PreviewYaw, PreviewPitch, zoom, cut, Mathf.Max(0f, top) * (compass.IsShown ? RingedTallShare : TallShare) * model.transform.localScale.x - (compass.IsShown ? covered * StageCamera.SubjectRadius * zoom / UprightShare : 0f));
+            var ring = compass.IsShown ? compass.Reach : sunlight != null ? sunPath.Reach : 0f;
+            var isRinged = ring > 0f;
+            var zoom = Mathf.Max(PreviewZoom, ring / StageCamera.SubjectRadius * (sunlight != null ? SunMargin : CompassMargin));
+            var yaw = sunlight != null ? SunnyBearing - sunlight.Top.Value : PreviewYaw;
+            var height = Mathf.Max(0f, top) * (isRinged ? RingedTallShare : TallShare) * model.transform.localScale.x;
+            var lowered = isRinged ? (covered - (sunlight != null ? BarShare : 0f)) * StageCamera.SubjectRadius * zoom / UprightShare : 0f;
+            stageCamera.Frame(yaw, PreviewPitch, zoom, cut, height - lowered);
         }
 
         /// <summary>The room seen at a point of the live picture, given as shares of its width and height from the bottom left.</summary>
@@ -254,6 +350,7 @@ namespace FloorPlanViz.Stage
 
         void Hide()
         {
+            PutOutSun();
             relief.Hide();
             glow.enabled = false;
             stageCamera.View.enabled = false;
@@ -275,7 +372,7 @@ namespace FloorPlanViz.Stage
         {
             grid.SetActive(isWorking);
             glow.enabled = isWorking;
-            stageCamera.View.backgroundColor = isWorking ? Night : Paper;
+            SetPaper(isWorking ? Night : Paper);
             stageCamera.View.GetUniversalAdditionalCameraData().renderPostProcessing = isWorking;
         }
 
@@ -304,6 +401,7 @@ namespace FloorPlanViz.Stage
         void Discard()
         {
             compass.Hide();
+            PutOutSun();
             if (model == null)
                 return;
             model.gameObject.SetActive(false);

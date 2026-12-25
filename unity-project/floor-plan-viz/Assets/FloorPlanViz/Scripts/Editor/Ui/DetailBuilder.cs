@@ -29,7 +29,8 @@ namespace FloorPlanViz.Editor
         {
             var screen = Page<PlanDetailScreen>("PlanDetail", root);
             var layout = screen.gameObject.AddComponent<DetailLayout>();
-            Fill(Stretch(Node("Back", screen.transform), bottom: -Overhang, top: -Overhang), PlanStage.Paper).raycastTarget = true;
+            var backdrop = Fill(Stretch(Node("Back", screen.transform), bottom: -Overhang, top: -Overhang), PlanStage.Paper);
+            backdrop.raycastTarget = true;
 
             var stageArea = Stretch(Node("Stage", screen.transform));
             var controls = BuildStage(stageArea, screen, stage, stack);
@@ -44,6 +45,9 @@ namespace FloorPlanViz.Editor
             var (room, roomBody, roomBacking) = BuildRoom(content, layout);
             var (vastu, vastuBody, vastuBacking) = VastuBuilder.Panel(content, layout);
             var (finding, findingBody, findingBacking) = VastuBuilder.FindingDetail(content, layout);
+            var (sun, sunBody, sunBacking) = SunBuilder.Panel(content, layout);
+            var (sunRoom, sunRoomBody, sunRoomBacking) = SunBuilder.RoomDetail(content, layout);
+            var (choices, choicesBody, choicesBacking) = SunBuilder.Choices(content, layout);
             var (chat, log, chatBody, chatBacking) = BuildChat(content, layout);
             var (chats, chatsBody, chatsBacking) = BuildChats(content, layout);
             var (versions, versionsBody, versionsBacking) = BuildVersions(content, layout);
@@ -59,12 +63,12 @@ namespace FloorPlanViz.Editor
 
             SerializedWiring.Set(layout, "stage", stageArea);
             SerializedWiring.Set(layout, "panel", panel);
-            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, vastuBody, findingBody, chatBody, chatsBody, versionsBody });
+            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, vastuBody, findingBody, sunBody, sunRoomBody, choicesBody, chatBody, chatsBody, versionsBody });
             SerializedWiring.Set(layout, "overviewBody", overviewBody);
             SerializedWiring.Set(layout, "dock", dock);
             SerializedWiring.Set(layout, "stageControls", controls);
-            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, vastuBacking, findingBacking, chatBacking, chatsBacking, versionsBacking });
-            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, vastu.transform, finding.transform, chat.transform, chats.transform, versions.transform }
+            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, vastuBacking, findingBacking, sunBacking, sunRoomBacking, choicesBacking, chatBacking, chatsBacking, versionsBacking });
+            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, vastu.transform, finding.transform, sun.transform, sunRoom.transform, choices.transform, chat.transform, chats.transform, versions.transform }
                 .Select(Grabber).ToArray());
 
             SerializedWiring.Set(screen, "layout", layout);
@@ -72,6 +76,13 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "roomPanel", room);
             SerializedWiring.Set(screen, "vastuPanel", vastu);
             SerializedWiring.Set(screen, "findingPanel", finding);
+            var sunlight = screen.gameObject.AddComponent<SunView>();
+            SerializedWiring.Set(sunlight, "clock", SunBuilder.Clock(stageArea));
+            SerializedWiring.Set(sunlight, "panel", sun);
+            SerializedWiring.Set(sunlight, "roomPanel", sunRoom);
+            SerializedWiring.Set(sunlight, "choices", choices);
+            SerializedWiring.Set(screen, "sun", sunlight);
+            SerializedWiring.Set(screen, "backdrop", backdrop);
             SerializedWiring.Set(screen, "viewButton", view);
             SerializedWiring.Set(screen, "chat", conversation);
             SerializedWiring.Set(screen, "chatPanel", chat);
@@ -200,7 +211,7 @@ namespace FloorPlanViz.Editor
 
         static RectTransform[] BuildStage(RectTransform area, PlanDetailScreen screen, PlanStage stage, PageStack stack)
         {
-            var outline = Stretch(Node("Outline", area), 64f, 100f, 64f, 64f).gameObject.AddComponent<PlanOutlineGraphic>();
+            var outline = Stretch(Node("Outline", area), 64f, PlanDetailScreen.OutlineFoot, 64f, 64f).gameObject.AddComponent<PlanOutlineGraphic>();
             var outlineGroup = outline.gameObject.AddComponent<CanvasGroup>();
             var name = Label("Name", outline.transform, "", TextStyle.Footnote, Theme.Label, TextAlignmentOptions.Center);
             name.fontWeight = FontWeight.Medium;
@@ -269,6 +280,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(toolbar, "labelsButton", ToolbarItem(bar, "Labels", onGlass: false));
             SerializedWiring.Set(toolbar, "spreadButton", ToolbarItem(bar, "Spread", onGlass: false));
             SerializedWiring.Set(toolbar, "vastuButton", ToolbarItem(bar, "Vastu", onGlass: false));
+            SerializedWiring.Set(toolbar, "sunButton", ToolbarItem(bar, "Sunlight", onGlass: false));
             SerializedWiring.Set(toolbar, "resetButton", ToolbarItem(bar, "Reset", onGlass: false));
             return toolbar;
         }

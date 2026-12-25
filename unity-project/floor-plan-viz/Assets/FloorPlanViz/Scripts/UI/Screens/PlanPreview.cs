@@ -71,6 +71,21 @@ namespace FloorPlanViz.UI
                 stage.HideCompass();
         }
 
+        /// <summary>The colour behind the model.</summary>
+        public Color Backdrop => stage.Backdrop;
+
+        /// <summary>Lights the model by the sun of a day, where it stands now.</summary>
+        /// <param name="covered">How many points of the view are taken up by the controls below the model.</param>
+        public void ShowSun(SunReport report, SunPoint now, float covered) =>
+            stage.ShowSun(report, now, covered / Mathf.Max(1f, Area.rect.height));
+
+        public void MoveSun(SunPoint now) => stage.MoveSun(now);
+
+        public void HideSun() => stage.HideSun();
+
+        /// <summary>Draws a room of the model as it looks with the sun at a point.</summary>
+        public void PictureRoom(int level, RoomData room, SunPoint sun, RenderTexture film) => stage.PictureRoom(level, room, sun, film);
+
         public void ShowWhole() => stage.ResetView();
 
         RectTransform Area => (RectTransform)transform;

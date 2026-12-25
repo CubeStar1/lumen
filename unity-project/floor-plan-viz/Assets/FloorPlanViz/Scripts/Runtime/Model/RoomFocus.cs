@@ -44,13 +44,19 @@ namespace FloorPlanViz.Model
 
         void Awake() => model = GetComponent<FloorPlanModel>();
 
+        /// <summary>What the rest of the model fades towards.</summary>
+        public static Color Paper
+        {
+            set => Shader.SetGlobalColor(PaperId, value);
+        }
+
         /// <summary>Shows only this room of the level clearly, or all of the model again if there is none.</summary>
-        public void Show(int level, RoomData room, Color background)
+        public void Show(int level, RoomData room)
         {
             if (ReferenceEquals(room, shown))
                 return;
             if (map == null)
-                Prepare(background);
+                Prepare();
             if (room == null)
                 Fill(byte.MaxValue);
             else
@@ -64,14 +70,13 @@ namespace FloorPlanViz.Model
             Apply();
         }
 
-        void Prepare(Color background)
+        void Prepare()
         {
             map = new Texture2D(Resolution, Resolution, TextureFormat.RGBA32, false, true) { name = "Room focus", wrapMode = TextureWrapMode.Clamp };
             min = model.Geometry.Bounds.Min.ToVector2() - Vector2.one * Margin;
             extent = model.Geometry.Bounds.Size + Vector2.one * (Margin * 2f);
             for (var i = 0; i < pixels.Length; i++)
                 pixels[i] = new Color32(0, byte.MaxValue, 0, 0);
-            Shader.SetGlobalColor(PaperId, background);
         }
 
         /// <summary>Moves the room shown until now into red, and starts green afresh.</summary>

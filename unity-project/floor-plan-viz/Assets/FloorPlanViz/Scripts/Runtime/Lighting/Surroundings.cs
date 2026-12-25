@@ -5,8 +5,8 @@ using UnityEngine.Rendering.Universal;
 namespace FloorPlanViz.Lighting
 {
     /// <summary>
-    /// The scene around a model: an even studio light for a model on a table, or a sunny garden with the sun, sky and lawn lined up with
-    /// the plan for standing inside it.
+    /// The scene around a model: an even studio light for a model on a table, the sun at a time of day to see where it falls, or a sunny
+    /// garden with the sun, sky and lawn lined up with the plan for standing inside it.
     /// </summary>
     public sealed class Surroundings : MonoBehaviour
     {
@@ -14,7 +14,17 @@ namespace FloorPlanViz.Lighting
         const float IndoorShadowDistance = 24f;
         const float TabletopShadowDistance = 6f;
 
+        /// <summary>The sun is held at least this many degrees up, as shadows would stretch without end below.</summary>
+        const float LowestSun = 4f;
+
+        /// <summary>Close to the walls, so no light leaks in where they meet the ceiling of a small model.</summary>
+        const float SunBias = 0f;
+        const float SunNormalBias = 0.02f;
+
+        const float SunShadowDistance = 5f;
+
         static readonly int TintId = Shader.PropertyToID("_PlanLightTint");
+        static readonly int ShadeId = Shader.PropertyToID("_GroundShadeFade");
         static readonly int RotationId = Shader.PropertyToID("_Rotation");
 
         [SerializeField] Light sun;
@@ -29,6 +39,9 @@ namespace FloorPlanViz.Lighting
         float studioIntensity;
         Color studioColour;
         bool studioUsesTemperature;
+        float studioBias;
+        float studioNormalBias;
+        bool isDaylight;
         Color estimate = Color.white;
 
         /// <summary>Whether the garden is showing, so estimates of the real room's light no longer apply.</summary>
@@ -40,6 +53,8 @@ namespace FloorPlanViz.Lighting
             studioIntensity = sun.intensity;
             studioColour = sun.color;
             studioUsesTemperature = sun.useColorTemperature;
+            studioBias = sun.shadowBias;
+            studioNormalBias = sun.shadowNormalBias;
             ShowStudio();
         }
 
@@ -49,25 +64,28 @@ namespace FloorPlanViz.Lighting
             set
             {
                 estimate = value;
-                if (!IsGarden)
+                if (!IsGarden && !isDaylight)
                     ApplyStudioLight();
             }
         }
 
         public void ShowStudio()
         {
-            IsGarden = false;
+            IsGarden = isDaylight = false;
             lawn.gameObject.SetActive(false);
             grading.enabled = false;
             sun.transform.rotation = studioRotation;
             sun.useColorTemperature = studioUsesTemperature;
+            SetBias(studioBias, studioNormalBias);
             SetShadowDistance(TabletopShadowDistance);
+            Shader.SetGlobalFloat(ShadeId, 0f);
             ApplyStudioLight();
         }
 
         public void ShowGarden(Transform model, PlanLight light)
         {
-            IsGarden = true;
+            (IsGarden, isDaylight) = (true, false);
+            SetBias(studioBias, studioNormalBias);
             var towardsSun = model.rotation * light.TowardsSun;
             sun.transform.rotation = Quaternion.LookRotation(-towardsSun);
             sun.useColorTemperature = false;
@@ -81,6 +99,26 @@ namespace FloorPlanViz.Lighting
             SetShadowDistance(IndoorShadowDistance);
             Shader.SetGlobalVector(TintId, new Vector4(1f, 1f, 1f, 0f));
         }
+
+        /// <summary>Lights the model by the sun where it stands over it.</summary>
+        /// <param name="way">The direction the sun is in, on the plan.</param>
+        public void ShowDaylight(Transform model, Vector2 way, float altitude)
+        {
+            isDaylight = true;
+            var mood = SunMood.At(altitude);
+            var up = Mathf.Max(altitude, LowestSun) * Mathf.Deg2Rad;
+            var towardsSun = new Vector3(way.x * Mathf.Cos(up), Mathf.Sin(up), way.y * Mathf.Cos(up));
+            sun.transform.rotation = Quaternion.LookRotation(-(model.rotation * towardsSun));
+            sun.useColorTemperature = false;
+            sun.color = mood.Sun;
+            sun.intensity = mood.Power;
+            SetBias(SunBias, SunNormalBias);
+            SetShadowDistance(SunShadowDistance);
+            Shader.SetGlobalVector(TintId, new Vector4(mood.Sky.r, mood.Sky.g, mood.Sky.b, 1f));
+            Shader.SetGlobalFloat(ShadeId, 1f - Mathf.Clamp01(altitude / LowestSun));
+        }
+
+        void SetBias(float bias, float normalBias) => (sun.shadowBias, sun.shadowNormalBias) = (bias, normalBias);
 
         void ApplyStudioLight()
         {

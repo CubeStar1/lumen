@@ -1,3 +1,4 @@
+from datetime import date
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated
@@ -41,6 +42,7 @@ from floorplan.imaging import load_image, prepare, to_jpeg
 from floorplan.jobs import Job, JobBoard, JobProgress
 from floorplan.llm.client import OpenAIPlanModel
 from floorplan.models import (
+    CityChoice,
     FurnishRequest,
     Orientation,
     PlanRecord,
@@ -51,6 +53,8 @@ from floorplan.models import (
 )
 from floorplan.service import PlanService, clear_suggestions, from_spec
 from floorplan.store import PlanStore
+from floorplan.sun.cities import CITIES, City
+from floorplan.sun.report import SunReport, sunlight
 from floorplan.vastu.report import VastuReport, check
 from floorplan.versions import VersionLog
 
@@ -288,6 +292,29 @@ def get_version(plan_id: PlanId, version: int, store: StoreDep) -> PlanResponse:
 @app.post("/plans/{plan_id}/versions/{version}/restore")
 def restore_version(plan_id: PlanId, version: int, store: StoreDep) -> PlanRecord:
     return store.restore(plan_id, version)
+
+
+@app.get("/cities")
+def list_cities() -> list[City]:
+    return CITIES
+
+
+@app.get("/plans/{plan_id}/sunlight")
+def get_sunlight(plan_id: PlanId, store: StoreDep, on: date | None = None) -> SunReport:
+    """The sun over the plan on a day, or today, and when it shines into each room."""
+    return _sunlight(store.get(plan_id), on)
+
+
+@app.put("/plans/{plan_id}/city")
+def settle_plan(
+    plan_id: PlanId, choice: CityChoice, store: StoreDep, on: date | None = None
+) -> SunReport:
+    return _sunlight(store.settle(plan_id, choice.city), on)
+
+
+def _sunlight(record: PlanRecord, on: date | None) -> SunReport:
+    top = record.orientation.top if record.orientation else None
+    return sunlight(record.plan.geometry, top, record.city, on or date.today())
 
 
 @app.get("/plans/{plan_id}/vastu")

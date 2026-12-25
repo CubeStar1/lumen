@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Threading;
 using FloorPlanViz.Api;
 using FloorPlanViz.Data;
@@ -7,7 +6,7 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>Vastu on the open plan's page: finds out which way the home lies, fetches the verdicts and keeps them up with the plan.</summary>
+    /// <summary>Vastu on the open plan's page: fetches the verdicts and keeps them up with the plan.</summary>
     public sealed class VastuFlow
     {
         const string Checking = "Checking Vastu";
@@ -15,7 +14,7 @@ namespace FloorPlanViz.UI
         readonly PlanApiClient api;
         readonly RequestRunner requests;
         readonly PlanDetailScreen detail;
-        readonly CompassScreen compass;
+        readonly DirectionFlow direction;
         readonly AssistantFlow assistant;
         readonly Toast toast;
 
@@ -23,16 +22,13 @@ namespace FloorPlanViz.UI
         VastuReport report;
         CancellationTokenSource fetching;
 
-        public VastuFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, CompassScreen compass, PopoverMenu menu,
-            AssistantFlow assistant, Toast toast)
+        public VastuFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, DirectionFlow direction, AssistantFlow assistant,
+            Toast toast)
         {
-            (this.api, this.requests, this.detail, this.compass, this.assistant, this.toast) = (api, requests, detail, compass, assistant, toast);
+            (this.api, this.requests, this.detail, this.direction, this.assistant, this.toast) = (api, requests, detail, direction, assistant, toast);
             detail.VastuRequested += Begin;
             detail.DirectionRequested += AskDirection;
             detail.MainBedroomChosen += room => Orient(new Orientation { Top = report.Top, Door = report.Door, Bedroom = room });
-            compass.Chosen += (top, door) => Orient(new Orientation { Top = top, Door = door?.Id, Bedroom = report.Bedroom });
-            compass.DoorMenuRequested += button => menu.Show(button,
-                report.Entrances.Select(door => new MenuAction(door.Name, Icons.DoorFront, () => compass.GoBy(door))).ToArray());
             assistant.PlanChanged += Renew;
         }
 
@@ -41,7 +37,6 @@ namespace FloorPlanViz.UI
         public void Close()
         {
             fetching?.Cancel();
-            compass.SetVisible(false);
             document = null;
         }
 
@@ -61,7 +56,7 @@ namespace FloorPlanViz.UI
             });
         }
 
-        void AskDirection() => compass.Open(report, document.Plan.Geometry);
+        void AskDirection() => direction.Ask(document, report, Take);
 
         async void Orient(Orientation orientation)
         {

@@ -14,7 +14,7 @@ namespace FloorPlanViz.Model
         const float LabelLift = 0.5f;
         const float BaseMargin = 0.4f;
         const float BaseThickness = 0.12f;
-        const float GroundMargin = 4f;
+        const float GroundMargin = 9f;
         const float WalkableMargin = 30f;
 
         [SerializeField] MaterialPalette palette;
@@ -35,6 +35,8 @@ namespace FloorPlanViz.Model
             var furniture = levels.Zip(levelRoots, (level, levelRoot) => AddFurniture(levelRoot, level, meshes)).ToArray();
             var interiors = levels.Zip(levelRoots, (level, levelRoot) => AddInterior(levelRoot, level, level == levels[^1], meshes)).ToArray();
 
+            var lids = levels.Zip(levelRoots, (level, levelRoot) => AddLid(levelRoot, level, meshes)).ToArray();
+
             var top = levels[^1];
             var roof = AddPart(levelRoots[^1], "Roof", PlanMeshBuilder.Roof(top.Rooms.Where(r => !r.Outdoor), top.Height), palette.Roof, meshes);
             var labels = new GameObject("Labels").transform;
@@ -53,6 +55,7 @@ namespace FloorPlanViz.Model
                 Levels = levelRoots.ToArray(),
                 Furniture = furniture,
                 Interiors = interiors,
+                Lids = lids,
                 Labels = labels,
                 LabelGroups = labelGroups,
                 Base = new[] { board, ground },
@@ -121,6 +124,14 @@ namespace FloorPlanViz.Model
             foreach (var fixture in level.Fixtures.Where(f => f.Type.IsObstacle()))
                 AddObstacle(group.transform, fixture);
             return group;
+        }
+
+        /// <summary>Unseen, but it casts a shadow over the rooms of a level that is open from above.</summary>
+        GameObject AddLid(Transform levelRoot, LevelGeometry level, List<Mesh> meshes)
+        {
+            var lid = AddPart(levelRoot, "Lid", PlanMeshBuilder.Shade(level.Rooms.Where(r => !r.Outdoor), level.Height), palette.Ceiling, meshes);
+            lid.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+            return lid;
         }
 
         /// <summary>What is only there to be seen from inside: lamps, and ceilings where no floor above provides one.</summary>

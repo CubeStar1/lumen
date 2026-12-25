@@ -11,6 +11,8 @@ namespace FloorPlanViz.Geometry
         const float RoofLift = 0.01f;
         const float CeilingDrop = 0.004f;
         const float LidThickness = 0.2f;
+        const float ShadeDrop = 0.12f;
+        const float ShadeThickness = 0.5f;
         const float BaseInset = 0.002f;
         const float RailHeight = 0.9f;
         const float RailSize = 0.05f;
@@ -45,6 +47,15 @@ namespace FloorPlanViz.Geometry
             var mesh = new MeshData();
             foreach (var room in rooms)
                 mesh.AddPrism(Plan(room.Polygon), height - CeilingDrop, height + LidThickness);
+            return mesh;
+        }
+
+        /// <summary>A thicker lid that reaches below the top of the walls, for a small model whose shadows are coarse next to it.</summary>
+        public static MeshData Shade(IEnumerable<RoomData> rooms, float height)
+        {
+            var mesh = new MeshData();
+            foreach (var room in rooms)
+                mesh.AddPrism(Plan(room.Polygon), height - ShadeDrop, height + ShadeThickness);
             return mesh;
         }
 
@@ -133,7 +144,8 @@ namespace FloorPlanViz.Geometry
             var min = bounds.Min.ToVector2() - Vector2.one * margin;
             var max = bounds.Max.ToVector2() + Vector2.one * margin;
             var mesh = new MeshData();
-            mesh.AddPolygon(new[] { min, new Vector2(max.x, min.y), max, new Vector2(min.x, max.y) }, height, faceUp: true);
+            mesh.AddPatch(2, 2, (column, row) => new SurfacePoint(new Vector3(Mathf.Lerp(min.x, max.x, column), height, Mathf.Lerp(min.y, max.y, row)),
+                Vector3.up, new Vector2(column, row) * 2f - Vector2.one));
             return mesh;
         }
 

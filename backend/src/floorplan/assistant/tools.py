@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field
 
-from floorplan.assistant.digest import beyond, room_view, vastu_view
+from floorplan.assistant.digest import beyond, room_view, sun_view, vastu_view
 from floorplan.assistant.workbench import ToolError, Workbench, listed, ref
 from floorplan.furniture.furnish import Beside, FurnishItem
 from floorplan.geometry.build import build_walls
@@ -77,6 +77,23 @@ class CheckVastu(Tool):
 
     def run(self, bench: Workbench) -> str:
         return vastu_view(bench)
+
+
+class CheckSunlight(Tool):
+    """Works out when direct sun shines into each room, today or in another month, and how many
+    hours of it each room gets through the year. Use it for anything about sun, shade, glare,
+    heat from the sun or which rooms are bright, and again after changing windows for the sun."""
+
+    name = "check_sunlight"
+    month: int | None = Field(
+        description="1 to 12 for a typical day of that month, or null for today.", ge=1, le=12
+    )
+
+    def titles(self, bench: Workbench) -> Titles:
+        return "Following the sun", "Followed the sun"
+
+    def run(self, bench: Workbench) -> str:
+        return sun_view(bench, self.month)
 
 
 class Placement(BaseModel):
@@ -395,6 +412,7 @@ class AskUser(Tool):
 TOOLS: list[type[Tool]] = [
     LookAtRoom,
     CheckVastu,
+    CheckSunlight,
     AddFurniture,
     MoveFurniture,
     RemoveFurniture,

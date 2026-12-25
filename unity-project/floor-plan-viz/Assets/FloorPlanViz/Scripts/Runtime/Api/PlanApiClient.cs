@@ -128,6 +128,17 @@ namespace FloorPlanViz.Api
         public Awaitable<VastuReport> OrientAsync(string id, Orientation orientation, CancellationToken cancellation) =>
             SendAsync<VastuReport>(Json("PUT", $"/plans/{id}/orientation", orientation), cancellation, QuickTimeoutSeconds);
 
+        public Awaitable<List<City>> CitiesAsync(CancellationToken cancellation) =>
+            SendAsync<List<City>>(UnityWebRequest.Get(Url("/cities")), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>The sun over a plan on a day.</summary>
+        public Awaitable<SunReport> SunlightAsync(string id, DateTime day, CancellationToken cancellation) =>
+            SendAsync<SunReport>(UnityWebRequest.Get(Url($"/plans/{id}/sunlight?on={day:yyyy-MM-dd}")), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>Notes which city a home stands in, and gives the sun over it there.</summary>
+        public Awaitable<SunReport> SettleAsync(string id, string city, DateTime day, CancellationToken cancellation) =>
+            SendAsync<SunReport>(Json("PUT", $"/plans/{id}/city?on={day:yyyy-MM-dd}", new CityChoice { City = city }), cancellation, QuickTimeoutSeconds);
+
         /// <summary>Asks the server to suggest furniture for the empty rooms of a level, or of every level.</summary>
         public Awaitable<SavedPlan> FurnishAsync(string id, int? level, CancellationToken cancellation) =>
             SendAsync<SavedPlan>(Json("POST", $"/plans/{id}/furnish", new FurnishRequest { Level = level }), cancellation);

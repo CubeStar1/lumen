@@ -32,10 +32,15 @@ class ToolError(Exception):
 
 class Workbench:
     def __init__(
-        self, service: PlanService, plan: PlanResponse, orientation: Orientation | None = None
+        self,
+        service: PlanService,
+        plan: PlanResponse,
+        orientation: Orientation | None = None,
+        city: str | None = None,
     ):
         self.service = service
         self.orientation = orientation
+        self.city = city
         self.spec: BuildingSpec = plan.spec
         self._warnings = list(plan.warnings)
         self.changed = False

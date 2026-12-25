@@ -1,5 +1,6 @@
 using System.Linq;
 using FloorPlanViz.Geometry;
+using FloorPlanViz.Lighting;
 using FloorPlanViz.Model;
 using FloorPlanViz.Stage;
 using TMPro;
@@ -14,10 +15,12 @@ namespace FloorPlanViz.Editor
     {
         const float GridSize = 6f;
 
+        static readonly Color SunColour = UI.Theme.Hex(0xFFAA1E);
+
         /// <summary>Well clear of the AR session's space, which the Editor fills with a simulated room.</summary>
         const float Depth = 100f;
 
-        public static PlanStage Build(FloorPlanBuilder builder)
+        public static PlanStage Build(FloorPlanBuilder builder, Surroundings surroundings)
         {
             var host = new GameObject("PlanStage");
             host.transform.position = Vector3.down * Depth;
@@ -30,6 +33,8 @@ namespace FloorPlanViz.Editor
             var camera = AddCamera(scenery.transform);
             SerializedWiring.Set(stage, "stageCamera", camera);
             SerializedWiring.Set(stage, "compass", AddCompass(scenery.transform, camera.transform));
+            SerializedWiring.Set(stage, "sunPath", AddSunPath(scenery.transform, camera.transform));
+            SerializedWiring.Set(stage, "surroundings", surroundings);
             SerializedWiring.Set(stage, "relief", AddRelief(scenery.transform));
             SerializedWiring.Set(stage, "grid", AddGrid(scenery.transform));
             SerializedWiring.Set(stage, "dust", AddDust(scenery.transform));
@@ -58,7 +63,7 @@ namespace FloorPlanViz.Editor
             var renderer = ring.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = MaterialFactory.Flat("Stage_Compass");
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            var letters = Enumerable.Range(0, Bearing.Sectors).Select(i => AddLetter(ring.transform, i)).ToArray();
+            var letters = Enumerable.Range(0, Bearing.Sectors).Select(i => AddLetter(ring.transform, i, Color.white)).ToArray();
             var component = ring.GetComponent<CompassRing>();
             SerializedWiring.Set(component, "letters", letters);
             SerializedWiring.Set(component, "major", UI.Theme.Brand);
@@ -70,7 +75,46 @@ namespace FloorPlanViz.Editor
             return component;
         }
 
-        static TextMeshPro AddLetter(Transform ring, int sector)
+        static SunPath AddSunPath(Transform parent, Transform viewer)
+        {
+            var path = new GameObject("SunPath").AddComponent<SunPath>();
+            path.transform.SetParent(parent, false);
+            var disc = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            disc.name = "Sun";
+            Object.DestroyImmediate(disc.GetComponent<Collider>());
+            disc.transform.SetParent(path.transform, false);
+            var renderer = disc.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = MaterialFactory.Stage("Sun");
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+
+            var horizon = AddLine(path.transform, "Horizon", 0.004f, UI.Theme.WithAlpha(UI.Theme.Brand, 0.22f));
+            horizon.loop = true;
+            SerializedWiring.Set(path, "horizon", horizon);
+            SerializedWiring.Set(path, "ahead", AddLine(path.transform, "Ahead", 0.006f, UI.Theme.WithAlpha(SunColour, 0.38f)));
+            SerializedWiring.Set(path, "passed", AddLine(path.transform, "Passed", 0.011f, SunColour));
+            SerializedWiring.Set(path, "disc", disc.transform);
+            SerializedWiring.Set(path, "letters", Enumerable.Range(0, 4).Select(i => AddLetter(path.transform, i * 2, UI.Theme.Brand)).ToArray());
+            SerializedWiring.Set(path, "viewer", viewer);
+            path.gameObject.SetActive(false);
+            return path;
+        }
+
+        static LineRenderer AddLine(Transform parent, string name, float width, Color colour)
+        {
+            var line = new GameObject(name).AddComponent<LineRenderer>();
+            line.transform.SetParent(parent, false);
+            line.useWorldSpace = false;
+            line.sharedMaterial = MaterialFactory.Flat("Stage_Compass");
+            line.widthMultiplier = width;
+            line.startColor = line.endColor = colour;
+            line.numCapVertices = line.numCornerVertices = 3;
+            line.shadowCastingMode = ShadowCastingMode.Off;
+            line.sortingOrder = -1;
+            line.positionCount = 0;
+            return line;
+        }
+
+        static TextMeshPro AddLetter(Transform ring, int sector, Color colour)
         {
             var letter = new GameObject(Bearing.Letter(sector)).AddComponent<TextMeshPro>();
             letter.transform.SetParent(ring, false);
@@ -79,7 +123,7 @@ namespace FloorPlanViz.Editor
             letter.fontWeight = FontWeight.SemiBold;
             letter.alignment = TextAlignmentOptions.Center;
             letter.textWrappingMode = TextWrappingModes.NoWrap;
-            letter.color = sector == 0 ? UI.Theme.Hex(0xFF7A70) : Color.white;
+            letter.color = sector == 0 ? UI.Theme.Hex(0xFF7A70) : colour;
             letter.rectTransform.sizeDelta = new Vector2(4f, 2f);
             letter.sortingOrder = 1;
             letter.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;

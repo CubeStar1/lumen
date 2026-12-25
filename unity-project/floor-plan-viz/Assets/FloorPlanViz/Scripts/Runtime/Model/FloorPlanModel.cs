@@ -29,6 +29,7 @@ namespace FloorPlanViz.Model
         public Transform[] Levels;
         public GameObject[] Furniture;
         public GameObject[] Interiors;
+        public GameObject[] Lids;
         public Transform Labels;
         public LabelGroup[] LabelGroups;
         public GameObject[] Base;
@@ -49,6 +50,7 @@ namespace FloorPlanViz.Model
         int visibleLevels;
         bool roofWanted;
         bool isAnnotated;
+        bool isLidded;
 
         public BuildingGeometry Geometry { get; private set; }
 
@@ -73,6 +75,16 @@ namespace FloorPlanViz.Model
             set
             {
                 exploded = value;
+                Apply();
+            }
+        }
+
+        /// <summary>Lets the sun in through the windows only, though the model stays open to be looked into from above.</summary>
+        public bool IsLidded
+        {
+            set
+            {
+                isLidded = value;
                 Apply();
             }
         }
@@ -248,6 +260,7 @@ namespace FloorPlanViz.Model
                 heights[i] = Levels[i].Elevation + lift;
                 parts.Levels[i].localPosition = Vector3.up * heights[i];
                 parts.Levels[i].gameObject.SetActive(shown);
+                parts.Lids[i].SetActive(isLidded && (exploded || i == visibleLevels - 1));
                 var group = parts.LabelGroups[i];
                 group.Root.localPosition = Vector3.up * (group.Elevation + lift + (labelHeight ?? group.DefaultHeight));
                 group.Root.gameObject.SetActive(shown && (!isAnnotated || i == visibleLevels - 1));

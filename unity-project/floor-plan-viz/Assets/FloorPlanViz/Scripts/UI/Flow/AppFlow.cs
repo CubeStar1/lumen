@@ -44,7 +44,9 @@ namespace FloorPlanViz.UI
         CoverStore covers;
         LibraryArt art;
         AssistantFlow assistant;
+        DirectionFlow direction;
         VastuFlow vastu;
+        SunFlow sunlight;
         PlanDocument current;
         CancellationTokenSource libraryLoad;
         string libraryServer;
@@ -59,7 +61,9 @@ namespace FloorPlanViz.UI
             covers = new CoverStore(api, stage);
             art = new LibraryArt(library, pages, covers, drawings);
             assistant = new AssistantFlow(api, requests, detail, ar, stage, promptDialog, toast);
-            vastu = new VastuFlow(api, requests, detail, compass, menu, assistant, toast);
+            direction = new DirectionFlow(api, requests, compass, menu);
+            vastu = new VastuFlow(api, requests, detail, direction, assistant, toast);
+            sunlight = new SunFlow(api, requests, detail, direction, assistant, toast);
 
             library.NewPlanRequested += ChooseNewPlan;
             library.SampleRequested += OpenSample;
@@ -128,7 +132,9 @@ namespace FloorPlanViz.UI
         {
             requests.Cancel();
             assistant.Close();
+            direction.Close();
             vastu.Close();
+            sunlight.Close();
             current = null;
             stage.Clear();
             RefreshLibrary();
@@ -265,6 +271,7 @@ namespace FloorPlanViz.UI
             detail.Show(document, card != null ? card.Cover : null);
             assistant.Open(document);
             vastu.Open(document);
+            sunlight.Open(document);
             if (card != null)
                 flight.Begin(card.Cover, card.PictureArea, detail.PictureArea);
         }

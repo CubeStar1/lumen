@@ -165,6 +165,7 @@ class PlanStore:
                 "version": log.current,
                 "can_undo": log.parent is not None,
                 "orientation": current.orientation,
+                "city": current.city,
             }
         )
         write_json(self._folder(current.id) / RECORD, record)
@@ -180,6 +181,10 @@ class PlanStore:
     def orient(self, plan_id: str, orientation: Orientation) -> PlanRecord:
         """Notes how the home lies on the compass, which holds for every version of the plan."""
         return self._update(plan_id, lambda r: r.model_copy(update={"orientation": orientation}))
+
+    def settle(self, plan_id: str, city: str) -> PlanRecord:
+        """Notes the city the home stands in, which holds for every version of the plan."""
+        return self._update(plan_id, lambda r: r.model_copy(update={"city": city}))
 
     def delete(self, plan_id: str) -> None:
         with self._lock:

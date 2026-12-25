@@ -13,7 +13,7 @@ Shader "FloorPlanViz/Shadow Catcher"
         {
             Name "ShadowCatcher"
             Tags { "LightMode" = "UniversalForward" }
-            Blend SrcAlpha OneMinusSrcAlpha
+            Blend SrcAlpha OneMinusSrcAlpha, Zero One
             ZWrite Off
 
             HLSLPROGRAM
@@ -25,6 +25,9 @@ Shader "FloorPlanViz/Shadow Catcher"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+            // How much of the shadow is gone, as the sun sets. Set by Surroundings.cs.
+            half _GroundShadeFade;
+
             CBUFFER_START(UnityPerMaterial)
                 half _ShadowStrength;
             CBUFFER_END
@@ -32,12 +35,14 @@ Shader "FloorPlanViz/Shadow Catcher"
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                float2 uv : TEXCOORD0;
             };
 
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
+                float2 uv : TEXCOORD1;
             };
 
             Varyings Vertex(Attributes input)
@@ -46,13 +51,17 @@ Shader "FloorPlanViz/Shadow Catcher"
                 Varyings output;
                 output.positionCS = positions.positionCS;
                 output.positionWS = positions.positionWS;
+                output.uv = input.uv;
                 return output;
             }
 
             half4 Fragment(Varyings input) : SV_Target
             {
                 half light = MainLightRealtimeShadow(TransformWorldToShadowCoord(input.positionWS));
-                return half4(0, 0, 0, (1 - light) * _ShadowStrength);
+                // The ground's own edge would cut a long shadow off, so shadows thin out towards it.
+                float2 from = abs(input.uv);
+                half within = 1 - smoothstep(0.62, 1, max(from.x, from.y));
+                return half4(0, 0, 0, (1 - light) * _ShadowStrength * within * (1 - _GroundShadeFade));
             }
             ENDHLSL
         }

@@ -40,6 +40,9 @@ The phone connects to `http://<laptop-lan-ip>:8000`.
 | `POST /plans/{id}/versions/{n}/restore`, `/plans/{id}/undo` | — | `PlanRecord` showing that version, or the one before |
 | `GET /plans/{id}/vastu` | – | `VastuReport`: the main door and rooms by Vastu, once the direction is set |
 | `PUT /plans/{id}/orientation` | `Orientation`: bearing of the drawing's top, main door, main bedroom | `VastuReport` |
+| `GET /plans/{id}/sunlight?on=2026-12-25` | – | `SunReport`: the sun's path that day (today by default) and when it shines into each room |
+| `PUT /plans/{id}/city?on=…` | `CityChoice`: the id of a city | `SunReport` |
+| `GET /cities` | – | `City[]`: the cities a home can be in |
 | `POST /plans/{id}/furnish` | `{ "level": 0 }` (null for every level), `"replace_suggested": false` | `PlanRecord` with its empty rooms furnished |
 | `DELETE /plans/{id}/suggestions` | — | `PlanRecord` without the suggested furniture |
 | `GET /plans/{id}/image`, `/thumbnail` | — | JPEG of the uploaded plan |

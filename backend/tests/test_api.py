@@ -267,3 +267,19 @@ def test_a_plan_is_checked_once_its_direction_is_set(client):
     assert client.get(f"{url}/vastu").json() == report
     assert client.get(url).json()["orientation"]["top"] == 86.5
     assert client.put(f"{url}/orientation", json={"top": 400}).status_code == 422
+
+
+def test_the_sun_over_a_plan_follows_its_city_and_direction(client):
+    url = f"/plans/{upload(client)['id']}"
+    first = client.get(f"{url}/sunlight", params={"on": "2026-06-21"}).json()
+
+    assert (first["city"]["id"], first["city_chosen"], first["rooms"]) == ("bengaluru", False, [])
+    moved = client.put(f"{url}/city", params={"on": "2026-06-21"}, json={"city": "delhi"}).json()
+    client.put(f"{url}/orientation", json={"top": 0})
+
+    assert (moved["city"]["id"], moved["day"]) == ("delhi", "2026-06-21")
+    assert moved["sunrise"] < first["sunrise"]
+    assert client.get(f"{url}/sunlight").json()["rooms"]
+    assert client.get(url).json()["city"] == "delhi"
+    assert client.put(f"{url}/city", json={"city": "atlantis"}).status_code == 422
+    assert {"id": "delhi", "name": "Delhi"}.items() <= client.get("/cities").json()[5].items()

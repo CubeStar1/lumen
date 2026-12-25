@@ -12,6 +12,7 @@ namespace FloorPlanViz.UI
         [SerializeField] ToolbarButton labelsButton;
         [SerializeField] ToolbarButton spreadButton;
         [SerializeField] ToolbarButton vastuButton;
+        [SerializeField] ToolbarButton sunButton;
         [SerializeField] ToolbarButton resetButton;
 
         bool hasRoof;
@@ -25,6 +26,10 @@ namespace FloorPlanViz.UI
         public event Action Changed;
         public event Action ResetRequested;
         public event Action VastuToggled;
+        public event Action SunlightRequested;
+
+        /// <summary>Whether the plan is being looked at in sunlight, which only comes in where there is no roof to look through.</summary>
+        public bool ShowsSunlight { private get; set; }
 
         /// <summary>Whether the plan is being looked at through Vastu.</summary>
         public bool ShowsVastu
@@ -44,7 +49,9 @@ namespace FloorPlanViz.UI
             labelsButton.Clicked += () => Set(ref hasLabels);
             spreadButton.Clicked += () => Set(ref isSpread);
             vastuButton.Clicked += () => VastuToggled?.Invoke();
+            sunButton.Clicked += () => SunlightRequested?.Invoke();
             resetButton.Clicked += () => ResetRequested?.Invoke();
+            sunButton.Set(Icons.Sun, "Sunlight", false);
             resetButton.Set(Icons.RestartAlt, "Reset", false);
             Refresh();
         }
@@ -62,14 +69,14 @@ namespace FloorPlanViz.UI
             Changed?.Invoke();
         }
 
-        /// <summary>Shows the model as the switches say. A room can't be seen under a roof, so one that is picked out does without. Vastu's verdicts are the labels while it is on show.</summary>
+        /// <summary>Shows the model as the switches say. A room can't be seen under a roof, so one that is picked out does without. The labels tell of Vastu or sunlight while either is on show.</summary>
         public void Apply(FloorPlanModel model, bool isRoomPicked)
         {
             dressed = model;
             Arrange(isForModel);
-            model.RoofVisible = hasRoof && !isRoomPicked;
+            model.RoofVisible = hasRoof && !isRoomPicked && !ShowsSunlight;
             model.FurnitureVisible = hasFurniture;
-            model.LabelsVisible = showsVastu ? !isRoomPicked : hasLabels;
+            model.LabelsVisible = showsVastu || ShowsSunlight ? !isRoomPicked : hasLabels;
             model.Exploded = isSpread;
         }
 

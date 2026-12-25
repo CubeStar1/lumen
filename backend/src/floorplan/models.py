@@ -1,7 +1,9 @@
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from floorplan.sun.cities import CITIES
 
 EXTERIOR = "exterior"
 
@@ -338,6 +340,17 @@ class Orientation(BaseModel):
     """The main bedroom, as level and room id ("0:r3"), or None to go by the likeliest."""
 
 
+class CityChoice(BaseModel):
+    city: str
+
+    @field_validator("city")
+    @classmethod
+    def _is_known(cls, city: str) -> str:
+        if city not in {known.id for known in CITIES}:
+            raise ValueError("There is no such city.")
+        return city
+
+
 class PlanSummary(BaseModel):
     id: str
     name: str
@@ -359,3 +372,5 @@ class PlanRecord(PlanSummary):
     version: int = 1
     can_undo: bool = False
     orientation: Orientation | None = None
+    city: str | None = None
+    """Where the home stands, for the sun: the id of a city, or None until it is chosen."""

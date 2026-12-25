@@ -9,6 +9,9 @@ namespace FloorPlanViz.Editor
 {
     static class HudBuilder
     {
+        /// <summary>Narrow enough for all seven tabletop buttons to fit across a 390 pt phone.</summary>
+        const float ToolbarButtonWidth = 50f;
+
         public static ArHud Build(Transform root)
         {
             var hud = Page<ArHud>("ArHud", root);
@@ -34,6 +37,7 @@ namespace FloorPlanViz.Editor
             Row(toolbar, Pad(10, 10, 9, 7), 2f, TextAnchor.MiddleCenter);
             FitContent(toolbar, horizontal: true, vertical: true);
             var roof = BuildToolbarButton(toolbar, "Roof");
+            var furniture = BuildToolbarButton(toolbar, "Furniture");
             var labels = BuildToolbarButton(toolbar, "Labels");
             var mode = BuildToolbarButton(toolbar, "Mode");
             var controls = BuildToolbarButton(toolbar, "Controls");
@@ -53,6 +57,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(hud, "placeGroup", placeGroup);
             SerializedWiring.Set(hud, "toolbar", toolbar.gameObject);
             SerializedWiring.Set(hud, "roofButton", roof);
+            SerializedWiring.Set(hud, "furnitureButton", furniture);
             SerializedWiring.Set(hud, "labelsButton", labels);
             SerializedWiring.Set(hud, "modeButton", mode);
             SerializedWiring.Set(hud, "resetButton", reset);
@@ -108,7 +113,7 @@ namespace FloorPlanViz.Editor
         static ToolbarButton BuildToolbarButton(Transform parent, string name)
         {
             var rect = Node(name, parent);
-            Size(rect, width: 58f, height: 64f);
+            Size(rect, width: ToolbarButtonWidth, height: 64f);
             var disc = Place(Node("Disc", rect), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), Vector2.zero, Vector2.one * 44f);
             var discImage = Fill(disc, Color.white.WithAlpha(0.18f), 22f);
             var button = Pressable(rect, discImage, 0.7f);

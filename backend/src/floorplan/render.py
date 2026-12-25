@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 from matplotlib.axes import Axes
@@ -5,8 +6,17 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 from PIL import Image
 
+from floorplan.furniture.footprint import Footprint
 from floorplan.geometry.vec import add, normalized, scale, sub, vec
-from floorplan.models import BuildingGeometry, LevelGeometry, OpeningType, Stair, Wall
+from floorplan.models import (
+    BuildingGeometry,
+    Fixture,
+    FixtureSource,
+    LevelGeometry,
+    OpeningType,
+    Stair,
+    Wall,
+)
 
 OPENING_COLOURS = {
     OpeningType.DOOR: "tab:green",
@@ -36,6 +46,8 @@ def _draw_level(axes: Axes, geometry: LevelGeometry) -> None:
         label = f"{room.name}\n{room.area} m²"
         axes.text(room.centroid.x, room.centroid.y, label, ha="center", va="center", fontsize=8)
 
+    for fixture in geometry.fixtures:
+        _draw_fixture(axes, fixture)
     for wall in geometry.walls:
         _draw_wall(axes, wall)
     for stair in geometry.stairs:
@@ -54,6 +66,17 @@ def _draw_level(axes: Axes, geometry: LevelGeometry) -> None:
     axes.set_aspect("equal")
     axes.set_title(f"{geometry.name} (m)")
     axes.grid(alpha=0.3)
+
+
+def _draw_fixture(axes: Axes, fixture: Fixture) -> None:
+    """The footprint with a tick pointing out of its front; suggested pieces are dashed."""
+    angle = math.radians(fixture.rotation)
+    front = (math.cos(angle), math.sin(angle))
+    footprint = Footprint(vec(fixture.position), fixture.width, fixture.depth, front)
+    style = "--" if fixture.source == FixtureSource.SUGGESTED else "-"
+    axes.plot(*footprint.shape.exterior.xy, color="tab:purple", linewidth=1, linestyle=style)
+    tick = [footprint.at(0.0, fixture.depth / 2), footprint.at(0.0, fixture.depth / 2 + 0.12)]
+    axes.plot(*zip(*tick, strict=True), color="tab:purple", linewidth=2)
 
 
 def _draw_stair(axes: Axes, stair: Stair) -> None:

@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>Draws a top-down 2D view of one level: room fills, walls, openings, stairs and columns.</summary>
+    /// <summary>Draws a top-down 2D view of one level: room fills, furniture, walls, openings, stairs and columns.</summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class PlanOutlineGraphic : MaskableGraphic
     {
@@ -20,7 +20,11 @@ namespace FloorPlanViz.UI
         static readonly Color WindowColour = Theme.Hex(0x64A8FF);
         static readonly Color StepColour = Theme.Hex(0xF4F2EE);
         static readonly Color StepLine = Theme.Hex(0x8E8E93);
+        static readonly Color FurnitureColour = Color.white.WithAlpha(0.6f);
+        static readonly Color FurnitureLine = Theme.Hex(0x6E6E73);
         const float StepLinePixels = 1f;
+        const float FurnitureLinePixels = 1.2f;
+        const float DashPixels = 5f;
 
         LevelGeometry level;
         PlanBounds bounds;
@@ -66,6 +70,14 @@ namespace FloorPlanViz.UI
                 }
             }
 
+            foreach (var fixture in level.Fixtures.OrderByDescending(f => f.Type == FixtureType.Rug))
+            {
+                var corners = fixture.Corners().Select(ToRect).ToList();
+                AddPolygon(vh, corners, FurnitureColour);
+                for (var i = 0; i < corners.Count; i++)
+                    AddOutline(vh, corners[i], corners[(i + 1) % corners.Count], dashed: fixture.Source == FixtureSource.Suggested);
+            }
+
             foreach (var column in level.Columns)
             {
                 var half = column.Size / 2f;
@@ -97,6 +109,19 @@ namespace FloorPlanViz.UI
                     }
                 }
             }
+        }
+
+        /// <summary>One edge of a piece of furniture; suggested pieces are dashed.</summary>
+        static void AddOutline(VertexHelper vh, Vector2 from, Vector2 to, bool dashed)
+        {
+            if (!dashed)
+            {
+                AddSegment(vh, from, to, FurnitureLinePixels, FurnitureLine);
+                return;
+            }
+            var dashes = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(from, to) / (DashPixels * 2f)));
+            for (var i = 0; i < dashes; i++)
+                AddSegment(vh, Vector2.Lerp(from, to, i / (float)dashes), Vector2.Lerp(from, to, (i + 0.5f) / dashes), FurnitureLinePixels, FurnitureLine, extend: false);
         }
 
         static void AddPolygon(VertexHelper vh, List<Vector2> points, Color colour)

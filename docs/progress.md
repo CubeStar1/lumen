@@ -1,6 +1,6 @@
 # Progress — AR Floor Plan Visualizer
 
-Last updated: 2026-11-19. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
+Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 ## v2: flexible plans and whole buildings (started 2026-11-19)
 
@@ -120,6 +120,29 @@ opening recall 1.00). The curved-stair case was dropped from the set (its refere
 - Building answers are saved with the plan (`answers.json`); `uv run try-plan data/<id>` rebuilds for free.
   Buildings parsed before this change have no answers file.
 
+## V9 furniture (2026-12-25)
+
+Plan: [PLAN_FURNITURE.md](PLAN_FURNITURE.md). **No live model call has been made for any of this yet.**
+
+- Backend `furniture/`: `catalog` (real sizes), `extract` (pixel fixtures to metres), `fit` (square up, hold to size, flush to
+  the wall, keep inside the room), `arrange` (heights, rooms, dining chairs), `shell` + `furnish` (room description and
+  placement solver). The fixture pass runs beside the wall pass, so **each floor now costs a second vision call**. If it
+  fails, the plan is kept with a warning.
+- **Scale from furniture:** with no printed sizes, the usual depth of beds, counters, sofas etc. (at least 3 pieces) sets
+  the scale, ahead of the model's own guess.
+- Unity `Core/Geometry/Furniture/`: a procedural recipe per type, merged into one mesh per material per level. Sinks are
+  cut into their counters. `FurnitureAssets` makes the materials (weave, rug, wood grain).
+- App: Furniture toggle in AR; "Furnish empty rooms" / "Remove suggested furniture" on saved plans; furniture in the 2D
+  plan (suggested pieces dashed). The walkthrough starts clear of furniture and looks across the room. The bundled
+  sample is furnished.
+- Different from the plan: chairs are placed by the backend, so they avoid walls; Undo is `DELETE /plans/{id}/suggestions`;
+  pieces use up to about 6,000 triangles instead of 300, for rounded edges and cushions (sample flat: 51k in total,
+  13 furniture meshes). **Frame rate on the iPhone 12 and iPad is not checked.**
+- Also fixed: editing a plan with an unnamed room could be rejected with "Duplicate room ids: u1".
+- Checked with a hand-traced furnished plan, a hand-written layout for the sample, and the app in the Editor against a
+  stub server.
+- Next: a live run on `samples/aiai/3bed_garage.png` and one auto-furnish (ask first, it costs money), then the device check.
+
 ## Where things stand
 
 | Milestone | State |
@@ -208,7 +231,7 @@ settings sheet, placement with the reticle, roof/labels/walk toggles, edit sheet
 - **Real-world plans untested.** Expect worse results on photos, hand-drawn plans or plans without dimension text.
 - In the Editor, the app's server URL was set to `http://127.0.0.1:8000` in PlayerPrefs during testing. On
   the device, type the laptop's LAN IP on the home screen.
-- Ideas not done: furniture, voice input, image-tracked mode, AR environment probes for glass reflections.
+- Ideas not done: voice input, image-tracked mode, AR environment probes for glass reflections.
 - When setting up git: ignore `unity-project/floor-plan-viz/Builds/`, `Library/`, `Temp/`, `Logs/`,
   `UserSettings/`. `backend/.env` and `backend/out/` are already in `backend/.gitignore`.
 

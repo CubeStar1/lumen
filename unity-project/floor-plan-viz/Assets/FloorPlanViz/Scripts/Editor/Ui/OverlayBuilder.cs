@@ -15,7 +15,7 @@ namespace FloorPlanViz.Editor
         static readonly string[] Suggestions =
         {
             "Add a window to the kitchen's outside wall",
-            "Make the living room one metre wider",
+            "Add a sofa facing the TV in the living room",
             "Turn the smallest bedroom into a study",
         };
 

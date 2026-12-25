@@ -32,6 +32,9 @@ namespace FloorPlanViz.Editor
             var area = Stat(stats, "Floor area");
             var size = Stat(stats, "Footprint");
 
+            var furnish = TextButton("FurnishButton", content, "Furnish empty rooms", ButtonStyle.Tinted, Icons.AutoAwesome);
+            var clearFurniture = TextButton("ClearFurnitureButton", content, "Remove suggested furniture", ButtonStyle.Gray, Icons.Weekend);
+
             var roomsSection = Node("RoomsSection", content);
             Column(roomsSection, Pad(0), 0f);
             SectionHeader(roomsSection, "Rooms");
@@ -58,6 +61,8 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "roomsValue", rooms);
             SerializedWiring.Set(screen, "areaValue", area);
             SerializedWiring.Set(screen, "sizeValue", size);
+            SerializedWiring.Set(screen, "furnishButton", furnish);
+            SerializedWiring.Set(screen, "clearFurnitureButton", clearFurniture);
             SerializedWiring.Set(screen, "roomGroup", roomList);
             SerializedWiring.Set(screen, "roomTemplate", roomRow);
             SerializedWiring.Set(screen, "notesSection", notesSection.gameObject);

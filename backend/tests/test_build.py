@@ -1,6 +1,6 @@
 from factories import opening, plan, rect
 
-from floorplan.geometry import build_building
+from floorplan.geometry.build import build_building
 from floorplan.geometry.vec import edges
 from floorplan.models import OpeningType
 from floorplan.service import single_floor

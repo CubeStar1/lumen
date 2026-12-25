@@ -64,6 +64,49 @@ namespace FloorPlanViz.Editor
             return Color.Lerp(grout, surface * bevel, mix).WithOpaque();
         }
 
+        /// <summary>Continuous wood grain running along u, without the joints of a plank floor.</summary>
+        public static Color Grain(int x, int y, int size, Color light, Color dark, int seed)
+        {
+            var u = (x + 0.5f) / size;
+            var v = (y + 0.5f) / size;
+            var wander = (Noise(u, v, 2f, 3f, seed) - 0.5f) * 0.05f + (Noise(u, v, 1f, 9f, seed + 1) - 0.5f) * 0.05f;
+            var rings = Mathf.Abs(Mathf.Sin((v + wander) * Mathf.PI * 14f));
+            var fibres = Noise(u, v, 6f, 220f, seed + 5);
+            return Color.Lerp(light, dark, Mathf.Clamp01(0.15f + (1f - rings) * 0.2f + (fibres - 0.4f) * 0.7f)).WithOpaque();
+        }
+
+        /// <summary>Height of a plain weave, <paramref name="threads"/> over-and-under pairs across the tile.</summary>
+        public static float Weave(int x, int y, int size, int threads)
+        {
+            var u = (x + 0.5f) / size * threads * 2f;
+            var v = (y + 0.5f) / size * threads * 2f;
+            var over = (Mathf.FloorToInt(u) + Mathf.FloorToInt(v)) % 2 == 0;
+            var across = Mathf.Sin(Mathf.Repeat(u, 1f) * Mathf.PI);
+            var along = Mathf.Sin(Mathf.Repeat(v, 1f) * Mathf.PI);
+            return over ? Mathf.Sqrt(across) * (0.6f + 0.4f * along) : Mathf.Sqrt(along) * (0.6f + 0.4f * across);
+        }
+
+        /// <summary>Woven cloth: the weave darkens between threads, and the yarn varies a little.</summary>
+        public static Color Cloth(int x, int y, int size, int threads, float contrast, int seed)
+        {
+            var u = (x + 0.5f) / size;
+            var v = (y + 0.5f) / size;
+            var yarn = (Noise(u, v, 90f, 8f, seed) + Noise(u, v, 8f, 90f, seed + 2) - 1f) * contrast * 0.8f;
+            return (Color.white * (1f - contrast * (1f - Weave(x, y, size, threads)) + yarn)).WithOpaque();
+        }
+
+        /// <summary>A flat-woven rug of thin broken stripes and small diamonds.</summary>
+        public static Color RugPattern(int x, int y, int size, Color ground, Color figure, int seed)
+        {
+            var u = (x + 0.5f) / size;
+            var v = (y + 0.5f) / size;
+            var diamond = Mathf.Abs(Mathf.Repeat(u * 6f, 1f) - 0.5f) + Mathf.Abs(Mathf.Repeat(v * 6f, 1f) - 0.5f);
+            var outline = Mathf.Clamp01(1f - Mathf.Abs(diamond - 0.42f) / 0.035f);
+            var wear = Mathf.Clamp01(0.35f + Noise(u, v, 10f, 10f, seed));
+            var cloth = Cloth(x, y, size, 96, 0.22f, seed);
+            return (Color.Lerp(ground, figure, outline * 0.75f * wear) * cloth).WithOpaque();
+        }
+
         public static Color Speckled(int x, int y, int size, Color colour, float coarse, float fine, int seed)
         {
             var u = (x + 0.5f) / size;

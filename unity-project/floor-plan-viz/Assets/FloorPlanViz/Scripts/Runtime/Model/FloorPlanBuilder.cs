@@ -27,6 +27,7 @@ namespace FloorPlanViz.Model
             var levels = geometry.Levels.OrderBy(l => l.Elevation).ToList();
 
             var levelRoots = levels.Select(level => AddLevel(root, level, meshes)).ToList();
+            var furniture = levels.Zip(levelRoots, (level, levelRoot) => AddFurniture(levelRoot, level, meshes)).ToArray();
 
             var top = levels[^1];
             var roof = AddPart(levelRoots[^1], "Roof", PlanMeshBuilder.Roof(top.Rooms.Where(r => !r.Outdoor), top.Height), palette.Roof, meshes);
@@ -40,7 +41,7 @@ namespace FloorPlanViz.Model
             AddWalkableGround(root, geometry.Bounds);
 
             var model = root.gameObject.AddComponent<FloorPlanModel>();
-            var parts = new ModelParts(roof, levelRoots.ToArray(), labels, labelGroups, new[] { board, ground }, BaseThickness);
+            var parts = new ModelParts(roof, levelRoots.ToArray(), furniture, labels, labelGroups, new[] { board, ground }, BaseThickness);
             model.Initialize(geometry, parts, meshes);
             model.RoofVisible = false;
             return model;
@@ -67,6 +68,26 @@ namespace FloorPlanViz.Model
             AddPart(levelRoot, "Columns", PlanMeshBuilder.Columns(level.Columns), palette.Column, meshes, solid: true);
             AddPart(levelRoot, "Slab", PlanMeshBuilder.Slabs(level.Slabs), palette.Slab, meshes, solid: true);
             return levelRoot;
+        }
+
+        GameObject AddFurniture(Transform levelRoot, LevelGeometry level, List<Mesh> meshes)
+        {
+            var group = new GameObject("Furniture");
+            group.transform.SetParent(levelRoot, false);
+            foreach (var (slot, mesh) in FurnitureMeshBuilder.Build(level.Fixtures))
+                AddPart(group.transform, slot.ToString(), mesh, palette.Furniture(slot), meshes, castShadows: slot != FurnitureSlot.Glass);
+            foreach (var fixture in level.Fixtures.Where(f => f.Type.IsObstacle()))
+                AddObstacle(group.transform, fixture);
+            return group;
+        }
+
+        /// <summary>A plain box for a first-person walker to bump into, much cheaper than the modelled shape.</summary>
+        static void AddObstacle(Transform parent, FixtureData fixture)
+        {
+            var obstacle = new GameObject(fixture.Type.ToString(), typeof(BoxCollider));
+            obstacle.transform.SetParent(parent, false);
+            obstacle.transform.SetLocalPositionAndRotation(fixture.Position.ToWorld(fixture.Height / 2f), FurnitureMeshBuilder.Rotation(fixture));
+            obstacle.GetComponent<BoxCollider>().size = fixture.Size;
         }
 
         LabelGroup AddLabels(Transform labels, LevelGeometry level)

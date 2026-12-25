@@ -20,6 +20,7 @@ namespace FloorPlanViz.UI
         [SerializeField] CanvasGroup placeGroup;
         [SerializeField] GameObject toolbar;
         [SerializeField] ToolbarButton roofButton;
+        [SerializeField] ToolbarButton furnitureButton;
         [SerializeField] ToolbarButton labelsButton;
         [SerializeField] ToolbarButton modeButton;
         [SerializeField] ToolbarButton resetButton;
@@ -30,6 +31,7 @@ namespace FloorPlanViz.UI
         [SerializeField] SegmentedControl levelPicker;
 
         bool roofOn;
+        bool furnitureOn = true;
         bool labelsOn = true;
         bool explodedOn;
         bool firstPersonOn;
@@ -38,6 +40,7 @@ namespace FloorPlanViz.UI
         public event Action CloseRequested;
         public event Action PlaceRequested;
         public event Action<bool> RoofToggled;
+        public event Action<bool> FurnitureToggled;
         public event Action<bool> LabelsToggled;
         public event Action ModeRequested;
         public event Action ResetRequested;
@@ -51,6 +54,7 @@ namespace FloorPlanViz.UI
             closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
             placeButton.onClick.AddListener(() => PlaceRequested?.Invoke());
             roofButton.Clicked += () => RoofToggled?.Invoke(!roofOn);
+            furnitureButton.Clicked += () => FurnitureToggled?.Invoke(!furnitureOn);
             labelsButton.Clicked += () => LabelsToggled?.Invoke(!labelsOn);
             modeButton.Clicked += () => ModeRequested?.Invoke();
             resetButton.Clicked += () => ResetRequested?.Invoke();
@@ -87,11 +91,13 @@ namespace FloorPlanViz.UI
             SetHint(ready ? "Tap Place, or tap a spot on the surface." : "Move slowly to find a flat surface.");
         }
 
-        public void ShowPlaced(ViewMode mode, bool roof, bool labels, bool exploded, bool firstPerson)
+        /// <param name="furniture">Whether the furniture is showing, or null if the plan has none.</param>
+        public void ShowPlaced(ViewMode mode, bool roof, bool? furniture, bool labels, bool exploded, bool firstPerson)
         {
             placingControls.SetActive(false);
             toolbar.SetActive(true);
             roofOn = roof;
+            furnitureOn = furniture ?? true;
             labelsOn = labels;
             explodedOn = exploded;
             firstPersonOn = firstPerson;
@@ -100,11 +106,13 @@ namespace FloorPlanViz.UI
             levelPicker.gameObject.SetActive(building);
             explodeButton.gameObject.SetActive(building && tabletop);
             roofButton.gameObject.SetActive(tabletop);
+            furnitureButton.gameObject.SetActive(furniture.HasValue);
             resetButton.gameObject.SetActive(tabletop);
             controlsButton.gameObject.SetActive(!tabletop);
             walkControls.SetActive(!tabletop && firstPerson);
             explodeButton.Set(Icons.Layers, "Explode", exploded);
             roofButton.Set(Icons.Roofing, "Roof", roof);
+            furnitureButton.Set(Icons.Weekend, "Furniture", furnitureOn);
             labelsButton.Set(Icons.Label, "Labels", labels);
             modeButton.Set(tabletop ? Icons.Walk : Icons.ViewInAr, tabletop ? "Walk in" : "Model", false);
             controlsButton.Set(Icons.Gamepad, "Controls", firstPerson);

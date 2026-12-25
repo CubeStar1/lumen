@@ -106,3 +106,14 @@ def test_self_intersecting_outdoor_outline_is_repaired():
 
     porch = next(r for r in floor.rooms if r.id == "p")
     assert Polygon([vec(q) for q in porch.polygon]).is_valid
+
+
+def test_a_new_unlabelled_space_gets_an_id_no_other_room_has():
+    walls = [*OUTER, pixel_wall("w1", (400, 0), (400, 300))]
+    named_by_an_earlier_pass = pixel_room("u1", 200, 150)
+
+    floor, _ = complete(
+        to_floor(drawing(walls=walls, rooms=[named_by_an_earlier_pass], dimensions=SCALE))
+    )
+
+    assert areas(floor) == {"u1": 12.0, "u2": 9.0}

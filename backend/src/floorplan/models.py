@@ -44,6 +44,42 @@ class StairDirection(StrEnum):
     DOWN = "down"
 
 
+class FixtureType(StrEnum):
+    BED_SINGLE = "bed_single"
+    BED_DOUBLE = "bed_double"
+    WARDROBE = "wardrobe"
+    NIGHTSTAND = "nightstand"
+    DRESSER = "dresser"
+    SOFA = "sofa"
+    ARMCHAIR = "armchair"
+    COFFEE_TABLE = "coffee_table"
+    TV_UNIT = "tv_unit"
+    BOOKSHELF = "bookshelf"
+    RUG = "rug"
+    DINING_TABLE = "dining_table"
+    CHAIR = "chair"
+    DESK = "desk"
+    OFFICE_CHAIR = "office_chair"
+    KITCHEN_COUNTER = "kitchen_counter"
+    KITCHEN_ISLAND = "kitchen_island"
+    FRIDGE = "fridge"
+    STOVE = "stove"
+    SINK = "sink"
+    TOILET = "toilet"
+    WASHBASIN = "washbasin"
+    BATHTUB = "bathtub"
+    SHOWER = "shower"
+    WASHING_MACHINE = "washing_machine"
+    CAR = "car"
+    PLANT = "plant"
+    OTHER = "other"
+
+
+class FixtureSource(StrEnum):
+    DRAWN = "drawn"
+    SUGGESTED = "suggested"
+
+
 class BuildingKind(StrEnum):
     FLOOR = "floor"
     BUILDING = "building"
@@ -108,6 +144,19 @@ class ColumnSpec(BaseModel):
     size: float
 
 
+class FixtureSpec(BaseModel):
+    """A piece of furniture or a fitting, as a rectangle on the floor."""
+
+    id: str
+    type: FixtureType
+    position: Point = Field(description="Centre of the footprint.")
+    width: float = Field(description="Along the back edge, in metres.")
+    depth: float = Field(description="From the back edge to the front, in metres.")
+    rotation: float = Field(description="Direction the front faces, in degrees: 0 is +x, 90 is +y.")
+    seats: int | None = Field(description="Chairs around a dining table, else null.")
+    source: FixtureSource = Field(description="suggested only for auto-furnished pieces.")
+
+
 class FloorSpec(BaseModel):
     name: str = Field(description="Level name, e.g. 'Ground floor'.")
     height: float = Field(description="Floor-to-ceiling height in metres, usually 3.0.")
@@ -122,6 +171,7 @@ class FloorSpec(BaseModel):
     openings: list[OpeningSpec]
     stairs: list[StairSpec]
     columns: list[ColumnSpec]
+    fixtures: list[FixtureSpec] = Field(default_factory=list)
     notes: str = Field(description="How the scale was determined and anything uncertain.")
 
 
@@ -160,6 +210,8 @@ class Room(BaseModel):
     holes: list[list[Point]] = []
     centroid: Point
     area: float
+    furnishable: bool = False
+    """An indoor living space with nothing in it, which auto-furnish would fill."""
 
 
 class Opening(BaseModel):
@@ -218,6 +270,21 @@ class Slab(BaseModel):
     thickness: float
 
 
+class Fixture(BaseModel):
+    """A piece to draw: like FixtureSpec but in the world frame, with a height and its room.
+    Dining chairs are separate fixtures here."""
+
+    id: str
+    type: FixtureType
+    room: str | None
+    position: Point
+    width: float
+    depth: float
+    height: float
+    rotation: float
+    source: FixtureSource
+
+
 class LevelGeometry(BaseModel):
     index: int
     name: str
@@ -228,6 +295,7 @@ class LevelGeometry(BaseModel):
     stairs: list[Stair] = []
     columns: list[Column] = []
     slabs: list[Slab] = []
+    fixtures: list[Fixture] = []
 
 
 class BuildingGeometry(BaseModel):
@@ -254,6 +322,11 @@ class EditRequest(BaseModel):
 class InstructionRequest(BaseModel):
     instruction: str = Field(min_length=1, max_length=500)
     level: int = 0
+
+
+class FurnishRequest(BaseModel):
+    level: int | None = None
+    replace_suggested: bool = False
 
 
 class RenameRequest(BaseModel):

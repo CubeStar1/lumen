@@ -1,13 +1,14 @@
 """Converts specs from image convention (origin top-left, +y down) to the world frame used by
 the geometry and by Unity: +y up, with the whole building's footprint centred on the origin."""
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from shapely.geometry import Polygon
 from shapely.geometry.polygon import orient
 
-from floorplan.models import BuildingSpec, FloorSpec, LandingSpec, Point
+from floorplan.models import BuildingSpec, FixtureSpec, FloorSpec, LandingSpec, Point
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,30 @@ def map_floor(floor: FloorSpec, move: Callable[[Point], Point], lengths: float =
             "openings": openings,
             "stairs": stairs,
             "columns": columns,
+            "fixtures": [_map_fixture(f, move, lengths) for f in floor.fixtures],
+        }
+    )
+
+
+def _map_fixture(
+    fixture: FixtureSpec, move: Callable[[Point], Point], lengths: float
+) -> FixtureSpec:
+    """The direction is carried over by moving a point far in front, so turns and flips work."""
+    angle, reach = math.radians(fixture.rotation), 100.0
+    position = move(fixture.position)
+    ahead = move(
+        Point(
+            x=fixture.position.x + reach * math.cos(angle),
+            y=fixture.position.y + reach * math.sin(angle),
+        )
+    )
+    rotation = math.degrees(math.atan2(ahead.y - position.y, ahead.x - position.x))
+    return fixture.model_copy(
+        update={
+            "position": position,
+            "width": round(fixture.width * lengths, 4),
+            "depth": round(fixture.depth * lengths, 4),
+            "rotation": round(rotation, 2) % 360,
         }
     )
 

@@ -8,6 +8,7 @@ from PIL import Image
 from test_service import ScriptedModel
 
 from floorplan.config import Settings, get_settings
+from floorplan.furniture.furnish import FurnishPlan
 from floorplan.main import app, get_service, get_store
 from floorplan.service import PlanService, single_floor
 from floorplan.store import PlanStore
@@ -97,6 +98,25 @@ def test_edit_saved_plan_updates_it(client):
 
     assert response.status_code == 200
     assert response.json()["id"] == plan_id
+
+
+def test_saved_plan_can_be_furnished_and_cleared(client):
+    plan_id = upload(client)["id"]
+    shelf = {"type": "bookshelf", "wall": 0, "along": 0.5}
+    fields = ("beside", "side", "centre", "faces", "width", "seats")
+    item = {**dict.fromkeys(fields), **shelf}
+    layout = FurnishPlan.model_validate({"rooms": [{"room": "r1", "items": [item]}], "notes": ""})
+    app.dependency_overrides[get_service] = lambda: PlanService(ScriptedModel(layout=layout))
+
+    furnished = client.post(f"/plans/{plan_id}/furnish", json={}).json()
+    cleared = client.delete(f"/plans/{plan_id}/suggestions").json()
+
+    fixtures = furnished["plan"]["geometry"]["levels"][0]["fixtures"]
+    assert [(f["type"], f["room"], f["source"]) for f in fixtures] == [
+        ("bookshelf", "r1", "suggested")
+    ]
+    assert cleared["plan"]["geometry"]["levels"][0]["fixtures"] == []
+    assert client.get(f"/plans/{plan_id}").json()["plan"] == cleared["plan"]
 
 
 def test_edit_unsaved_plan_round_trips_the_spec(client, two_rooms):

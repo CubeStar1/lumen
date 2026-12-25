@@ -1,6 +1,7 @@
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
+from floorplan.furniture.arrange import arrange
 from floorplan.geometry.frame import building_frame, counter_clockwise, to_world
 from floorplan.geometry.openings import attach_openings
 from floorplan.geometry.regions import wall_sides
@@ -19,6 +20,7 @@ from floorplan.models import (
     Point,
     Room,
     RoomSpec,
+    RoomType,
     Slab,
     Wall,
     WallKind,
@@ -34,13 +36,17 @@ THICKNESS = {
 }
 LOW_WALL_HEIGHT = 1.0
 MIN_THICKNESS = 0.05
+UNFURNISHED_TYPES = (RoomType.HALLWAY, RoomType.STAIRCASE)
+MIN_FURNISHED_AREA = 2.0
 MAX_THICKNESS = 0.4
 
 
 def build_building(spec: BuildingSpec) -> tuple[BuildingGeometry, list[str]]:
     frame = building_frame(spec)
     floors = [to_world(level.floor, frame, level.offset) for level in spec.levels]
-    walled = [_walls(floor, level.roof) for floor, level in zip(floors, spec.levels, strict=True)]
+    walled = [
+        build_walls(floor, level.roof) for floor, level in zip(floors, spec.levels, strict=True)
+    ]
     storeys = [
         Storey(floor.stairs, walls, _rise(spec.levels, i))
         for i, (floor, (walls, _)) in enumerate(zip(floors, walled, strict=True))
@@ -56,7 +62,8 @@ def build_building(spec: BuildingSpec) -> tuple[BuildingGeometry, list[str]]:
     return BuildingGeometry(bounds=_bounds(levels), levels=levels), warnings
 
 
-def _walls(floor: FloorSpec, roof: bool) -> tuple[list[Wall], list[str]]:
+def build_walls(floor: FloorSpec, roof: bool = False) -> tuple[list[Wall], list[str]]:
+    """Every wall of the floor with its thickness and openings."""
     walls, wall_rooms = _outline_walls(floor) if floor.derive_walls else _listed_walls(floor, roof)
     return walls, attach_openings(walls, wall_rooms, floor.openings)
 
@@ -71,7 +78,12 @@ def _rise(levels: list[LevelSpec], index: int) -> float:
 def _level(
     level: LevelSpec, floor: FloorSpec, walls: list[Wall], stairs: StoreyStairs
 ) -> LevelGeometry:
-    rooms = [_room(r, stairs.wells) for r in floor.rooms]
+    fixtures = arrange(floor, walls)
+    furnished = {f.room for f in fixtures}
+    rooms = [
+        _room(r, stairs.wells, furnishable=can_furnish(r) and r.id not in furnished)
+        for r in floor.rooms
+    ]
     return LevelGeometry(
         index=level.index,
         name=floor.name,
@@ -84,6 +96,17 @@ def _level(
             Column(position=c.position, size=c.size, height=floor.height) for c in floor.columns
         ],
         slabs=_slabs(floor, stairs.wells, level.slab) if level.elevation > 0 else [],
+        fixtures=fixtures,
+    )
+
+
+def can_furnish(room: RoomSpec) -> bool:
+    """Whether a room is an indoor living space of a usable size."""
+    return (
+        not room.outdoor
+        and room.type not in UNFURNISHED_TYPES
+        and len(room.polygon) >= 3
+        and _shape(room.polygon).area >= MIN_FURNISHED_AREA
     )
 
 
@@ -167,7 +190,7 @@ def _extra_wall(spec: WallSpec, wall_id: str, floor_height: float) -> Wall:
     )
 
 
-def _room(spec: RoomSpec, wells: list[Polygon]) -> Room:
+def _room(spec: RoomSpec, wells: list[Polygon], furnishable: bool) -> Room:
     shape = _shape(spec.polygon)
     label = shape.centroid if shape.contains(shape.centroid) else shape.representative_point()
     polygon, holes = spec.polygon, []
@@ -187,6 +210,7 @@ def _room(spec: RoomSpec, wells: list[Polygon]) -> Room:
         holes=holes,
         centroid=point((label.x, label.y)),
         area=round(shape.area, 2),
+        furnishable=furnishable,
     )
 
 

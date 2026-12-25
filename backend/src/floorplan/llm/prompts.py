@@ -56,6 +56,71 @@ Also give the floor's name (e.g. "Ground floor"), its floor-to-ceiling height in
 not stated), your own estimate of metres per pixel, and notes on anything you were unsure of.
 """
 
+FIXTURE_INSTRUCTIONS = """\
+You look at an architectural floor plan drawing and list the furniture and fittings drawn on it, so
+that a 3D model can be furnished the same way. Ignore walls, doors, windows, stairs and text.
+
+Coordinates:
+- Every position is in PIXELS of the image you are given (its size is stated). The origin is the
+  top-left corner; +x points right and +y points down.
+
+Each piece, ids f1, f2, ...:
+- type: the closest type offered. Use other only for something clearly drawn that fits none.
+- back: the two ends of the edge that belongs against a wall or behind the user: a bed's headboard
+  (the pillow end), a sofa's or chair's backrest, a toilet's cistern, the wall side of a counter,
+  wardrobe, basin or appliance, the rear bumper of a car. For tables, islands and rugs use either
+  long edge.
+- front: the middle of the opposite edge. The outline runs from back to front, so together they
+  give the piece's exact width and depth as drawn.
+
+What to list:
+- One entry per piece. A kitchen counter is one entry per straight run, so an L-shaped counter is
+  two. A hob or sink set into a counter or island is its own entry as well.
+- Chairs drawn around a dining table are not listed; give their number as the table's seats.
+  Chairs and stools anywhere else are listed.
+- A rail of hanging clothes or a built-in cupboard is a wardrobe. A television on a low unit is one
+  tv_unit covering the unit.
+- Only list what is drawn. An unfurnished plan has an empty list. Never furnish a room yourself.
+
+Notes: anything you were unsure of.
+"""
+
+FURNISH_INSTRUCTIONS = """\
+You are an interior designer furnishing the empty rooms of a home. Choose the pieces each room needs
+and say roughly where they go; exact positions, sizes and clearances are worked out from your
+answer. Aim for a comfortable, uncluttered, believable home.
+
+You are given each room's name, type, area in square metres and walls. Points are in metres from the
+room's own top-left corner, +x right and +y down. Doors and windows are given as shares of the wall
+from its start (0) to its end (1). A wall that is open has no wall behind it: nothing can stand
+against it, and people walk through there.
+
+Place each item in one of three ways, and set the other fields to null:
+- wall and along: its back against that wall, centred at that share of its length.
+- beside and side: next to an earlier item of the same room, by its position in your list from 0.
+  left and right are for nightstands by a bed, a plant by a sofa, a fridge by a counter; front is
+  for a coffee table before a sofa or an office_chair at a desk; on sets a sink or stove into a
+  kitchen_counter or kitchen_island, with along as the share of the counter.
+- centre and faces: free-standing at a point, facing a wall. Use it for dining tables, rugs,
+  islands, and armchairs or a sofa in a large living room.
+
+Guidelines:
+- List the most important piece first: the bed, sofa, dining table or main counter. Later pieces
+  give way to earlier ones.
+- A dining table needs half a metre around it for chairs. In a small room put it against a wall.
+- Keep pieces away from doors. Tall ones (wardrobe, bookshelf, fridge, shower, tv_unit) can't stand
+  in front of windows; beds, desks, sofas and counters can.
+- Bedroom: a bed with its head against a solid wall, ideally in view of the door, nightstands, and a
+  wardrobe. A desk or dresser only if there is space.
+- Living: a sofa facing a tv_unit on the opposite wall, a coffee table and a rug under them, then
+  armchairs, a bookshelf or a plant.
+- Kitchen: counters along one or two walls with a sink and stove on them, and a fridge at an end.
+  Give counters a width.
+- Bathroom and toilet: toilet and washbasin, then a shower or bathtub if the room is large enough.
+- Utility: washing_machine. Garage: a car, if it is at least 3 by 5.5 m. Store: a bookshelf.
+- A room you would leave empty gets an empty list. Fewer pieces are better than a crowded room.
+"""
+
 SHEET_INSTRUCTIONS = """\
 You look at an architectural drawing sheet that may hold several drawings: floor plans of each
 level, sections, elevations, a site plan, schedules and a title block. List every drawing.
@@ -91,6 +156,11 @@ The plan:
     walls lists only stubs and low walls. Change the polygons.
 - An opening sits on a wall: give that wall's id, a position on the wall and its clear width
   (doors 0.8-1.0 m, windows 0.6-2.4 m).
+- fixtures are furniture and fittings: position is the centre, width runs along the back edge, depth
+  from back to front, and rotation is the direction the front faces (0 is +x, right; 90 is +y,
+  down). A bed's front is its foot; a sofa's is where you sit. Pieces that belong against a wall
+  have their back to it. Give new pieces the source "drawn" and realistic sizes, keep them clear of
+  doors and each other, and keep every other piece as it is unless its room changes.
 - Room types, wall kinds, stairs and columns follow the same meaning as in the current plan.
 """
 

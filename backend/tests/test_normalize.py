@@ -1,6 +1,6 @@
 from factories import plan, rect
 
-from floorplan.geometry import normalize
+from floorplan.geometry.normalize import normalize
 from floorplan.models import Point
 
 

@@ -70,7 +70,7 @@ namespace FloorPlanViz.AR
             target.position = feet - target.rotation * model.RoomCentre(level);
 
             if (firstPerson)
-                walker.Begin(feet, target.eulerAngles.y);
+                walker.Begin(feet, target.eulerAngles.y + model.RoomOutlook(level));
             else
                 walker.End();
         }

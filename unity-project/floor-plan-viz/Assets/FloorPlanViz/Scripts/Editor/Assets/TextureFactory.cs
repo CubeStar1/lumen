@@ -18,6 +18,24 @@ namespace FloorPlanViz.Editor
                 importer.filterMode = FilterMode.Trilinear;
             }, AssetDatabase.LoadAssetAtPath<Texture2D>);
 
+        /// <summary>A normal map from a height function; <paramref name="depth"/> is how steep a full step in height looks.</summary>
+        public static Texture2D Normals(string name, int size, Func<int, int, int, float> height, float depth)
+        {
+            float At(int x, int y) => height((x + size) % size, (y + size) % size, size);
+            Color Pixel(int x, int y, int _)
+            {
+                var slope = new Vector3(At(x - 1, y) - At(x + 1, y), At(x, y - 1) - At(x, y + 1), 2f / depth).normalized;
+                return new Color(slope.x * 0.5f + 0.5f, slope.y * 0.5f + 0.5f, slope.z * 0.5f + 0.5f, 1f);
+            }
+            return Write($"{ProjectPaths.Textures}/{name}.png", size, Pixel, importer =>
+            {
+                importer.textureType = TextureImporterType.NormalMap;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.mipmapEnabled = true;
+                importer.anisoLevel = 4;
+            }, AssetDatabase.LoadAssetAtPath<Texture2D>);
+        }
+
         public static Texture2D Mask(string name, int size, Func<int, int, int, Color> pixel, bool repeat = false) =>
             Write($"{ProjectPaths.Textures}/{name}.png", size, pixel, importer =>
             {

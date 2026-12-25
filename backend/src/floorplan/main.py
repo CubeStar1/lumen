@@ -31,13 +31,14 @@ from floorplan.jobs import Job, JobBoard, JobProgress
 from floorplan.llm.client import OpenAIPlanModel
 from floorplan.models import (
     EditRequest,
+    FurnishRequest,
     InstructionRequest,
     PlanRecord,
     PlanResponse,
     PlanSummary,
     RenameRequest,
 )
-from floorplan.service import PlanService
+from floorplan.service import PlanService, clear_suggestions
 from floorplan.store import PlanStore
 
 app = FastAPI(title="Floor Plan API")
@@ -201,6 +202,23 @@ def edit_plan(
     return store.replace_plan(
         plan_id, service.edit(current.spec, request.instruction, request.level)
     )
+
+
+@app.post("/plans/{plan_id}/furnish")
+def furnish_plan(
+    plan_id: PlanId, request: FurnishRequest, service: ServiceDep, store: StoreDep
+) -> PlanRecord:
+    """Fills the plan's empty rooms with suggested furniture."""
+    current = store.get(plan_id).plan
+    return store.replace_plan(
+        plan_id, service.furnish(current.spec, request.level, request.replace_suggested)
+    )
+
+
+@app.delete("/plans/{plan_id}/suggestions")
+def remove_suggestions(plan_id: PlanId, store: StoreDep) -> PlanRecord:
+    """Takes the suggested furniture out again, leaving what was drawn or asked for."""
+    return store.replace_plan(plan_id, clear_suggestions(store.get(plan_id).plan.spec))
 
 
 @app.get("/plans/{plan_id}/image")

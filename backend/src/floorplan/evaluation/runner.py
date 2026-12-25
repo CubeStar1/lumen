@@ -21,6 +21,7 @@ from floorplan.evaluation.reference import load_reference
 from floorplan.evaluation.report import markdown, overlay
 from floorplan.evaluation.snapshot import from_geometry, from_reference
 from floorplan.extraction import FloorExtraction, to_floor
+from floorplan.furniture.extract import FixtureExtraction
 from floorplan.imaging import PreparedImage, load_image, prepare
 from floorplan.legacy import upgrade_plan, upgrade_spec
 from floorplan.main import get_service, plan_model
@@ -122,6 +123,10 @@ class _Recorder:
     def extract(self, image: PreparedImage, feedback=None, hint=None) -> FloorExtraction:
         self.answer = self._model.extract(image, feedback, hint)
         return self.answer
+
+    def extract_fixtures(self, image: PreparedImage) -> FixtureExtraction:
+        """The references hold no furniture yet, so the eval doesn't pay to read it."""
+        return FixtureExtraction(fixtures=[], notes="")
 
     def edit(self, floor: FloorSpec, instruction: str, feedback=None) -> FloorSpec:
         raise NotImplementedError

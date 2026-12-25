@@ -10,15 +10,18 @@
           "x": 0.0,
           "y": 0.0
         },
+        "roof": false,
         "floor": {
           "name": "Ground floor",
           "height": 3.0,
+          "derive_walls": true,
           "rooms": [
             {
               "id": "r1",
               "name": "Living Room",
               "type": "living",
               "outdoor": false,
+              "label": null,
               "polygon": [
                 {
                   "x": 0.0,
@@ -43,6 +46,7 @@
               "name": "Kitchen",
               "type": "kitchen",
               "outdoor": false,
+              "label": null,
               "polygon": [
                 {
                   "x": 5.0,
@@ -67,6 +71,7 @@
               "name": "Dining",
               "type": "dining",
               "outdoor": false,
+              "label": null,
               "polygon": [
                 {
                   "x": 8.0,
@@ -91,6 +96,7 @@
               "name": "Hallway",
               "type": "hallway",
               "outdoor": false,
+              "label": null,
               "polygon": [
                 {
                   "x": 5.0,
@@ -115,6 +121,7 @@
               "name": "Bathroom",
               "type": "bathroom",
               "outdoor": false,
+              "label": null,
               "polygon": [
                 {
                   "x": 5.0,
@@ -139,6 +146,7 @@
               "name": "Bedroom 1",
               "type": "bedroom",
               "outdoor": false,
+              "label": null,
               "polygon": [
                 {
                   "x": 7.0,
@@ -163,6 +171,7 @@
               "name": "Bedroom 2",
               "type": "bedroom",
               "outdoor": false,
+              "label": null,
               "polygon": [
                 {
                   "x": 0.0,
@@ -188,6 +197,7 @@
             {
               "id": "o1",
               "type": "door",
+              "wall": null,
               "rooms": [
                 "r1",
                 "exterior"
@@ -201,6 +211,7 @@
             {
               "id": "o2",
               "type": "window",
+              "wall": null,
               "rooms": [
                 "r1",
                 "exterior"
@@ -214,6 +225,7 @@
             {
               "id": "o3",
               "type": "door",
+              "wall": null,
               "rooms": [
                 "r1",
                 "r4"
@@ -227,6 +239,7 @@
             {
               "id": "o4",
               "type": "door",
+              "wall": null,
               "rooms": [
                 "r2",
                 "r4"
@@ -240,6 +253,7 @@
             {
               "id": "o5",
               "type": "door",
+              "wall": null,
               "rooms": [
                 "r2",
                 "r3"
@@ -253,6 +267,7 @@
             {
               "id": "o6",
               "type": "window",
+              "wall": null,
               "rooms": [
                 "r2",
                 "exterior"
@@ -266,6 +281,7 @@
             {
               "id": "o7",
               "type": "window",
+              "wall": null,
               "rooms": [
                 "r3",
                 "exterior"
@@ -279,6 +295,7 @@
             {
               "id": "o8",
               "type": "door",
+              "wall": null,
               "rooms": [
                 "r6",
                 "r4"
@@ -292,6 +309,7 @@
             {
               "id": "o9",
               "type": "door",
+              "wall": null,
               "rooms": [
                 "r5",
                 "r4"
@@ -305,6 +323,7 @@
             {
               "id": "o10",
               "type": "window",
+              "wall": null,
               "rooms": [
                 "r6",
                 "exterior"
@@ -318,6 +337,7 @@
             {
               "id": "o11",
               "type": "window",
+              "wall": null,
               "rooms": [
                 "r7",
                 "exterior"
@@ -331,6 +351,7 @@
             {
               "id": "o12",
               "type": "door",
+              "wall": null,
               "rooms": [
                 "r7",
                 "r1"
@@ -344,6 +365,7 @@
             {
               "id": "o13",
               "type": "window",
+              "wall": null,
               "rooms": [
                 "r5",
                 "exterior"
@@ -357,6 +379,359 @@
           ],
           "stairs": [],
           "columns": [],
+          "fixtures": [
+            {
+              "id": "f1",
+              "type": "sofa",
+              "position": {
+                "x": 4.49,
+                "y": 1.1648
+              },
+              "width": 2.1,
+              "depth": 0.9,
+              "rotation": 180.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f2",
+              "type": "tv_unit",
+              "position": {
+                "x": 0.3,
+                "y": 1.1648
+              },
+              "width": 1.7,
+              "depth": 0.4,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f3",
+              "type": "rug",
+              "position": {
+                "x": 3.1,
+                "y": 1.35
+              },
+              "width": 2.4,
+              "depth": 1.7,
+              "rotation": 180.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f4",
+              "type": "coffee_table",
+              "position": {
+                "x": 3.34,
+                "y": 1.1648
+              },
+              "width": 1.1,
+              "depth": 0.6,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f5",
+              "type": "armchair",
+              "position": {
+                "x": 2.9,
+                "y": 3.0
+              },
+              "width": 0.85,
+              "depth": 0.85,
+              "rotation": 270.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f6",
+              "type": "bookshelf",
+              "position": {
+                "x": 3.972,
+                "y": 4.78
+              },
+              "width": 1.4,
+              "depth": 0.32,
+              "rotation": 270.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f7",
+              "type": "plant",
+              "position": {
+                "x": 0.35,
+                "y": 4.6496
+              },
+              "width": 0.5,
+              "depth": 0.5,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f8",
+              "type": "plant",
+              "position": {
+                "x": 0.35,
+                "y": 3.25
+              },
+              "width": 0.5,
+              "depth": 0.5,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f9",
+              "type": "kitchen_counter",
+              "position": {
+                "x": 6.5,
+                "y": 0.4
+              },
+              "width": 2.86,
+              "depth": 0.6,
+              "rotation": 90.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f10",
+              "type": "kitchen_counter",
+              "position": {
+                "x": 5.36,
+                "y": 1.4632
+              },
+              "width": 1.5,
+              "depth": 0.6,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f11",
+              "type": "sink",
+              "position": {
+                "x": 6.5,
+                "y": 0.4
+              },
+              "width": 0.6,
+              "depth": 0.45,
+              "rotation": 90.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f12",
+              "type": "stove",
+              "position": {
+                "x": 5.36,
+                "y": 1.4632
+              },
+              "width": 0.6,
+              "depth": 0.5,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f13",
+              "type": "fridge",
+              "position": {
+                "x": 5.3913,
+                "y": 2.59
+              },
+              "width": 0.7,
+              "depth": 0.6625,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f14",
+              "type": "dining_table",
+              "position": {
+                "x": 9.45,
+                "y": 1.378
+              },
+              "width": 1.6,
+              "depth": 0.9,
+              "rotation": 180.0,
+              "seats": 4,
+              "source": "drawn"
+            },
+            {
+              "id": "f15",
+              "type": "bathtub",
+              "position": {
+                "x": 6.0,
+                "y": 7.525
+              },
+              "width": 1.7,
+              "depth": 0.75,
+              "rotation": 270.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f16",
+              "type": "toilet",
+              "position": {
+                "x": 6.6,
+                "y": 5.9628
+              },
+              "width": 0.38,
+              "depth": 0.68,
+              "rotation": 180.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f17",
+              "type": "washbasin",
+              "position": {
+                "x": 5.29,
+                "y": 6.347
+              },
+              "width": 0.6,
+              "depth": 0.46,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f18",
+              "type": "bed_double",
+              "position": {
+                "x": 8.48,
+                "y": 6.85
+              },
+              "width": 1.65,
+              "depth": 2.1,
+              "rotation": 270.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f19",
+              "type": "nightstand",
+              "position": {
+                "x": 9.57,
+                "y": 7.7
+              },
+              "width": 0.45,
+              "depth": 0.4,
+              "rotation": 270.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f20",
+              "type": "nightstand",
+              "position": {
+                "x": 7.39,
+                "y": 7.7
+              },
+              "width": 0.45,
+              "depth": 0.4,
+              "rotation": 270.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f21",
+              "type": "wardrobe",
+              "position": {
+                "x": 7.36,
+                "y": 5.16
+              },
+              "width": 1.2,
+              "depth": 0.6,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f22",
+              "type": "bed_double",
+              "position": {
+                "x": 1.075,
+                "y": 6.48
+              },
+              "width": 1.425,
+              "depth": 1.95,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f23",
+              "type": "nightstand",
+              "position": {
+                "x": 0.3,
+                "y": 7.4575
+              },
+              "width": 0.45,
+              "depth": 0.4,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f24",
+              "type": "nightstand",
+              "position": {
+                "x": 0.3,
+                "y": 5.5025
+              },
+              "width": 0.45,
+              "depth": 0.4,
+              "rotation": 0.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f25",
+              "type": "wardrobe",
+              "position": {
+                "x": 4.64,
+                "y": 6.48
+              },
+              "width": 2.0,
+              "depth": 0.6,
+              "rotation": 180.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f26",
+              "type": "desk",
+              "position": {
+                "x": 3.004,
+                "y": 7.6
+              },
+              "width": 1.3,
+              "depth": 0.6,
+              "rotation": 270.0,
+              "seats": null,
+              "source": "drawn"
+            },
+            {
+              "id": "f27",
+              "type": "office_chair",
+              "position": {
+                "x": 3.004,
+                "y": 7.24
+              },
+              "width": 0.62,
+              "depth": 0.62,
+              "rotation": 90.0,
+              "seats": null,
+              "source": "drawn"
+            }
+          ],
           "notes": "Hand-written sample plan for testing without the language model."
         }
       }
@@ -404,11 +779,13 @@
                 "y": 4.0
               }
             ],
+            "holes": [],
             "centroid": {
               "x": -2.5,
               "y": 1.5
             },
-            "area": 25.0
+            "area": 25.0,
+            "furnishable": false
           },
           {
             "id": "r2",
@@ -433,11 +810,13 @@
                 "y": 4.0
               }
             ],
+            "holes": [],
             "centroid": {
               "x": 1.5,
               "y": 2.5
             },
-            "area": 9.0
+            "area": 9.0,
+            "furnishable": false
           },
           {
             "id": "r3",
@@ -462,11 +841,13 @@
                 "y": 4.0
               }
             ],
+            "holes": [],
             "centroid": {
               "x": 4.0,
               "y": 2.5
             },
-            "area": 6.0
+            "area": 6.0,
+            "furnishable": false
           },
           {
             "id": "r4",
@@ -491,11 +872,13 @@
                 "y": 1.0
               }
             ],
+            "holes": [],
             "centroid": {
               "x": 2.5,
               "y": 0.25
             },
-            "area": 7.5
+            "area": 7.5,
+            "furnishable": false
           },
           {
             "id": "r5",
@@ -520,11 +903,13 @@
                 "y": -0.5
               }
             ],
+            "holes": [],
             "centroid": {
               "x": 1.0,
               "y": -2.25
             },
-            "area": 7.0
+            "area": 7.0,
+            "furnishable": false
           },
           {
             "id": "r6",
@@ -549,11 +934,13 @@
                 "y": -0.5
               }
             ],
+            "holes": [],
             "centroid": {
               "x": 3.5,
               "y": -2.25
             },
-            "area": 10.5
+            "area": 10.5,
+            "furnishable": false
           },
           {
             "id": "r7",
@@ -578,11 +965,13 @@
                 "y": -1.0
               }
             ],
+            "holes": [],
             "centroid": {
               "x": -2.5,
               "y": -2.5
             },
-            "area": 15.0
+            "area": 15.0,
+            "furnishable": false
           }
         ],
         "walls": [
@@ -858,6 +1247,445 @@
             "height": 3.0,
             "exterior": false,
             "openings": []
+          }
+        ],
+        "stairs": [],
+        "columns": [],
+        "slabs": [],
+        "fixtures": [
+          {
+            "id": "f1",
+            "type": "sofa",
+            "room": "r1",
+            "position": {
+              "x": -0.51,
+              "y": 2.8352
+            },
+            "width": 2.1,
+            "depth": 0.9,
+            "height": 0.8,
+            "rotation": 180.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f2",
+            "type": "tv_unit",
+            "room": "r1",
+            "position": {
+              "x": -4.7,
+              "y": 2.8352
+            },
+            "width": 1.7,
+            "depth": 0.4,
+            "height": 1.25,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f3",
+            "type": "rug",
+            "room": "r1",
+            "position": {
+              "x": -1.9,
+              "y": 2.65
+            },
+            "width": 2.4,
+            "depth": 1.7,
+            "height": 0.015,
+            "rotation": 180.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f4",
+            "type": "coffee_table",
+            "room": "r1",
+            "position": {
+              "x": -1.66,
+              "y": 2.8352
+            },
+            "width": 1.1,
+            "depth": 0.6,
+            "height": 0.4,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f5",
+            "type": "armchair",
+            "room": "r1",
+            "position": {
+              "x": -2.1,
+              "y": 1.0
+            },
+            "width": 0.85,
+            "depth": 0.85,
+            "height": 0.8,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f6",
+            "type": "bookshelf",
+            "room": "r1",
+            "position": {
+              "x": -1.028,
+              "y": -0.78
+            },
+            "width": 1.4,
+            "depth": 0.32,
+            "height": 1.9,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f7",
+            "type": "plant",
+            "room": "r1",
+            "position": {
+              "x": -4.65,
+              "y": -0.6496
+            },
+            "width": 0.5,
+            "depth": 0.5,
+            "height": 1.2,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f8",
+            "type": "plant",
+            "room": "r1",
+            "position": {
+              "x": -4.65,
+              "y": 0.75
+            },
+            "width": 0.5,
+            "depth": 0.5,
+            "height": 1.2,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f9",
+            "type": "kitchen_counter",
+            "room": "r2",
+            "position": {
+              "x": 1.5,
+              "y": 3.6
+            },
+            "width": 2.86,
+            "depth": 0.6,
+            "height": 0.9,
+            "rotation": 270.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f10",
+            "type": "kitchen_counter",
+            "room": "r2",
+            "position": {
+              "x": 0.36,
+              "y": 2.5368
+            },
+            "width": 1.5,
+            "depth": 0.6,
+            "height": 0.9,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f11",
+            "type": "sink",
+            "room": "r2",
+            "position": {
+              "x": 1.5,
+              "y": 3.6
+            },
+            "width": 0.6,
+            "depth": 0.45,
+            "height": 1.15,
+            "rotation": 270.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f12",
+            "type": "stove",
+            "room": "r2",
+            "position": {
+              "x": 0.36,
+              "y": 2.5368
+            },
+            "width": 0.6,
+            "depth": 0.5,
+            "height": 0.92,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f13",
+            "type": "fridge",
+            "room": "r2",
+            "position": {
+              "x": 0.3913,
+              "y": 1.41
+            },
+            "width": 0.7,
+            "depth": 0.6625,
+            "height": 1.8,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f14",
+            "type": "dining_table",
+            "room": "r3",
+            "position": {
+              "x": 4.45,
+              "y": 2.622
+            },
+            "width": 1.6,
+            "depth": 0.9,
+            "height": 0.75,
+            "rotation": 180.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f15",
+            "type": "bathtub",
+            "room": "r5",
+            "position": {
+              "x": 1.0,
+              "y": -3.525
+            },
+            "width": 1.7,
+            "depth": 0.75,
+            "height": 0.75,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f16",
+            "type": "toilet",
+            "room": "r5",
+            "position": {
+              "x": 1.6,
+              "y": -1.9628
+            },
+            "width": 0.38,
+            "depth": 0.68,
+            "height": 0.8,
+            "rotation": 180.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f17",
+            "type": "washbasin",
+            "room": "r5",
+            "position": {
+              "x": 0.29,
+              "y": -2.347
+            },
+            "width": 0.6,
+            "depth": 0.46,
+            "height": 1.05,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f18",
+            "type": "bed_double",
+            "room": "r6",
+            "position": {
+              "x": 3.48,
+              "y": -2.85
+            },
+            "width": 1.65,
+            "depth": 2.1,
+            "height": 1.1,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f19",
+            "type": "nightstand",
+            "room": "r6",
+            "position": {
+              "x": 4.57,
+              "y": -3.7
+            },
+            "width": 0.45,
+            "depth": 0.4,
+            "height": 0.85,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f20",
+            "type": "nightstand",
+            "room": "r6",
+            "position": {
+              "x": 2.39,
+              "y": -3.7
+            },
+            "width": 0.45,
+            "depth": 0.4,
+            "height": 0.85,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f21",
+            "type": "wardrobe",
+            "room": "r6",
+            "position": {
+              "x": 2.36,
+              "y": -1.16
+            },
+            "width": 1.2,
+            "depth": 0.6,
+            "height": 2.1,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f22",
+            "type": "bed_double",
+            "room": "r7",
+            "position": {
+              "x": -3.925,
+              "y": -2.48
+            },
+            "width": 1.425,
+            "depth": 1.95,
+            "height": 1.1,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f23",
+            "type": "nightstand",
+            "room": "r7",
+            "position": {
+              "x": -4.7,
+              "y": -3.4575
+            },
+            "width": 0.45,
+            "depth": 0.4,
+            "height": 0.85,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f24",
+            "type": "nightstand",
+            "room": "r7",
+            "position": {
+              "x": -4.7,
+              "y": -1.5025
+            },
+            "width": 0.45,
+            "depth": 0.4,
+            "height": 0.85,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f25",
+            "type": "wardrobe",
+            "room": "r7",
+            "position": {
+              "x": -0.36,
+              "y": -2.48
+            },
+            "width": 2.0,
+            "depth": 0.6,
+            "height": 2.1,
+            "rotation": 180.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f26",
+            "type": "desk",
+            "room": "r7",
+            "position": {
+              "x": -1.996,
+              "y": -3.6
+            },
+            "width": 1.3,
+            "depth": 0.6,
+            "height": 0.9,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f27",
+            "type": "office_chair",
+            "room": "r7",
+            "position": {
+              "x": -1.996,
+              "y": -3.24
+            },
+            "width": 0.62,
+            "depth": 0.62,
+            "height": 1.05,
+            "rotation": 270.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f14-seat1",
+            "type": "chair",
+            "room": "r3",
+            "position": {
+              "x": 3.95,
+              "y": 3.022
+            },
+            "width": 0.45,
+            "depth": 0.5,
+            "height": 0.85,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f14-seat2",
+            "type": "chair",
+            "room": "r3",
+            "position": {
+              "x": 3.95,
+              "y": 2.222
+            },
+            "width": 0.45,
+            "depth": 0.5,
+            "height": 0.85,
+            "rotation": 0.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f14-seat3",
+            "type": "chair",
+            "room": "r3",
+            "position": {
+              "x": 4.45,
+              "y": 1.772
+            },
+            "width": 0.45,
+            "depth": 0.5,
+            "height": 0.85,
+            "rotation": 90.0,
+            "source": "drawn"
+          },
+          {
+            "id": "f14-seat4",
+            "type": "chair",
+            "room": "r3",
+            "position": {
+              "x": 4.45,
+              "y": 3.472
+            },
+            "width": 0.45,
+            "depth": 0.5,
+            "height": 0.85,
+            "rotation": 270.0,
+            "source": "drawn"
           }
         ]
       }

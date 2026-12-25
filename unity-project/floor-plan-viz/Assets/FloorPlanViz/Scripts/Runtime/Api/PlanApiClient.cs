@@ -26,6 +26,11 @@ namespace FloorPlanViz.Api
             public int Level { get; set; }
         }
 
+        sealed class FurnishRequest
+        {
+            public int Level { get; set; }
+        }
+
         sealed class RenameRequest
         {
             public string Name { get; set; }
@@ -73,6 +78,17 @@ namespace FloorPlanViz.Api
         public Awaitable<PlanResponse> EditUnsavedAsync(PlanResponse plan, string instruction, int level, CancellationToken cancellation) =>
             SendAsync<PlanResponse>(Json("POST", "/plans/edit", new EditRequest { Spec = plan.Spec, Instruction = instruction, Level = level }),
                 cancellation);
+
+        /// <summary>Asks the server to suggest furniture for a level's empty rooms.</summary>
+        public Awaitable<SavedPlan> FurnishAsync(string id, int level, CancellationToken cancellation) =>
+            SendAsync<SavedPlan>(Json("POST", $"/plans/{id}/furnish", new FurnishRequest { Level = level }), cancellation);
+
+        public Awaitable<SavedPlan> RemoveSuggestionsAsync(string id, CancellationToken cancellation)
+        {
+            var request = UnityWebRequest.Delete(Url($"/plans/{id}/suggestions"));
+            request.downloadHandler = new DownloadHandlerBuffer();
+            return SendAsync<SavedPlan>(request, cancellation, QuickTimeoutSeconds);
+        }
 
         public Awaitable<SavedPlan> RenameAsync(string id, string name, CancellationToken cancellation) =>
             SendAsync<SavedPlan>(Json("PATCH", $"/plans/{id}", new RenameRequest { Name = name }), cancellation, QuickTimeoutSeconds);

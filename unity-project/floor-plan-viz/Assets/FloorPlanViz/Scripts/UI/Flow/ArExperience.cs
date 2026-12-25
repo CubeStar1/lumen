@@ -43,6 +43,11 @@ namespace FloorPlanViz.UI
                 model.RoofVisible = visible;
                 RefreshToolbar();
             };
+            hud.FurnitureToggled += visible =>
+            {
+                model.FurnitureVisible = visible;
+                RefreshToolbar();
+            };
             hud.LabelsToggled += visible =>
             {
                 model.LabelsVisible = visible;
@@ -101,12 +106,14 @@ namespace FloorPlanViz.UI
             var wasPlaced = placement.IsPlaced;
             var labelsVisible = model.LabelsVisible;
             var roofVisible = model.RoofVisible;
+            var furnitureHidden = model.HasFurniture && !model.FurnitureVisible;
             var exploded = model.Exploded;
             var local = (model.transform.localPosition, model.transform.localRotation, model.transform.localScale);
             Destroy(model.gameObject);
 
             model = builder.Build(plan.Geometry, parent);
             model.LabelsVisible = labelsVisible;
+            model.FurnitureVisible = !furnitureHidden;
             level = Mathf.Min(level, model.Levels.Count - 1);
             model.VisibleUpTo = level;
             hud.SetLevels(model.Levels.Select(l => Format.LevelLabel(l.Name)).ToList(), level);
@@ -182,6 +189,7 @@ namespace FloorPlanViz.UI
         }
 
         void RefreshToolbar() =>
-            hud.ShowPlaced(viewMode.Mode, model.RoofVisible, model.LabelsVisible, model.Exploded, viewMode.FirstPerson);
+            hud.ShowPlaced(viewMode.Mode, model.RoofVisible, model.HasFurniture ? model.FurnitureVisible : null, model.LabelsVisible,
+                model.Exploded, viewMode.FirstPerson);
     }
 }

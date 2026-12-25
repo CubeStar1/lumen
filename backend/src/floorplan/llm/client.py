@@ -6,10 +6,14 @@ from pydantic import BaseModel
 
 from floorplan.errors import ModelError
 from floorplan.extraction import FloorExtraction
+from floorplan.furniture.extract import FixtureExtraction
+from floorplan.furniture.furnish import FurnishPlan, RoomBrief
 from floorplan.imaging import PreparedImage
 from floorplan.llm.prompts import (
     EDIT_INSTRUCTIONS,
     EXTRACT_INSTRUCTIONS,
+    FIXTURE_INSTRUCTIONS,
+    FURNISH_INSTRUCTIONS,
     REPAIR_TEMPLATE,
     SHEET_INSTRUCTIONS,
 )
@@ -45,6 +49,21 @@ class OpenAIPlanModel:
             {"type": "input_image", "image_url": image.url, "detail": "high"},
         ]
         return self._parse(EXTRACT_INSTRUCTIONS, content, feedback, FloorExtraction)
+
+    def extract_fixtures(self, image: PreparedImage) -> FixtureExtraction:
+        size = f"The image is {image.width} x {image.height} pixels."
+        content: list[ResponseInputContentParam] = [
+            {"type": "input_text", "text": f"List the furniture drawn on this plan. {size}"},
+            {"type": "input_image", "image_url": image.url, "detail": "high"},
+        ]
+        return self._parse(FIXTURE_INSTRUCTIONS, content, None, FixtureExtraction)
+
+    def furnish(self, rooms: list[RoomBrief]) -> FurnishPlan:
+        listed = "\n".join(room.model_dump_json() for room in rooms)
+        content: list[ResponseInputContentParam] = [
+            {"type": "input_text", "text": f"Furnish these rooms:\n{listed}"}
+        ]
+        return self._parse(FURNISH_INSTRUCTIONS, content, None, FurnishPlan)
 
     def read_sheet(self, image: PreparedImage) -> SheetReading:
         size = f"The image is {image.width} x {image.height} pixels."

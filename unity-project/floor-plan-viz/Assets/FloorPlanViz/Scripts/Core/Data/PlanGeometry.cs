@@ -25,6 +25,7 @@ namespace FloorPlanViz.Data
         public List<StairData> Stairs { get; set; } = new();
         public List<ColumnData> Columns { get; set; } = new();
         public List<SlabData> Slabs { get; set; } = new();
+        public List<FixtureData> Fixtures { get; set; } = new();
     }
 
     public sealed class PlanBounds
@@ -45,6 +46,9 @@ namespace FloorPlanViz.Data
         public List<List<PlanPoint>> Holes { get; set; } = new();
         public PlanPoint Centroid { get; set; }
         public float Area { get; set; }
+
+        /// <summary>An empty living space that the server can suggest furniture for.</summary>
+        public bool Furnishable { get; set; }
     }
 
     public sealed class WallData
@@ -99,6 +103,50 @@ namespace FloorPlanViz.Data
         public PlanPoint Position { get; set; }
         public float Size { get; set; }
         public float Height { get; set; }
+    }
+
+    /// <summary>A piece of furniture or a fitting, as a rectangle on its level's floor.</summary>
+    public sealed class FixtureData
+    {
+        public string Id { get; set; }
+        public FixtureType Type { get; set; }
+        public string Room { get; set; }
+        public PlanPoint Position { get; set; }
+        public float Width { get; set; }
+        public float Depth { get; set; }
+        public float Height { get; set; }
+
+        /// <summary>Direction the front faces, in degrees anticlockwise from plan +x.</summary>
+        public float Rotation { get; set; }
+
+        public FixtureSource Source { get; set; }
+
+        public Vector3 Size => new(Width, Height, Depth);
+
+        /// <summary>Unit vector towards the front, in plan coordinates.</summary>
+        public Vector2 Front => new(Mathf.Cos(Rotation * Mathf.Deg2Rad), Mathf.Sin(Rotation * Mathf.Deg2Rad));
+
+        /// <summary>A plan point as (along the width, towards the front) from the piece's centre.</summary>
+        public Vector2 ToLocal(Vector2 point)
+        {
+            var offset = point - Position.ToVector2();
+            var front = Front;
+            return new Vector2(offset.x * front.y - offset.y * front.x, Vector2.Dot(offset, front));
+        }
+
+        public bool Contains(Vector2 point, float margin = 0f)
+        {
+            var local = ToLocal(point);
+            return Mathf.Abs(local.x) <= Width / 2f + margin && Mathf.Abs(local.y) <= Depth / 2f + margin;
+        }
+
+        public Vector2[] Corners()
+        {
+            var front = Front * (Depth / 2f);
+            var side = new Vector2(Front.y, -Front.x) * (Width / 2f);
+            var centre = Position.ToVector2();
+            return new[] { centre - side - front, centre + side - front, centre + side + front, centre - side + front };
+        }
     }
 
     public sealed class SlabData

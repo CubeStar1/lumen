@@ -15,6 +15,10 @@ come in a mix of single- and two-storey plans, and some have no dimensions. `3be
 `two_story` and `laundry_room` become the labelled furniture cases. Plans with nothing drawn, such
 as `samples/real/ground_floor.png`, test auto-furnish.
 
+**Status (2026-12-25):** V9.1, V9.3, V9.4 and V9.5 are done. V9.2 is built but has not been run against
+the live model. V9.0 (labels, eval metric), V9.6 (device check) and V9.7 (themes) are open. What changed
+from this plan is listed in [progress.md](progress.md).
+
 ---
 
 ## 1. Design choices

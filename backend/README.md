@@ -28,6 +28,8 @@ The phone connects to `http://<laptop-lan-ip>:8000`.
 | `PATCH /plans/{id}` | `{ "name": "..." }` | `PlanRecord` |
 | `DELETE /plans/{id}` | — | 204 |
 | `POST /plans/{id}/edit` | `{ "instruction": "...", "level": 0 }` | `PlanRecord` (saved over the old plan) |
+| `POST /plans/{id}/furnish` | `{ "level": 0 }` (null for every level), `"replace_suggested": false` | `PlanRecord` with its empty rooms furnished |
+| `DELETE /plans/{id}/suggestions` | — | `PlanRecord` without the suggested furniture |
 | `GET /plans/{id}/image`, `/thumbnail` | — | JPEG of the uploaded plan |
 | `POST /plans/edit` | `{ "spec": BuildingSpec, "instruction": "...", "level": 0 }` | `PlanResponse` (unsaved plans, e.g. the sample) |
 
@@ -35,7 +37,7 @@ Saved plans live in `data/<id>/` (`record.json`, `image.jpg`, `thumbnail.jpg`). 
 Records saved before multi-level support are upgraded when read (`legacy.py`).
 
 A plan is a `BuildingSpec` of one or more levels, each holding a `FloorSpec` (rooms, extra walls,
-openings, stairs, columns). Its geometry is a `BuildingGeometry` with one `LevelGeometry` per level.
+openings, stairs, columns, furniture). Its geometry is a `BuildingGeometry` with one `LevelGeometry` per level.
 A single floor plan is a building with one level.
 
 Jobs run in the background (a building is several model calls). `sheet` reads one image holding

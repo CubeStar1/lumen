@@ -89,6 +89,7 @@ namespace FloorPlanViz.Editor
                 entry.FindPropertyRelative("material").objectReferenceValue = floors[i].material;
             }
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            FurnitureAssets.AddTo(palette);
             return palette;
         }
 
@@ -200,7 +201,7 @@ namespace FloorPlanViz.Editor
 
         static Color Theme(uint rgb) => UI.Theme.Hex(rgb);
 
-        static Texture2D Surface(string name, int size, System.Func<int, int, int, Color> pixel) =>
+        internal static Texture2D Surface(string name, int size, System.Func<int, int, int, Color> pixel) =>
             AssetDatabase.LoadAssetAtPath<Texture2D>($"{ProjectPaths.Textures}/{name}.png") ?? TextureFactory.Surface(name, size, pixel);
 
         static Sprite LoadOr(string name, System.Func<Sprite> create) =>

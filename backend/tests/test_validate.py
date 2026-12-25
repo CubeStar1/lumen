@@ -1,6 +1,6 @@
 from factories import plan, rect
 
-from floorplan.geometry import validate
+from floorplan.geometry.validate import validate
 from floorplan.models import Point
 
 

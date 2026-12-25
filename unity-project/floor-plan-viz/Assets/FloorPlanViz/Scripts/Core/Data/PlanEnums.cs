@@ -43,6 +43,44 @@ namespace FloorPlanViz.Data
         Down,
     }
 
+    public enum FixtureType
+    {
+        Other,
+        BedSingle,
+        BedDouble,
+        Wardrobe,
+        Nightstand,
+        Dresser,
+        Sofa,
+        Armchair,
+        CoffeeTable,
+        TvUnit,
+        Bookshelf,
+        Rug,
+        DiningTable,
+        Chair,
+        Desk,
+        OfficeChair,
+        KitchenCounter,
+        KitchenIsland,
+        Fridge,
+        Stove,
+        Sink,
+        Toilet,
+        Washbasin,
+        Bathtub,
+        Shower,
+        WashingMachine,
+        Car,
+        Plant,
+    }
+
+    public enum FixtureSource
+    {
+        Drawn,
+        Suggested,
+    }
+
     public static class PlanEnumExtensions
     {
         /// <summary>The original room type whose material and style a newer type borrows.</summary>
@@ -54,6 +92,13 @@ namespace FloorPlanViz.Data
             RoomType.Store or RoomType.Garage => RoomType.Utility,
             _ => type,
         };
+
+        /// <summary>Worktops that a sink or hob can be set into.</summary>
+        public static bool IsCounter(this FixtureType type) => type is FixtureType.KitchenCounter or FixtureType.KitchenIsland;
+
+        /// <summary>Whether a walker bumps into the piece. Rugs are flat, and chairs would only get in the way.</summary>
+        public static bool IsObstacle(this FixtureType type) =>
+            type is not (FixtureType.Rug or FixtureType.Chair or FixtureType.OfficeChair);
 
         public static bool IsDoor(this OpeningType type) => type is OpeningType.Door or OpeningType.SlidingDoor;
     }

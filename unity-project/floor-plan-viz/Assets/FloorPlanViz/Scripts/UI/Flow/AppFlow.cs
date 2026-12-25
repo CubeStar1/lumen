@@ -17,6 +17,7 @@ namespace FloorPlanViz.UI
         const float PollSeconds = 1.5f;
 
         static readonly string[] EditStages = { "Sending your change", "Updating the plan", "Rebuilding the model" };
+        static readonly string[] FurnishStages = { "Looking at the empty rooms", "Choosing furniture", "Arranging the rooms" };
 
         [SerializeField] ApiSettings apiSettings;
         [SerializeField] TextAsset samplePlan;
@@ -56,6 +57,8 @@ namespace FloorPlanViz.UI
             detail.BackRequested += ShowLibrary;
             detail.MoreRequested += ShowPlanActions;
             detail.ViewRequested += EnterAr;
+            detail.FurnishRequested += FurnishLevel;
+            detail.ClearFurnitureRequested += RemoveSuggestedFurniture;
 
             ar.CloseRequested += ExitAr;
             ar.EditRequested += editSheet.Show;
@@ -226,6 +229,27 @@ namespace FloorPlanViz.UI
                 ShowLibrary();
                 toast.Show("Plan deleted", ToastKind.Success);
             });
+        }
+
+        async void FurnishLevel(int level)
+        {
+            var document = current;
+            await requests.Run("Furnishing the rooms", FurnishStages, token => api.FurnishAsync(document.Id, level, token),
+                saved => ShowRefurnished(document, saved.Plan, "Furniture added"));
+        }
+
+        async void RemoveSuggestedFurniture()
+        {
+            var document = current;
+            await requests.Run("Removing furniture", null, token => api.RemoveSuggestionsAsync(document.Id, token),
+                saved => ShowRefurnished(document, saved.Plan, "Suggested furniture removed"));
+        }
+
+        void ShowRefurnished(PlanDocument document, PlanResponse plan, string message)
+        {
+            document.Plan = plan;
+            detail.Refresh(document);
+            toast.Show(message, ToastKind.Success);
         }
 
         void EnterAr()

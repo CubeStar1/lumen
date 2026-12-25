@@ -8,6 +8,7 @@ areas keep the outline the model drew.
 """
 
 import math
+from itertools import count
 
 from shapely import make_valid, voronoi_polygons
 from shapely.geometry import MultiPoint, Polygon
@@ -53,9 +54,9 @@ def _rooms(rooms: list[RoomSpec], walls: list[WallSpec]) -> tuple[list[RoomSpec]
         r.model_copy(update={"polygon": _outline(shapes[r.id])}) for r in indoor if r.id in shapes
     ]
     result += [_repair_outline(r) for r in rooms if r.outdoor]
-    result += [
-        _unlabelled(i, region) for i, region in enumerate(r for r in regions if not r.labels)
-    ]
+    taken = {r.id for r in result}
+    free_ids = (name for i in count(1) if (name := f"u{i}") not in taken)
+    result += [_unlabelled(next(free_ids), region) for region in regions if not region.labels]
     return result, warnings + region_warnings
 
 
@@ -197,10 +198,10 @@ def _part_containing(shape, point: Vec) -> Polygon:
     )
 
 
-def _unlabelled(index: int, region: Region) -> RoomSpec:
+def _unlabelled(room_id: str, region: Region) -> RoomSpec:
     inside = region.shape.representative_point()
     return RoomSpec(
-        id=f"u{index + 1}",
+        id=room_id,
         name="Room",
         type=RoomType.OTHER,
         outdoor=False,

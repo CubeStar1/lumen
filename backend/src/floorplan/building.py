@@ -27,6 +27,7 @@ from floorplan.extraction import (
     size_samples,
     to_floor,
 )
+from floorplan.furniture.extract import FixtureExtraction
 from floorplan.geometry.align import Alignment, align, place
 from floorplan.geometry.scale import Dimension, estimate_scale
 from floorplan.imaging import prepare
@@ -61,6 +62,7 @@ class FloorAnswer(BaseModel):
     image_scale: float
     """Pixels of the image the model saw per pixel of the upload (or of the sheet)."""
     extraction: FloorExtraction
+    furniture: FixtureExtraction | None = None
 
 
 class BuildingAnswers(BaseModel):
@@ -95,7 +97,13 @@ class BuildingReader:
         names = [level_name(d.title, i) for i, d in enumerate(drawings)]
         reads = self._read_floors([d.image for d in drawings], names, progress)
         floors = [
-            FloorAnswer(name=name, roof=is_roof(d.title), image_scale=scale, extraction=r.answer)
+            FloorAnswer(
+                name=name,
+                roof=is_roof(d.title),
+                image_scale=scale,
+                extraction=r.answer,
+                furniture=r.furniture,
+            )
             for name, d, (r, scale) in zip(names, drawings, reads, strict=True)
         ]
         answers = BuildingAnswers(source=BuildingSource.SHEET, sheet=reading, floors=floors)
@@ -113,6 +121,7 @@ class BuildingReader:
                 roof=is_roof(reads[i][0].floor.name),
                 image_scale=reads[i][1],
                 extraction=reads[i][0].answer,
+                furniture=reads[i][0].furniture,
             )
             for i in order
         ]
@@ -185,9 +194,10 @@ def _floor(answer: FloorAnswer, shared: Scale | None) -> tuple[FloorSpec, list[s
         else:
             given = (metres, shared[1])
 
-    floor, report = prepare_floor(to_floor(answer.extraction, given))
+    floor, report = prepare_floor(to_floor(answer.extraction, given, answer.furniture))
     if report.errors and given is not None:
-        floor, report = prepare_floor(to_floor(answer.extraction, drawing_scale(answer.extraction)))
+        own_scale = drawing_scale(answer.extraction, answer.furniture)
+        floor, report = prepare_floor(to_floor(answer.extraction, own_scale, answer.furniture))
     if report.errors:
         raise PlanRejectedError(report.errors)
     return floor.model_copy(update={"name": answer.name}), warnings + report.warnings

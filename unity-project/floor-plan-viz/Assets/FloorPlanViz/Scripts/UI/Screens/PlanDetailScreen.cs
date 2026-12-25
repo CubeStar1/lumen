@@ -21,6 +21,8 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text roomsValue;
         [SerializeField] TMP_Text areaValue;
         [SerializeField] TMP_Text sizeValue;
+        [SerializeField] Button furnishButton;
+        [SerializeField] Button clearFurnitureButton;
         [SerializeField] RectTransform roomGroup;
         [SerializeField] RoomRow roomTemplate;
         [SerializeField] GameObject notesSection;
@@ -32,44 +34,66 @@ namespace FloorPlanViz.UI
         public event Action MoreRequested;
         public event Action ViewRequested;
 
+        /// <summary>Asks for furniture in the empty rooms of the level with this index.</summary>
+        public event Action<int> FurnishRequested;
+
+        public event Action ClearFurnitureRequested;
+
         List<LevelGeometry> levels = new();
         PlanBounds bounds;
+        int shownLevel;
+        bool canFurnish;
 
         void Awake()
         {
             backButton.onClick.AddListener(() => BackRequested?.Invoke());
             moreButton.onClick.AddListener(() => MoreRequested?.Invoke());
             viewButton.onClick.AddListener(() => ViewRequested?.Invoke());
+            furnishButton.onClick.AddListener(() => FurnishRequested?.Invoke(levels[shownLevel].Index));
+            clearFurnitureButton.onClick.AddListener(() => ClearFurnitureRequested?.Invoke());
             roomTemplate.gameObject.SetActive(false);
             levelPicker.Changed += ShowLevel;
         }
 
         public void Show(PlanDocument document)
         {
+            Refresh(document, level: 0);
+            scroll.verticalNormalizedPosition = 1f;
+        }
+
+        /// <summary>Shows a changed plan without losing the user's place.</summary>
+        public void Refresh(PlanDocument document) => Refresh(document, shownLevel);
+
+        void Refresh(PlanDocument document, int level)
+        {
             var geometry = document.Plan.Geometry;
             var size = geometry.Bounds.Size;
             levels = geometry.Levels.OrderBy(l => l.Elevation).ToList();
             bounds = geometry.Bounds;
+            canFurnish = document.IsSaved;
+            level = Mathf.Clamp(level, 0, levels.Count - 1);
 
             SetName(document.Name);
             moreButton.gameObject.SetActive(document.IsSaved);
             levelPicker.gameObject.SetActive(levels.Count > 1);
-            levelPicker.SetSegments(levels.Select(l => Format.LevelLabel(l.Name)).ToList(), 0);
+            levelPicker.SetSegments(levels.Select(l => Format.LevelLabel(l.Name)).ToList(), level);
             sizeValue.text = Format.Size(size.x, size.y);
-            ShowLevel(0);
+            ShowLevel(level);
             ShowNotes(document);
-            scroll.verticalNormalizedPosition = 1f;
         }
 
         public void SetName(string name) => navTitle.text = titleText.text = name;
 
         void ShowLevel(int index)
         {
+            shownLevel = index;
             var level = levels[index];
             var indoor = level.Rooms.Where(r => !r.Outdoor).ToList();
             outline.SetGeometry(level, bounds);
             roomsValue.text = indoor.Count.ToString();
             areaValue.text = Format.Area(indoor.Sum(r => r.Area));
+            furnishButton.gameObject.SetActive(canFurnish && level.Rooms.Any(r => r.Furnishable));
+            clearFurnitureButton.gameObject.SetActive(canFurnish && levels.SelectMany(l => l.Fixtures).Any(f => f.Source == FixtureSource.Suggested));
             ShowRooms(level);
         }
 

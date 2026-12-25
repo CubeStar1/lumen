@@ -3,8 +3,9 @@ a metric FloorSpec.
 
 The model points at walls, openings and printed dimensions; the scale is then computed here from
 the dimension texts rather than estimated by the model. Without dimension lines, printed room
-sizes (14'0"X10'0") are compared with the rooms the walls enclose; failing that the model's own
-estimate is used, and door widths (assumed 0.9 m) only as a last resort.
+sizes (14'0"X10'0") are compared with the rooms the walls enclose, then furniture of standard size
+(a bed is about 2 m long); failing that the model's own estimate is used, and door widths (assumed
+0.9 m) only as a last resort.
 """
 
 import math
@@ -14,6 +15,7 @@ from statistics import median
 from pydantic import BaseModel, Field
 from shapely.geometry import Point as ShapelyPoint
 
+from floorplan.furniture.extract import FixtureExtraction, furniture_scale, to_fixtures
 from floorplan.geometry.regions import faces
 from floorplan.geometry.scale import Dimension, bare_unit, estimate_scale, parse_length
 from floorplan.geometry.vec import length, sub, vec
@@ -112,9 +114,13 @@ class FloorExtraction(BaseModel):
 Scale = tuple[float, str]
 
 
-def to_floor(extraction: FloorExtraction, given: Scale | None = None) -> FloorSpec:
+def to_floor(
+    extraction: FloorExtraction,
+    given: Scale | None = None,
+    furniture: FixtureExtraction | None = None,
+) -> FloorSpec:
     """The extraction in metres, at `given` metres per pixel or else its own drawing scale."""
-    scale, note = given or drawing_scale(extraction)
+    scale, note = given or drawing_scale(extraction, furniture)
 
     def p(point: Point) -> Point:
         return Point(x=round(point.x * scale, 4), y=round(point.y * scale, 4))
@@ -179,16 +185,20 @@ def to_floor(extraction: FloorExtraction, given: Scale | None = None) -> FloorSp
         columns=[
             ColumnSpec(position=p(c.position), size=metres(c.size)) for c in extraction.columns
         ],
+        fixtures=to_fixtures(furniture, scale) if furniture else [],
         notes=f"{extraction.notes} {note}".strip(),
     )
 
 
-def drawing_scale(extraction: FloorExtraction) -> Scale:
+def drawing_scale(extraction: FloorExtraction, furniture: FixtureExtraction | None = None) -> Scale:
     """Metres per pixel and a note saying how it was found."""
     found = scale_from_sizes(size_samples(extraction))
     if found is not None:
         return found
 
+    measured = furniture_scale(furniture) if furniture else None
+    if measured is not None:
+        return measured[0], f"Scale from the usual size of {measured[1]} pieces of furniture."
     if extraction.metres_per_pixel > 0:
         return extraction.metres_per_pixel, "Scale estimated by the model; no sizes were readable."
     doors = [o.width for o in extraction.openings if o.type == OpeningType.DOOR and o.width > 0]

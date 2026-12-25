@@ -5,7 +5,11 @@ from floorplan.extraction import (
     PixelRoom,
     PixelWall,
 )
+from floorplan.furniture.extract import PixelEdge, PixelFixture
 from floorplan.models import (
+    FixtureSource,
+    FixtureSpec,
+    FixtureType,
     FloorSpec,
     OpeningSpec,
     OpeningType,
@@ -64,6 +68,42 @@ def plan(
         stairs=[],
         columns=[],
         notes="",
+    )
+
+
+def fixture(
+    fixture_id: str,
+    kind: FixtureType,
+    x: float,
+    y: float,
+    size: tuple[float, float],
+    rotation: float = 90,
+    seats: int | None = None,
+    source: FixtureSource = FixtureSource.DRAWN,
+) -> FixtureSpec:
+    return FixtureSpec(
+        id=fixture_id,
+        type=kind,
+        position=Point(x=x, y=y),
+        width=size[0],
+        depth=size[1],
+        rotation=rotation,
+        seats=seats,
+        source=source,
+    )
+
+
+def furnished(floor: FloorSpec, *fixtures: FixtureSpec) -> FloorSpec:
+    return floor.model_copy(update={"fixtures": list(fixtures)})
+
+
+def pixel_fixture(fixture_id: str, kind: FixtureType, a, b, front) -> PixelFixture:
+    return PixelFixture(
+        id=fixture_id,
+        type=kind,
+        back=PixelEdge(start=px(*a), end=px(*b)),
+        front=px(*front),
+        seats=None,
     )
 
 

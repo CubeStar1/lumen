@@ -10,7 +10,8 @@ namespace FloorPlanViz.Editor
         const string LitShader = "Universal Render Pipeline/Lit";
         const string UnlitShader = "Universal Render Pipeline/Unlit";
 
-        public static Material Lit(string name, Color colour, float smoothness, Texture2D texture = null, float tileMetres = 1f, float metallic = 0f)
+        public static Material Lit(string name, Color colour, float smoothness, Texture2D texture = null, float tileMetres = 1f, float metallic = 0f,
+            Texture2D normal = null, float normalStrength = 1f)
         {
             var material = Load(name, LitShader);
             material.SetColor("_BaseColor", colour);
@@ -19,6 +20,12 @@ namespace FloorPlanViz.Editor
             material.SetFloat("_Smoothness", smoothness);
             material.SetFloat("_Metallic", metallic);
             material.SetFloat("_EnvironmentReflections", 1f);
+            material.SetTexture("_BumpMap", normal);
+            material.SetFloat("_BumpScale", normalStrength);
+            if (normal != null)
+                material.EnableKeyword("_NORMALMAP");
+            else
+                material.DisableKeyword("_NORMALMAP");
             MakeOpaque(material);
             return Save(material);
         }

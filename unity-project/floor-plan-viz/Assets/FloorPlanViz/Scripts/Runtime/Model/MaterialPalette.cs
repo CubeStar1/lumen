@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FloorPlanViz.Data;
+using FloorPlanViz.Geometry;
 using UnityEngine;
 
 namespace FloorPlanViz.Model
@@ -12,6 +13,13 @@ namespace FloorPlanViz.Model
         public struct FloorMaterial
         {
             public RoomType type;
+            public Material material;
+        }
+
+        [Serializable]
+        public struct FurnitureMaterial
+        {
+            public FurnitureSlot slot;
             public Material material;
         }
 
@@ -29,6 +37,7 @@ namespace FloorPlanViz.Model
         [SerializeField] Material column;
         [SerializeField] Material defaultFloor;
         [SerializeField] List<FloorMaterial> floors = new();
+        [SerializeField] List<FurnitureMaterial> furniture = new();
 
         public Material ExteriorWall => exteriorWall;
         public Material InteriorWall => interiorWall;
@@ -44,6 +53,16 @@ namespace FloorPlanViz.Model
         public Material Column => column ? column : exteriorWall;
 
         public Material Floor(RoomType type) => Find(type) ?? Find(type.Base()) ?? defaultFloor;
+
+        public Material Furniture(FurnitureSlot slot)
+        {
+            foreach (var entry in furniture)
+            {
+                if (entry.slot == slot)
+                    return entry.material;
+            }
+            return slot == FurnitureSlot.Glass ? glass : interiorWall;
+        }
 
         Material Find(RoomType type)
         {

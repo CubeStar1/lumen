@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using FloorPlanViz.Data;
+using FloorPlanViz.Geometry;
 using UnityEngine;
 
 namespace FloorPlanViz.Model
@@ -24,16 +25,18 @@ namespace FloorPlanViz.Model
     {
         public readonly GameObject Roof;
         public readonly Transform[] Levels;
+        public readonly GameObject[] Furniture;
         public readonly Transform Labels;
         public readonly LabelGroup[] LabelGroups;
         public readonly GameObject[] Base;
         public readonly float BaseThickness;
 
-        public ModelParts(GameObject roof, Transform[] levels, Transform labels, LabelGroup[] labelGroups, GameObject[] baseParts,
-            float baseThickness)
+        public ModelParts(GameObject roof, Transform[] levels, GameObject[] furniture, Transform labels, LabelGroup[] labelGroups,
+            GameObject[] baseParts, float baseThickness)
         {
             Roof = roof;
             Levels = levels;
+            Furniture = furniture;
             Labels = labels;
             LabelGroups = labelGroups;
             Base = baseParts;
@@ -89,13 +92,26 @@ namespace FloorPlanViz.Model
         /// <summary>Centre of the largest indoor room on the ground level, a natural place to stand in walkthrough mode.</summary>
         public Vector3 MainRoomCentre => RoomCentre(0);
 
-        /// <summary>Centre of the largest indoor room on a level, at that level's floor.</summary>
+        /// <summary>A clear spot near the centre of the largest indoor room on a level, at that level's floor.</summary>
         public Vector3 RoomCentre(int level)
         {
-            var target = Levels[Mathf.Clamp(level, 0, Levels.Count - 1)];
-            var indoor = target.Rooms.Where(r => !r.Outdoor).ToList();
-            var room = (indoor.Count > 0 ? indoor : target.Rooms).OrderByDescending(r => r.Area).First();
-            return room.Centroid.ToWorld() + Vector3.up * target.Elevation;
+            var (target, room) = LargestRoom(level);
+            var spot = StandingSpot.In(room, target.Fixtures);
+            return new Vector3(spot.x, target.Elevation, spot.y);
+        }
+
+        /// <summary>The heading from <see cref="RoomCentre"/> that takes in the most of the room, in degrees about the model's up axis.</summary>
+        public float RoomOutlook(int level)
+        {
+            var (target, room) = LargestRoom(level);
+            return StandingSpot.Outlook(room, StandingSpot.In(room, target.Fixtures));
+        }
+
+        (LevelGeometry level, RoomData room) LargestRoom(int index)
+        {
+            var level = Levels[Mathf.Clamp(index, 0, Levels.Count - 1)];
+            var indoor = level.Rooms.Where(r => !r.Outdoor).ToList();
+            return (level, (indoor.Count > 0 ? indoor : level.Rooms).OrderByDescending(r => r.Area).First());
         }
 
         /// <summary>The roof shows only while every level is visible.</summary>
@@ -106,6 +122,18 @@ namespace FloorPlanViz.Model
             {
                 roofWanted = value;
                 Apply();
+            }
+        }
+
+        public bool HasFurniture => Levels.Any(l => l.Fixtures.Count > 0);
+
+        public bool FurnitureVisible
+        {
+            get => parts.Furniture.Any(f => f.activeSelf);
+            set
+            {
+                foreach (var furniture in parts.Furniture)
+                    furniture.SetActive(value);
             }
         }
 

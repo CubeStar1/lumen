@@ -2,7 +2,7 @@ import math
 
 from factories import plan, rect
 
-from floorplan.geometry import normalize
+from floorplan.geometry.normalize import normalize
 from floorplan.geometry.orient import dominant_angles
 from floorplan.geometry.walls import derive_walls
 from floorplan.models import Point, RoomSpec, RoomType

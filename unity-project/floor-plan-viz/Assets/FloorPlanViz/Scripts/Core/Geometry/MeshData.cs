@@ -4,6 +4,20 @@ using UnityEngine.Rendering;
 
 namespace FloorPlanViz.Geometry
 {
+    public readonly struct SurfacePoint
+    {
+        public readonly Vector3 Position;
+        public readonly Vector3 Normal;
+        public readonly Vector2 Uv;
+
+        public SurfacePoint(Vector3 position, Vector3 normal, Vector2 uv)
+        {
+            Position = position;
+            Normal = normal;
+            Uv = uv;
+        }
+    }
+
     /// <summary>Accumulates faces and turns them into a single mesh. UVs are in metres.</summary>
     public sealed class MeshData
     {
@@ -43,6 +57,24 @@ namespace FloorPlanViz.Geometry
             AddVertex(center + right - top, normal, new Vector2(width, 0f));
             AddVertex(center - right - top, normal, new Vector2(0f, 0f));
             triangles.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
+        }
+
+        /// <summary>Adds a smooth patch of <paramref name="columns"/> by <paramref name="rows"/> points, columns running to the viewer's right and rows up.</summary>
+        public void AddPatch(int columns, int rows, System.Func<int, int, SurfacePoint> point)
+        {
+            var start = vertices.Count;
+            for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
+            {
+                var p = point(column, row);
+                AddVertex(p.Position, p.Normal, p.Uv);
+            }
+            for (var row = 0; row + 1 < rows; row++)
+            for (var column = 0; column + 1 < columns; column++)
+            {
+                var corner = start + row * columns + column;
+                triangles.AddRange(new[] { corner, corner + columns, corner + columns + 1, corner, corner + columns + 1, corner + 1 });
+            }
         }
 
         /// <summary>Adds a horizontal polygon given in plan coordinates (plan y maps to world z).</summary>

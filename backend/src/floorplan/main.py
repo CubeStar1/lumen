@@ -54,7 +54,14 @@ from floorplan.models import (
     RenameRequest,
     SaveRequest,
 )
-from floorplan.photos.photo import Photo, PhotoLight, PhotoRequest, PhotoStyle, PhotoView
+from floorplan.photos.photo import (
+    Photo,
+    PhotoLight,
+    PhotoQuality,
+    PhotoRequest,
+    PhotoStyle,
+    PhotoView,
+)
 from floorplan.photos.studio import Studio
 from floorplan.service import PlanService, clear_suggestions, from_spec
 from floorplan.store import PlanStore
@@ -101,9 +108,11 @@ def get_conversations() -> Conversations:
 @lru_cache
 def get_studio() -> Studio:
     settings = get_settings()
-    painter = OpenAIPainter(
-        openai_client(settings), settings.openai_image_model, settings.openai_image_quality
-    )
+    qualities = {
+        PhotoQuality.STANDARD: settings.openai_image_quality,
+        PhotoQuality.BEST: settings.openai_image_best_quality,
+    }
+    painter = OpenAIPainter(openai_client(settings), settings.openai_image_model, qualities)
     return Studio(get_store(), painter)
 
 
@@ -368,13 +377,22 @@ def take_photo(
     settings: SettingsDep,
     style: Annotated[PhotoStyle, Form()] = PhotoStyle.AS_DESIGNED,
     light: Annotated[PhotoLight, Form()] = PhotoLight.DAY,
+    quality: Annotated[PhotoQuality, Form()] = PhotoQuality.STANDARD,
+    wishes: Annotated[str | None, Form(max_length=500)] = None,
     level: Annotated[int | None, Form()] = None,
     room: Annotated[str | None, Form()] = None,
     roofed: Annotated[bool, Form()] = False,
 ) -> Photo:
     """Starts making a photo from a view of the plan's 3D model. This is what costs money."""
     request = PhotoRequest(
-        view=view, style=style, light=light, level=level, room=room, roofed=roofed
+        view=view,
+        style=style,
+        light=light,
+        quality=quality,
+        wishes=(wishes or "").strip() or None,
+        level=level,
+        room=room,
+        roofed=roofed,
     )
     return studio.take(plan_id, request, _read_upload(image, settings))
 

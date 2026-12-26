@@ -9,16 +9,19 @@ Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the desig
 
 - **Choosing a view.** *From above* is the page's own preview: turn, tilt and pinch freely. *Stand inside* is the AR walk mode's thumbstick and
   look pad on the plan's page (`AR/Walk/StageWalk`, `PlanStage.GoInside`), with the model at life size. What is in view is what is sent.
-- **Styles:** as designed, Scandinavian, Japandi, Kerala, each by day or in the evening. The prompt (`backend/src/floorplan/photos/prompt.py`)
-  names the room and its furniture, and forbids moving or adding any.
+- **Styles:** as designed, Modern, Scandinavian, Japandi, Kerala, each by day or in the evening. The prompt
+  (`backend/src/floorplan/photos/prompt.py`) names the room and its furniture. *Modern* redesigns the furniture, finishes and decor; the others
+  may not move or add any. Walls, doors, windows and the camera always stay.
+- **Your own touch:** up to 500 characters of the user's own wishes, which go before the style but not before the walls.
 - **Cost:** `gpt-image-2.5-sunburst` at `low`, about $0.02 a photo by list prices. `OPENAI_IMAGE_MODEL` and `OPENAI_IMAGE_QUALITY` change it.
+  *Best* in the app uses `high` (`OPENAI_IMAGE_BEST_QUALITY`), about $0.05.
   One photo per plan at a time, and a failed one is never retried by itself.
 - **Server:** `photos/studio.py` works in the background; `photos/album.py` keeps each photo with the view it came from. A photo remembers the
   plan's version and is marked once the plan has changed.
 - **App:** `UI/Photo/` (`PhotoView` holds the parts together) and `UI/Flow/PhotoFlow`. Sharing on iOS is `Plugins/iOS/LumenShare.mm`.
 - **Known limits:** the image model can shift the framing a little and add small things. Sunlight in a photo is a mood, not a study.
-- **Checked** in the Editor at upright iPad size against a stand-in painter, with 295 backend and 213 EditMode tests. **Not tested yet:** a real
-  render from the app, phone and landscape layouts, buildings of several floors, Save, and anything on a device, including the share sheet.
+- **Checked** in the Editor at iPad size against a stand-in painter, with 297 backend and 213 EditMode tests. **Not tested yet:** a real
+  render from the app, what *Modern* and *Best* look like, the phone layout, buildings of several floors, Save, and anything on a device, including the share sheet.
 - **Gotcha:** the scene is marked as changed soon after it is rebuilt. Open it again before running tests, or a save dialog blocks them.
 
 ## V16: a building that holds together (2026-12-26, in progress)

@@ -20,7 +20,7 @@ from floorplan.models import (
     RoomType,
 )
 from floorplan.photos.photo import PhotoLight, PhotoRequest, PhotoStyle, PhotoView
-from floorplan.photos.prompt import STYLES, describe, title
+from floorplan.photos.prompt import KEEP, KEEP_FURNITURE, REDESIGN, STYLES, describe, title
 from floorplan.photos.studio import Studio
 from floorplan.service import from_spec, single_floor
 from floorplan.store import PlanStore
@@ -29,12 +29,14 @@ from floorplan.store import PlanStore
 class ScriptedPainter:
     def __init__(self):
         self.prompts = []
+        self.qualities = []
         self.failure = None
         self.free = threading.Event()
         self.free.set()
 
-    def paint(self, view, prompt):
+    def paint(self, view, prompt, quality):
         self.prompts.append(prompt)
+        self.qualities.append(quality)
         self.free.wait(5)
         if self.failure:
             raise self.failure
@@ -182,6 +184,30 @@ def test_the_prompt_names_what_is_in_the_room():
     assert "standing in the living room" in said and "1 x sofa" in said
     assert STYLES[PhotoStyle.KERALA] in said
     assert "unfurnished" in describe(geometry, inside.model_copy(update={"room": "r2"}))
+
+
+def test_only_the_modern_style_changes_the_furniture():
+    geometry = home().geometry
+    plain = PhotoRequest(view=PhotoView.INSIDE, level=0, room="r2")
+    modern = plain.model_copy(update={"style": PhotoStyle.MODERN})
+
+    assert KEEP_FURNITURE in describe(geometry, plain)
+    assert "leave it empty" in describe(geometry, plain)
+    assert REDESIGN in describe(geometry, modern) and KEEP in describe(geometry, modern)
+    assert "furnish it to suit" in describe(geometry, modern)
+
+
+def test_wishes_and_quality_reach_the_painter(client, store, painter):
+    plan_id = store.create(home()).id
+
+    started = take(client, plan_id, wishes="  green velvet sofa ", quality="best").json()
+    photo = settled(client, plan_id, started["id"])
+    too_long = take(client, plan_id, wishes="x" * 501)
+
+    assert '"green velvet sofa"' in painter.prompts[0]
+    assert painter.qualities == ["best"]
+    assert (photo["wishes"], photo["quality"]) == ("green velvet sofa", "best")
+    assert too_long.status_code == 422
 
 
 def test_the_prompt_for_a_view_from_above_depends_on_the_roof():

@@ -15,6 +15,10 @@ namespace FloorPlanViz.Data
     public enum PhotoStyle
     {
         AsDesigned,
+
+        /// <summary>Unlike the others, it also changes the furniture and adds decor.</summary>
+        Modern,
+
         Scandinavian,
         Japandi,
         Kerala,
@@ -24,6 +28,14 @@ namespace FloorPlanViz.Data
     {
         Day,
         Evening,
+    }
+
+    public enum PhotoQuality
+    {
+        Standard,
+
+        /// <summary>Finer detail, at a higher price.</summary>
+        Best,
     }
 
     public enum PhotoState
@@ -39,6 +51,10 @@ namespace FloorPlanViz.Data
         public PhotoVantage View { get; set; }
         public PhotoStyle Style { get; set; }
         public PhotoLight Light { get; set; }
+        public PhotoQuality Quality { get; set; }
+
+        /// <summary>What the user asks for in their own words, or null.</summary>
+        public string Wishes { get; set; }
 
         /// <summary>The level the viewer stands on, or the only one on show, as the server numbers it. Null for the whole building.</summary>
         public int? Level { get; set; }
@@ -58,6 +74,8 @@ namespace FloorPlanViz.Data
         public PhotoVantage View { get; set; }
         public PhotoStyle Style { get; set; }
         public PhotoLight Light { get; set; }
+        public PhotoQuality Quality { get; set; }
+        public string Wishes { get; set; }
 
         /// <summary>Whether the plan is still as the photo shows it.</summary>
         public bool IsCurrent { get; set; } = true;

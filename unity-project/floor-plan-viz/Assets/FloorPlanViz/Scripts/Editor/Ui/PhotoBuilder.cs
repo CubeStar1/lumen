@@ -42,16 +42,27 @@ namespace FloorPlanViz.Editor
                     Spacer(content, 10f);
                 var row = Node("Styles", content);
                 Row(row, Pad(0), 10f, TextAnchor.UpperLeft, expand: true);
-                return styles.Skip(line * 2).Take(2).Select(style => Tile(row, style)).ToList();
+                var pair = styles.Skip(line * 2).Take(2).Select(style => Tile(row, style)).ToList();
+                if (pair.Count == 1)
+                    Size(Node("Gap", row), width: 0f, flexibleWidth: 1f);
+                return pair;
             }).ToArray();
+            Heading(content, "Your own touch");
+            var wishes = TextField("Wishes", content, "Green velvet sofa, marble floor, darker walls…", multiline: true, height: 88f, radius: 14f);
+            wishes.lineType = TMP_InputField.LineType.MultiLineSubmit;
+            wishes.GetComponent<Image>().color = Theme.Background;
             Heading(content, "Light");
             var light = Segmented("Light", content, vertical: false, onGlass: false);
+            Heading(content, "Quality").text = "Best costs more";
+            var quality = Segmented("Quality", content, vertical: false, onGlass: false);
             var strip = Strip(content);
 
             SerializedWiring.Set(panel, "closeButton", close);
             SerializedWiring.Set(panel, "placeText", place);
             SerializedWiring.Set(panel, "tiles", cards);
+            SerializedWiring.Set(panel, "wishesField", wishes);
             SerializedWiring.Set(panel, "lightPicker", light);
+            SerializedWiring.Set(panel, "qualityPicker", quality);
             SerializedWiring.Set(panel, "renderButton", render);
             SerializedWiring.Set(panel, "progress", progress);
             SerializedWiring.Set(panel, "progressBar", bar);
@@ -74,13 +85,17 @@ namespace FloorPlanViz.Editor
             var again = TextButton("AgainButton", Actions(panel.transform), "Render another", ButtonStyle.Tinted, Icons.Camera, 48f);
             Place((RectTransform)again.transform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Middle, Vector2.zero, new Vector2(-2f * PanelSide, 48f));
 
+            content.GetComponent<VerticalLayoutGroup>().spacing = 10f;
             Note(content, "Made", Icons.Info, "Made by AI from your 3D model. Small details can differ from the plan.");
+            var wishes = Note(content, "Wishes", Icons.Edit, "");
             var outdated = Note(content, "Outdated", Icons.History, "The plan has changed since this was made.");
 
             SerializedWiring.Set(panel, "closeButton", close);
             SerializedWiring.Set(panel, "titleText", caption.transform.parent.Find("Title").GetComponent<TMP_Text>());
             SerializedWiring.Set(panel, "captionText", caption);
             SerializedWiring.Set(panel, "outdated", outdated);
+            SerializedWiring.Set(panel, "wishes", wishes);
+            SerializedWiring.Set(panel, "wishesText", wishes.transform.Find("Text").GetComponent<TMP_Text>());
             SerializedWiring.Set(panel, "againButton", again);
             panel.gameObject.SetActive(false);
             return (panel, body, backing);

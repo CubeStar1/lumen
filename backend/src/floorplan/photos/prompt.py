@@ -9,13 +9,37 @@ from floorplan.photos.photo import PhotoLight, PhotoRequest, PhotoStyle, PhotoVi
 KEEP = (
     "Turn this view of a 3D model into a photorealistic architectural photograph. The design is "
     "real, so keep the camera position, perspective, framing, crop and proportions exactly as they "
-    "are. Every wall, door, window, stair and piece of furniture stays in the same place, at the "
-    "same size and in the same number. Do not add, remove, move or resize any of them, and add no "
-    "ornaments, people, text or watermarks."
+    "are. Every wall, door, window, opening and stair stays in the same place, at the same size "
+    "and in the same number. Show no people, text or watermarks."
+)
+
+KEEP_FURNITURE = (
+    "The furniture stays too: do not add, remove, move or resize any piece, and add no ornaments."
+)
+
+REDESIGN = (
+    "Within those walls, redesign the interior. Replace every piece of furniture with a finer one "
+    "of the same kind, in the same place and at about the same size, and choose new wall finishes, "
+    "floors, fabrics and lighting that go together. Add what a finished home has, such as rugs, "
+    "curtains, lamps, art and plants, but keep doors and walkways clear. Furnish empty rooms to "
+    "suit their use."
+)
+
+WISHES = (
+    "The owner asks for this, which goes before the style and what is said about furniture, but "
+    'never before the walls, doors, windows and camera: "{wishes}".'
 )
 
 STYLES = {
     PhotoStyle.AS_DESIGNED: "Keep the materials and colours as shown and only make them real.",
+    PhotoStyle.MODERN: (
+        "The style is contemporary luxury, as in a high-end architectural visualisation: warm grey "
+        "plaster and fine concrete walls, wide walnut plank floors with large stone tiles in wet "
+        "rooms, slim black window frames, sheer white and charcoal curtains, a deep light grey "
+        "sofa, marble and dark oak tables, handleless dark kitchen fronts, layered grey bedding, "
+        "sculptural warm lamps. Physically true materials with visible grain and weave, crisp "
+        "fine detail, soft bounced light and exact contact shadows."
+    ),
     PhotoStyle.SCANDINAVIAN: (
         "Change only finishes and colours, to a Scandinavian style: white walls, pale oak floors "
         "and furniture, light wool and linen, soft grey-blue accents."
@@ -40,7 +64,15 @@ KINDS = {RoomType.LIVING: "living room", RoomType.DINING: "dining room", RoomTyp
 
 def describe(geometry: BuildingGeometry, request: PhotoRequest) -> str:
     scene = _inside if request.view == PhotoView.INSIDE else _above
-    return " ".join([KEEP, scene(geometry, request), STYLES[request.style], LIGHTS[request.light]])
+    furniture = REDESIGN if _redesigns(request) else KEEP_FURNITURE
+    parts = [KEEP, furniture, scene(geometry, request), STYLES[request.style]]
+    if request.wishes:
+        parts.append(WISHES.format(wishes=request.wishes))
+    return " ".join([*parts, LIGHTS[request.light]])
+
+
+def _redesigns(request: PhotoRequest) -> bool:
+    return request.style == PhotoStyle.MODERN
 
 
 def title(geometry: BuildingGeometry, request: PhotoRequest) -> str:
@@ -59,7 +91,8 @@ def _inside(geometry: BuildingGeometry, request: PhotoRequest) -> str:
     where = f"It is seen at eye level by someone standing in the {_kind(room)}."
     pieces = Counter(label(f.type).lower() for f in level.fixtures if f.room == room.id)
     if not pieces:
-        return f"{where} The room is unfurnished: leave it empty."
+        empty = "furnish it to suit its use" if _redesigns(request) else "leave it empty"
+        return f"{where} The room is unfurnished: {empty}."
     listed = ", ".join(f"{count} x {name}" for name, count in pieces.items())
     return f"{where} The whole room holds {listed}. Show only those that are in view here."
 

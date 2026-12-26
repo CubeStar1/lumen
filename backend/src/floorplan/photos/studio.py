@@ -10,7 +10,7 @@ from PIL import Image
 
 from floorplan.errors import FloorPlanError, PhotoBusyError, PhotoNotFoundError
 from floorplan.imaging import to_jpeg
-from floorplan.photos.photo import Photo, PhotoRequest, PhotoState
+from floorplan.photos.photo import Photo, PhotoQuality, PhotoRequest, PhotoState
 from floorplan.photos.prompt import describe, title
 from floorplan.store import PlanStore
 
@@ -22,7 +22,7 @@ UNEXPECTED = "Something went wrong on the server."
 
 
 class Painter(Protocol):
-    def paint(self, view: Image.Image, prompt: str) -> bytes: ...
+    def paint(self, view: Image.Image, prompt: str, quality: PhotoQuality) -> bytes: ...
 
 
 class Studio:
@@ -62,6 +62,8 @@ class Studio:
             view=request.view,
             style=request.style,
             light=request.light,
+            quality=request.quality,
+            wishes=request.wishes,
             version=record.version,
         )
         with self._lock:
@@ -74,7 +76,7 @@ class Studio:
 
     def _make(self, plan_id: str, photo: Photo, view: Image.Image, prompt: str) -> None:
         try:
-            picture = self._painter.paint(view, prompt)
+            picture = self._painter.paint(view, prompt, photo.quality)
             done = photo.model_copy(update={"state": PhotoState.DONE})
             with self._lock:
                 self._store.album(plan_id).add(done, picture, to_jpeg(view, VIEW_SIDE))

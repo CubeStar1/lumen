@@ -1,11 +1,13 @@
 import base64
 import io
+from collections.abc import Mapping
 
 import openai
 from PIL import Image
 
 from floorplan.errors import ModelError
 from floorplan.imaging import to_png
+from floorplan.photos.photo import PhotoQuality
 
 SECONDS = 240
 AREA = 1024 * 1024
@@ -17,12 +19,12 @@ class OpenAIPainter:
     """Makes a picture out of another one. A request is never repeated by itself, as each one is
     paid for."""
 
-    def __init__(self, client: openai.OpenAI, model: str, quality: str):
+    def __init__(self, client: openai.OpenAI, model: str, qualities: Mapping[PhotoQuality, str]):
         self._client = client.with_options(max_retries=0, timeout=SECONDS)
         self._model = model
-        self._quality = quality
+        self._qualities = qualities
 
-    def paint(self, view: Image.Image, prompt: str) -> bytes:
+    def paint(self, view: Image.Image, prompt: str, quality: PhotoQuality) -> bytes:
         """The picture as a JPEG, in the shape of the view."""
         width, height = canvas(view.width, view.height)
         source = io.BytesIO(to_png(view.resize((width, height), Image.Resampling.LANCZOS)))
@@ -33,7 +35,7 @@ class OpenAIPainter:
                 image=source,
                 prompt=prompt,
                 size=f"{width}x{height}",
-                quality=self._quality,
+                quality=self._qualities[quality],
                 output_format="jpeg",
             )
         except openai.APIError as exc:

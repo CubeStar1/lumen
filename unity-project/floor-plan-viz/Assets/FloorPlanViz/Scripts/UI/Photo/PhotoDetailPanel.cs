@@ -13,6 +13,8 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text titleText;
         [SerializeField] TMP_Text captionText;
         [SerializeField] GameObject outdated;
+        [SerializeField] GameObject wishes;
+        [SerializeField] TMP_Text wishesText;
         [SerializeField] Button againButton;
 
         public event Action CloseRequested;
@@ -31,6 +33,8 @@ namespace FloorPlanViz.UI
             titleText.text = photo.Title;
             captionText.text = PhotoLook.Caption(photo);
             outdated.SetActive(!photo.IsCurrent);
+            wishes.SetActive(photo.Wishes != null);
+            wishesText.text = photo.Wishes;
             SetVisible(true);
         }
     }

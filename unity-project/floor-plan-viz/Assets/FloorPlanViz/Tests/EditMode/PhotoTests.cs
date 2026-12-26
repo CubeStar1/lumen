@@ -24,20 +24,23 @@ namespace FloorPlanViz.Tests
         [Test]
         public void RequestsAreWrittenInTheServersFormat()
         {
-            var json = PlanJson.Serialize(new PhotoRequest { View = PhotoVantage.Inside, Style = PhotoStyle.AsDesigned, Level = 1, Room = "r2" });
+            var json = PlanJson.Serialize(new PhotoRequest { View = PhotoVantage.Inside, Style = PhotoStyle.AsDesigned, Level = 1, Room = "r2", Quality = PhotoQuality.Best, Wishes = "Marble" });
 
             StringAssert.Contains(@"""view"":""inside""", json);
             StringAssert.Contains(@"""style"":""as_designed""", json);
             StringAssert.Contains(@"""level"":1", json);
+            StringAssert.Contains(@"""quality"":""best""", json);
+            StringAssert.Contains(@"""wishes"":""Marble""", json);
         }
 
         [Test]
         public void ProgressNeverClaimsToBeDone()
         {
-            Assert.AreEqual((0f, "About 16 s left"), PhotoLook.Progress(0f));
-            Assert.AreEqual("About 6 s left", PhotoLook.Progress(10f).text);
-            Assert.Less(PhotoLook.Progress(500f).share, 1f);
-            Assert.AreEqual("Almost done", PhotoLook.Progress(500f).text);
+            Assert.AreEqual((0f, "About 16 s left"), PhotoLook.Progress(0f, PhotoQuality.Standard));
+            Assert.AreEqual("About 6 s left", PhotoLook.Progress(10f, PhotoQuality.Standard).text);
+            Assert.AreEqual("About 20 s left", PhotoLook.Progress(10f, PhotoQuality.Best).text);
+            Assert.Less(PhotoLook.Progress(500f, PhotoQuality.Best).share, 1f);
+            Assert.AreEqual("Almost done", PhotoLook.Progress(500f, PhotoQuality.Best).text);
         }
 
         [Test]

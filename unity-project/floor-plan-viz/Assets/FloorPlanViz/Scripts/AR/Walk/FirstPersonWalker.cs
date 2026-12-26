@@ -1,4 +1,6 @@
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
 
@@ -124,9 +126,19 @@ namespace FloorPlanViz.AR
             Look(Vector2.zero);
         }
 
+        /// <summary>The keyboard, unless someone is typing on it.</summary>
+        static Keyboard Keys
+        {
+            get
+            {
+                var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+                return selected != null && selected.TryGetComponent<TMP_InputField>(out var field) && field.isFocused ? null : Keyboard.current;
+            }
+        }
+
         static Vector2 KeyboardMove()
         {
-            var keys = Keyboard.current;
+            var keys = Keys;
             if (keys == null)
                 return Vector2.zero;
             return new Vector2(Axis(keys.dKey, keys.aKey), Axis(keys.wKey, keys.sKey) + Axis(keys.upArrowKey, keys.downArrowKey));
@@ -134,7 +146,7 @@ namespace FloorPlanViz.AR
 
         static Vector2 KeyboardTurn()
         {
-            var keys = Keyboard.current;
+            var keys = Keys;
             return keys == null ? Vector2.zero : new Vector2(Axis(keys.rightArrowKey, keys.leftArrowKey) * KeyTurnDegreesPerSecond, 0f);
         }
 

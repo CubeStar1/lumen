@@ -60,10 +60,8 @@ namespace FloorPlanViz.UI
             set => overviewStrip.Load = panel.Strip.Load = value;
         }
 
-        public float? WorkingSince
-        {
-            set => panel.WorkingSince = value;
-        }
+        /// <summary>Shows how a photo is coming along that was begun at this time, or that there is none.</summary>
+        public void ShowWork(float? since, PhotoQuality quality = PhotoQuality.Standard) => panel.ShowWork(since, quality);
 
         void Awake()
         {
@@ -144,7 +142,10 @@ namespace FloorPlanViz.UI
         /// <param name="level">The only level on show from outside, as the server numbers it, or null.</param>
         public PhotoRequest Describe(FloorPlanModel model, int? level)
         {
-            var wanted = new PhotoRequest { Style = panel.Style, Light = panel.Light, Level = level, Roofed = model.RoofVisible };
+            var wanted = new PhotoRequest
+            {
+                Style = panel.Style, Light = panel.Light, Quality = panel.Quality, Wishes = panel.Wishes, Level = level, Roofed = model.RoofVisible,
+            };
             if (!walk.IsActive)
                 return wanted;
             var (index, room) = walk.Whereabouts;

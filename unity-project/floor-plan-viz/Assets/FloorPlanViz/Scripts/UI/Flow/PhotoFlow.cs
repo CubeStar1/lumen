@@ -65,7 +65,7 @@ namespace FloorPlanViz.UI
             open = null;
             document = null;
             isBusy = false;
-            View.WorkingSince = null;
+            View.ShowWork(null);
             View.Hide(cut: true);
             View.SetPhotos(Array.Empty<Photo>());
             cache.Clear();
@@ -93,10 +93,10 @@ namespace FloorPlanViz.UI
                 return;
             isBusy = true;
             var (asked, token) = (document, open.Token);
-            View.WorkingSince = Time.realtimeSinceStartup;
+            var wanted = detail.DescribePhoto();
+            View.ShowWork(Time.realtimeSinceStartup, wanted.Quality);
             await Quietly(async () =>
             {
-                var wanted = detail.DescribePhoto();
                 var jpeg = await detail.CapturePhoto(Pixels, token);
                 if (!asked.IsSaved)
                     await assistant.SaveSample();
@@ -107,14 +107,14 @@ namespace FloorPlanViz.UI
             if (token.IsCancellationRequested)
                 return;
             isBusy = false;
-            View.WorkingSince = null;
+            View.ShowWork(null);
         }
 
         /// <summary>Waits for a photo to be finished, then shows it, or tells of it if the user has moved on to something else.</summary>
         async Awaitable Follow(PlanDocument asked, Photo photo, CancellationToken token)
         {
             isBusy = true;
-            View.WorkingSince = Time.realtimeSinceStartup;
+            View.ShowWork(Time.realtimeSinceStartup, photo.Quality);
             var misses = 0;
             while (photo.State == PhotoState.Running)
             {
@@ -129,7 +129,7 @@ namespace FloorPlanViz.UI
                 }
             }
             isBusy = false;
-            View.WorkingSince = null;
+            View.ShowWork(null);
             if (photo.State == PhotoState.Failed)
                 throw new PlanApiException(photo.Error ?? "The photo could not be made.");
             View.SetPhotos(await api.PhotosAsync(asked.Id, token));

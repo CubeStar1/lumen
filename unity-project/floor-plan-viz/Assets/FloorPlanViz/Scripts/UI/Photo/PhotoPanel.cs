@@ -12,7 +12,9 @@ namespace FloorPlanViz.UI
         [SerializeField] Button closeButton;
         [SerializeField] TMP_Text placeText;
         [SerializeField] StyleTile[] tiles;
+        [SerializeField] TMP_InputField wishesField;
         [SerializeField] SegmentedControl lightPicker;
+        [SerializeField] SegmentedControl qualityPicker;
         [SerializeField] Button renderButton;
         [SerializeField] GameObject progress;
         [SerializeField] RectTransform progressBar;
@@ -21,6 +23,7 @@ namespace FloorPlanViz.UI
         [SerializeField] MomentumScroll scroll;
 
         float? workingSince;
+        PhotoQuality workingQuality;
 
         public event Action CloseRequested;
         public event Action RenderRequested;
@@ -28,6 +31,11 @@ namespace FloorPlanViz.UI
         public PhotoStyle Style { get; private set; }
 
         public PhotoLight Light => (PhotoLight)lightPicker.Selected;
+
+        public PhotoQuality Quality => (PhotoQuality)qualityPicker.Selected;
+
+        /// <summary>What the user asks for in their own words, or null.</summary>
+        public string Wishes => string.IsNullOrWhiteSpace(wishesField.text) ? null : wishesField.text.Trim();
 
         public PhotoStrip Strip => strip;
 
@@ -41,15 +49,12 @@ namespace FloorPlanViz.UI
             }
         }
 
-        /// <summary>When the photo in the making was begun, by the clock that never stops, or null when there is none.</summary>
-        public float? WorkingSince
+        /// <summary>Shows how a photo is coming along that was begun at this time, by the clock that never stops, or that there is none.</summary>
+        public void ShowWork(float? since, PhotoQuality quality)
         {
-            set
-            {
-                workingSince = value;
-                renderButton.gameObject.SetActive(value == null);
-                progress.SetActive(value != null);
-            }
+            (workingSince, workingQuality) = (since, quality);
+            renderButton.gameObject.SetActive(since == null);
+            progress.SetActive(since != null);
         }
 
         void Awake()
@@ -57,6 +62,8 @@ namespace FloorPlanViz.UI
             closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
             renderButton.onClick.AddListener(() => RenderRequested?.Invoke());
             lightPicker.SetSegments(PhotoLook.Lights, 0);
+            qualityPicker.SetSegments(PhotoLook.Qualities, 0);
+            wishesField.characterLimit = PhotoLook.LongestWishes;
             foreach (var tile in tiles)
                 tile.Picked += Choose;
             Choose(PhotoStyle.AsDesigned);
@@ -82,7 +89,7 @@ namespace FloorPlanViz.UI
             base.Update();
             if (workingSince is not { } start)
                 return;
-            var (share, text) = PhotoLook.Progress(Time.realtimeSinceStartup - start);
+            var (share, text) = PhotoLook.Progress(Time.realtimeSinceStartup - start, workingQuality);
             progressBar.anchorMax = new Vector2(share, 1f);
             if (progressText.text != text)
                 progressText.text = text;

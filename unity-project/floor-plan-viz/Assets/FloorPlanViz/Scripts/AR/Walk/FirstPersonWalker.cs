@@ -26,7 +26,10 @@ namespace FloorPlanViz.AR
         const float BobStridesPerMetre = 1.6f;
 
         [SerializeField] Camera view;
+
+        [Tooltip("The camera this one takes over from, if any.")]
         [SerializeField] Camera arView;
+
         [SerializeField] VirtualJoystick joystick;
         [SerializeField] LookPad lookPad;
 
@@ -43,6 +46,8 @@ namespace FloorPlanViz.AR
         public bool IsActive => gameObject.activeSelf;
 
         public Transform Eye => view.transform;
+
+        public Camera View => view;
 
         void Awake()
         {
@@ -62,7 +67,8 @@ namespace FloorPlanViz.AR
             spawn = feet;
             spawnHeading = heading;
             gameObject.SetActive(true);
-            arView.enabled = false;
+            if (arView != null)
+                arView.enabled = false;
             Respawn();
         }
 
@@ -71,7 +77,8 @@ namespace FloorPlanViz.AR
             if (!IsActive)
                 return;
             gameObject.SetActive(false);
-            arView.enabled = true;
+            if (arView != null)
+                arView.enabled = true;
         }
 
         void Update()

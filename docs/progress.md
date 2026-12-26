@@ -3,6 +3,24 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V17: Photos (2026-12-26)
+
+**Render** under the model makes a photorealistic picture of what the model shows. Nothing is rendered until the user taps the button.
+
+- **Choosing a view.** *From above* is the page's own preview: turn, tilt and pinch freely. *Stand inside* is the AR walk mode's thumbstick and
+  look pad on the plan's page (`AR/Walk/StageWalk`, `PlanStage.GoInside`), with the model at life size. What is in view is what is sent.
+- **Styles:** as designed, Scandinavian, Japandi, Kerala, each by day or in the evening. The prompt (`backend/src/floorplan/photos/prompt.py`)
+  names the room and its furniture, and forbids moving or adding any.
+- **Cost:** `gpt-image-2.5-sunburst` at `low`, about $0.02 a photo by list prices. `OPENAI_IMAGE_MODEL` and `OPENAI_IMAGE_QUALITY` change it.
+  One photo per plan at a time, and a failed one is never retried by itself.
+- **Server:** `photos/studio.py` works in the background; `photos/album.py` keeps each photo with the view it came from. A photo remembers the
+  plan's version and is marked once the plan has changed.
+- **App:** `UI/Photo/` (`PhotoView` holds the parts together) and `UI/Flow/PhotoFlow`. Sharing on iOS is `Plugins/iOS/LumenShare.mm`.
+- **Known limits:** the image model can shift the framing a little and add small things. Sunlight in a photo is a mood, not a study.
+- **Checked** in the Editor at upright iPad size against a stand-in painter, with 295 backend and 213 EditMode tests. **Not tested yet:** a real
+  render from the app, phone and landscape layouts, buildings of several floors, Save, and anything on a device, including the share sheet.
+- **Gotcha:** the scene is marked as changed soon after it is rebuilt. Open it again before running tests, or a save dialog blocks them.
+
 ## V16: a building that holds together (2026-12-26, in progress)
 
 Target: `backend/samples/real/building_sheet.png`, two floors and a terrace. The drawing is the truth. The curved area by the first-floor

@@ -105,7 +105,8 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(stack, "dim", dimGroup);
             SerializedWiring.Set(stack, "edgeShadow", shadow);
             var hud = HudBuilder.Build(pages);
-            SerializedWiring.Set(viewMode, "walker", AddWalker(origin.Camera, hud));
+            SerializedWiring.Set(viewMode, "walker", AddWalker("Walker", origin.Camera, hud));
+            SerializedWiring.Set(detail.GetComponent<PhotoView>(), "walk", AddStageWalk(stage, detail));
             SerializedWiring.Set(viewMode, "surroundings", surroundings);
             SerializedWiring.Set(viewMode, "reflections", new GameObject("RoomReflections").AddComponent<RoomReflections>());
             app.AddComponent<FrameRateGuard>();
@@ -170,9 +171,10 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>The first-person body and its camera, off until the walkthrough asks for game controls.</summary>
-        static FirstPersonWalker AddWalker(Camera arCamera, ArHud hud)
+        /// <param name="controls">The screen with the thumbstick and look pad that move it.</param>
+        static FirstPersonWalker AddWalker(string name, Camera arCamera, Component controls)
         {
-            var body = new GameObject("Walker", typeof(CharacterController));
+            var body = new GameObject(name, typeof(CharacterController));
             var eye = new GameObject("WalkCamera", typeof(Camera));
             eye.tag = "MainCamera";
             eye.transform.SetParent(body.transform, false);
@@ -187,11 +189,24 @@ namespace FloorPlanViz.Editor
 
             var walker = body.AddComponent<FirstPersonWalker>();
             SerializedWiring.Set(walker, "view", view);
-            SerializedWiring.Set(walker, "arView", arCamera);
-            SerializedWiring.Set(walker, "joystick", hud.GetComponentInChildren<VirtualJoystick>(true));
-            SerializedWiring.Set(walker, "lookPad", hud.GetComponentInChildren<LookPad>(true));
+            if (arCamera != null)
+                SerializedWiring.Set(walker, "arView", arCamera);
+            SerializedWiring.Set(walker, "joystick", controls.GetComponentInChildren<VirtualJoystick>(true));
+            SerializedWiring.Set(walker, "lookPad", controls.GetComponentInChildren<LookPad>(true));
             body.SetActive(false);
             return walker;
+        }
+
+        /// <summary>The same first-person body for the model on a plan's page, whose camera draws into the page's picture.</summary>
+        static StageWalk AddStageWalk(Stage.PlanStage stage, PlanDetailScreen detail)
+        {
+            var walk = stage.gameObject.AddComponent<StageWalk>();
+            var walker = AddWalker("StageWalker", null, detail);
+            walker.GetComponentInChildren<Camera>(true).tag = "Untagged";
+            SerializedWiring.Set(walk, "stage", stage);
+            SerializedWiring.Set(walk, "walker", walker);
+            SerializedWiring.Set(walk, "reflections", new GameObject("StageReflections").AddComponent<RoomReflections>());
+            return walk;
         }
 
         static FloorPlanBuilder AddBuilder(GameObject host)

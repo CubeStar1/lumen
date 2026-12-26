@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading;
 using FloorPlanViz.Data;
@@ -12,7 +13,7 @@ namespace FloorPlanViz.Stage
 {
     /// <summary>
     /// The 3D scene outside AR. It fills the screen while a plan is being made, from the photo to the finished model, and afterwards draws that
-    /// model into a texture for the plan's page.
+    /// model into a texture for the plan's page, from outside or, at life size, as someone standing in it sees it.
     /// </summary>
     public sealed class PlanStage : MonoBehaviour
     {
@@ -47,6 +48,7 @@ namespace FloorPlanViz.Stage
         const float RoomPitch = 58f;
         const float RoomMargin = 1.45f;
         const float Reach = 30f;
+        const int CaptureQuality = 92;
 
         static readonly Color Night = new(0.006f, 0.012f, 0.032f);
         /// <summary>What a finished model stands on.</summary>
@@ -66,6 +68,7 @@ namespace FloorPlanViz.Stage
         FloorPlanModel model;
         BuildingGeometry geometry;
         RenderTexture preview;
+        Camera visitor;
         float covered;
         SunReport sunlight;
         SunPoint sun;
@@ -80,13 +83,22 @@ namespace FloorPlanViz.Stage
 
         public StageCamera Camera => stageCamera;
 
+        /// <summary>Whether the model is being seen from inside, at life size.</summary>
+        public bool IsInside => visitor != null;
+
+        /// <summary>The model is about to go, or to be seen from outside again, while someone stands in it.</summary>
+        public event Action Emptied;
+
+        /// <summary>The camera the live picture is drawn with.</summary>
+        Camera Viewer => visitor != null ? visitor : stageCamera.View;
+
         /// <summary>The colour behind the model.</summary>
         public Color Backdrop => stageCamera.View.backgroundColor;
 
         /// <summary>Stops redrawing the preview, so the page can scroll without paying for it.</summary>
         public bool IsPaused
         {
-            set => stageCamera.View.enabled = scenery.activeSelf && !value;
+            set => Viewer.enabled = scenery.activeSelf && !value;
         }
 
         void Awake() => Hide();
@@ -153,7 +165,69 @@ namespace FloorPlanViz.Stage
         public void SizePreview(int width, int height)
         {
             Resize(width, height);
+            Viewer.targetTexture = preview;
+        }
+
+        /// <summary>
+        /// Brings the model to life size, dressed to be stood in, and draws the live picture through a camera inside it from now on. It
+        /// leads back out with <see cref="ComeOut"/>.
+        /// </summary>
+        public void GoInside(Camera eyes)
+        {
+            HideCompass();
+            HideSun();
+            stageCamera.View.enabled = false;
+            stageCamera.View.targetTexture = null;
+            visitor = eyes;
+            visitor.targetTexture = preview;
+            Seat(1f);
+            model.BaseVisible = false;
+            model.SetOccupant(eyes.transform);
+            surroundings.ShowGarden(model.transform, model.Light);
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>Puts the model back on the stage, to be seen from outside as it was before.</summary>
+        public void ComeOut()
+        {
+            if (visitor == null)
+                return;
+            visitor.targetTexture = null;
+            visitor.enabled = false;
+            visitor = null;
+            Emptied?.Invoke();
+            surroundings.ShowStudio();
             stageCamera.View.targetTexture = preview;
+            stageCamera.View.enabled = scenery.activeSelf;
+            if (model == null)
+                return;
+            model.SetOccupant(null);
+            model.BaseVisible = true;
+            Seat(ModelSize / model.Footprint);
+            Physics.SyncTransforms();
+        }
+
+        /// <summary>Takes a picture of just what the live one shows, with about this many pixels, as a JPEG.</summary>
+        public async Awaitable<byte[]> Capture(int pixels, CancellationToken cancellation)
+        {
+            var viewer = Viewer;
+            var shrink = Mathf.Sqrt(pixels / (float)(preview.width * preview.height));
+            var film = Film(Mathf.RoundToInt(preview.width * shrink), Mathf.RoundToInt(preview.height * shrink));
+            try
+            {
+                model.Light.Finish();
+                viewer.targetTexture = film;
+                RenderPipeline.SubmitRenderRequest(viewer, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
+                viewer.targetTexture = preview;
+                var picture = await Develop(film, cancellation);
+                var jpeg = picture.EncodeToJPG(CaptureQuality);
+                Destroy(picture);
+                return jpeg;
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(film);
+            }
         }
 
         /// <summary>Moves in on one room of the model and fades the rest, or goes back to the whole of it when there is none.</summary>
@@ -303,7 +377,7 @@ namespace FloorPlanViz.Stage
             SetMood(isWorking: false);
             Load(subject, waitForLight: false);
             var sitter = model;
-            var film = RenderTexture.GetTemporary(new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4, sRGB = true });
+            var film = Film(width, height);
             try
             {
                 while (!sitter.Light.IsReady)
@@ -314,12 +388,7 @@ namespace FloorPlanViz.Stage
                 }
                 Expose(film);
                 Clear();
-                var pixels = await AsyncGPUReadback.RequestAsync(film, 0, TextureFormat.RGBA32);
-                cancellation.ThrowIfCancellationRequested();
-                var picture = new Texture2D(width, height, TextureFormat.RGBA32, false) { name = "Plan cover", wrapMode = TextureWrapMode.Clamp };
-                picture.LoadRawTextureData(pixels.GetData<byte>());
-                picture.Apply(false);
-                return picture;
+                return await Develop(film, cancellation);
             }
             finally
             {
@@ -327,6 +396,20 @@ namespace FloorPlanViz.Stage
                 if (model != null && model == sitter)
                     Clear();
             }
+        }
+
+        static RenderTexture Film(int width, int height) =>
+            RenderTexture.GetTemporary(new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4, sRGB = true });
+
+        /// <summary>Turns what has been drawn on a film into a picture that can be kept.</summary>
+        static async Awaitable<Texture2D> Develop(RenderTexture film, CancellationToken cancellation)
+        {
+            var pixels = await AsyncGPUReadback.RequestAsync(film, 0, TextureFormat.RGBA32);
+            cancellation.ThrowIfCancellationRequested();
+            var picture = new Texture2D(film.width, film.height, TextureFormat.RGBA32, false) { name = "Plan picture", wrapMode = TextureWrapMode.Clamp };
+            picture.LoadRawTextureData(pixels.GetData<byte>());
+            picture.Apply(false);
+            return picture;
         }
 
         /// <summary>Draws the stage once, now, without switching its camera on.</summary>
@@ -350,6 +433,7 @@ namespace FloorPlanViz.Stage
 
         void Hide()
         {
+            ComeOut();
             PutOutSun();
             relief.Hide();
             glow.enabled = false;
@@ -388,18 +472,24 @@ namespace FloorPlanViz.Stage
             model = builder.Build(wanted, scenery.transform);
             model.LabelsVisible = false;
             model.LabelViewer = stageCamera.View;
-            var scale = ModelSize / model.Footprint;
-            var centre = (wanted.Bounds.Min.ToVector2() + wanted.Bounds.Max.ToVector2()) / 2f;
-            model.transform.localScale = Vector3.one * scale;
-            model.transform.localPosition = new Vector3(-centre.x, model.BaseThickness, -centre.y) * scale;
+            Seat(ModelSize / model.Footprint);
             if (waitForLight)
                 model.Light.Finish();
             return true;
         }
 
+        /// <summary>Stands the model in the middle of the stage at this scale.</summary>
+        void Seat(float scale)
+        {
+            var centre = (geometry.Bounds.Min.ToVector2() + geometry.Bounds.Max.ToVector2()) / 2f;
+            model.transform.localScale = Vector3.one * scale;
+            model.transform.localPosition = new Vector3(-centre.x, model.BaseThickness, -centre.y) * scale;
+        }
+
         /// <summary>Switches the old model off at once, as destroying it only takes effect at the end of the frame.</summary>
         void Discard()
         {
+            ComeOut();
             compass.Hide();
             PutOutSun();
             if (model == null)
@@ -433,7 +523,7 @@ namespace FloorPlanViz.Stage
         {
             if (preview == null)
                 return;
-            stageCamera.View.targetTexture = null;
+            Viewer.targetTexture = null;
             preview.Release();
             Destroy(preview);
         }

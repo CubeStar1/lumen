@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr
     openai_model: str = "gpt-6.2-sol"
     openai_reasoning_effort: str | None = None
+    openai_image_model: str = "gpt-image-2.5-sunburst"
+    openai_image_quality: str = "low"
     max_image_side: int = 2048
     max_upload_bytes: int = 15 * 1024 * 1024
     data_dir: Path = Path("data")

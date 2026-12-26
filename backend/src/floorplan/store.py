@@ -23,12 +23,14 @@ from floorplan.models import (
     PlanSummary,
     RoomType,
 )
+from floorplan.photos.album import Album
 from floorplan.versions import PlanVersions, VersionLog, write_json
 
 RECORD = "record.json"
 CHATS = "chats"
 ONLY_CHAT = "chat.json"
 VERSIONS = "versions"
+PHOTOS = "photos"
 IMAGE = "image.jpg"
 THUMBNAIL = "thumbnail.jpg"
 ANSWERS = "answers.json"
@@ -173,6 +175,9 @@ class PlanStore:
 
     def _versions(self, plan_id: str) -> PlanVersions:
         return PlanVersions(self._folder(plan_id) / VERSIONS)
+
+    def album(self, plan_id: str) -> Album:
+        return Album(self._folder(plan_id) / PHOTOS)
 
     def rename(self, plan_id: str, name: str) -> PlanRecord:
         """Changes the name only: the plan itself is no newer, so it keeps its place in the list."""

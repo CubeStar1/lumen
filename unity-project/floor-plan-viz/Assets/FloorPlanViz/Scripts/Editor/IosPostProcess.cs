@@ -23,6 +23,7 @@ namespace FloorPlanViz.Editor
             var root = plist.root;
             root.SetString("NSLocalNetworkUsageDescription", "Connects to the floor plan server on your local network.");
             root.SetString("NSPhotoLibraryUsageDescription", "Choose a floor plan image from your photos.");
+            root.SetString("NSPhotoLibraryAddUsageDescription", "Save photos of your plans.");
             plist.WriteToFile(plistPath);
 #endif
         }

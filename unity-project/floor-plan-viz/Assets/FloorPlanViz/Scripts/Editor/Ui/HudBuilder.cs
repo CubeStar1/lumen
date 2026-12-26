@@ -13,7 +13,7 @@ namespace FloorPlanViz.Editor
         {
             var hud = Page<ArHud>("ArHud", root);
             var rect = (RectTransform)hud.transform;
-            var walkControls = WalkControls(rect);
+            var walkControls = WalkControls(rect, new Vector2(100f, 190f));
 
             var close = IconButton("CloseButton", rect, Icons.Close, 44f, 24f, Theme.OnGlass, Theme.Glass);
             Place((RectTransform)close.transform, Vector2.up, Vector2.up, Vector2.up, new Vector2(16f, -8f), Vector2.one * 44f);
@@ -68,13 +68,14 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>Game-style touch zones behind the other controls: a floating thumbstick on the left half, look-drag on the right.</summary>
-        static GameObject WalkControls(RectTransform parent)
+        /// <param name="rest">Where the middle of the thumbstick waits, from the bottom left.</param>
+        internal static GameObject WalkControls(RectTransform parent, Vector2 rest)
         {
             var controls = Stretch(Node("WalkControls", parent));
 
             var move = Place(Node("MovePad", controls), Vector2.zero, new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero, Vector2.zero);
             Fill(move, Color.clear).raycastTarget = true;
-            var stick = Place(Node("Stick", move), Vector2.zero, Vector2.zero, Vector2.one * 0.5f, new Vector2(100f, 190f), Vector2.one * 128f);
+            var stick = Place(Node("Stick", move), Vector2.zero, Vector2.zero, Vector2.one * 0.5f, rest, Vector2.one * 128f);
             var stickGroup = stick.gameObject.AddComponent<CanvasGroup>();
             Fill(stick, Theme.Glass, 64f);
             var ring = Place(Node("Ring", stick), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.one * 96f);

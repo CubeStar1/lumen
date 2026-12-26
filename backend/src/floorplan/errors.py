@@ -56,6 +56,16 @@ class MessageNotFoundError(FloorPlanError):
         super().__init__(f"No message with id '{message_id}'.")
 
 
+class PhotoBusyError(FloorPlanError):
+    def __init__(self):
+        super().__init__("A photo of this plan is already being made.")
+
+
+class PhotoNotFoundError(FloorPlanError):
+    def __init__(self, photo_id: str):
+        super().__init__(f"The plan has no photo with id '{photo_id}'.")
+
+
 class LevelNotFoundError(FloorPlanError):
     def __init__(self, level: int):
         super().__init__(f"The plan has no level {level}.")

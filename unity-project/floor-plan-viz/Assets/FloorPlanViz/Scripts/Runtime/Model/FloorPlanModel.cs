@@ -153,27 +153,39 @@ namespace FloorPlanViz.Model
         /// <summary>How far the floor sits above the bottom of the base board, in model units.</summary>
         public float BaseThickness => parts.BaseThickness;
 
+        /// <summary>The level that a point in the world is on, by its place in the building, and the room it is in, if any.</summary>
+        public (int level, RoomData room) Whereabouts(Vector3 point)
+        {
+            var spot = transform.InverseTransformPoint(point);
+            var level = 0;
+            while (level + 1 < Levels.Count && spot.y >= Levels[level + 1].Elevation)
+                level++;
+            return (level, RoomFacts.RoomAt(Levels[level], new Vector2(spot.x, spot.z)));
+        }
+
         /// <summary>Centre of the largest indoor room on the ground level, a natural place to stand in walkthrough mode.</summary>
         public Vector3 MainRoomCentre => RoomCentre(0);
 
-        /// <summary>A clear spot near the centre of the largest indoor room on a level, at that level's floor.</summary>
-        public Vector3 RoomCentre(int level)
+        /// <summary>A clear spot near the centre of a room on a level, or else of its largest indoor room, at that level's floor.</summary>
+        public Vector3 RoomCentre(int level, RoomData wanted = null)
         {
-            var (target, room) = LargestRoom(level);
+            var (target, room) = RoomToStandIn(level, wanted);
             var spot = StandingSpot.In(room, target.Fixtures);
             return new Vector3(spot.x, target.Elevation, spot.y);
         }
 
         /// <summary>The heading from <see cref="RoomCentre"/> that takes in the most of the room, in degrees about the model's up axis.</summary>
-        public float RoomOutlook(int level)
+        public float RoomOutlook(int level, RoomData wanted = null)
         {
-            var (target, room) = LargestRoom(level);
+            var (target, room) = RoomToStandIn(level, wanted);
             return StandingSpot.Outlook(room, StandingSpot.In(room, target.Fixtures), target.Fixtures);
         }
 
-        (LevelGeometry level, RoomData room) LargestRoom(int index)
+        (LevelGeometry level, RoomData room) RoomToStandIn(int index, RoomData wanted)
         {
             var level = Levels[Mathf.Clamp(index, 0, Levels.Count - 1)];
+            if (wanted != null)
+                return (level, wanted);
             var indoor = level.Rooms.Where(r => !r.Outdoor).ToList();
             return (level, (indoor.Count > 0 ? indoor : level.Rooms).OrderByDescending(r => r.Area).First());
         }

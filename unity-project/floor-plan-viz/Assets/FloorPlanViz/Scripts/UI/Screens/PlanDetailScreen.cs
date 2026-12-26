@@ -53,6 +53,7 @@ namespace FloorPlanViz.UI
         [SerializeField] FindingPanel findingPanel;
         [SerializeField] CompassWheel wheel;
         [SerializeField] SunView sun;
+        [SerializeField] PhotoView photos;
         [SerializeField] Image backdrop;
         [SerializeField] Button viewButton;
         [SerializeField] ChatView chat;
@@ -78,6 +79,7 @@ namespace FloorPlanViz.UI
         VastuReport vastu;
         RowPool<ChatOption> ideas;
         float? picturesAt;
+        RoomData roomToStandIn;
 
         public event Action BackRequested;
         public event Action<RectTransform> MoreRequested;
@@ -144,7 +146,9 @@ namespace FloorPlanViz.UI
 
         public SunView Sun => sun;
 
-        public bool ShowsModel => Selected == View.Model && preview.IsReady;
+        public PhotoView Photos => photos;
+
+        public bool ShowsModel => Selected == View.Model && preview.IsReady && !photos.IsShown;
 
         void Awake()
         {
@@ -165,7 +169,14 @@ namespace FloorPlanViz.UI
             };
             toolbar.SunlightRequested += () => SunlightRequested?.Invoke();
             preview.Built += OnBuilt;
-            preview.Tapped += Pick;
+            toolbar.PhotoRequested += BeginPhoto;
+            photos.Changed += Redress;
+            photos.InsideRequested += StandInside;
+            preview.Tapped += room =>
+            {
+                if (!photos.IsShown)
+                    Pick(room);
+            };
             preview.DoubleTapped += ShowWhole;
             outline.Tapped += room => Pick(room == null ? null : (NearestLevel, room));
             overview.RoomPicked += (level, room) => Pick((level, room));
@@ -245,6 +256,7 @@ namespace FloorPlanViz.UI
             layout.LowerSheet();
             ForgetVastu();
             ForgetSunlight(cut: true);
+            photos.Hide(cut: true);
             Forget();
             chatPanel.Cut(false);
             chatsPanel.Cut(false);
@@ -259,6 +271,8 @@ namespace FloorPlanViz.UI
         public void Refresh(PlanDocument document)
         {
             cover.Picture = null;
+            if (photos.IsInside)
+                photos.StepOutside();
             var before = picked;
             picked = null;
             outline.Highlighted = null;
@@ -401,6 +415,32 @@ namespace FloorPlanViz.UI
                 sun.Hide(cut);
         }
 
+        /// <summary>Clears the way to choose a view of the model for a photo. A room that was picked out is where to stand in first.</summary>
+        void BeginPhoto()
+        {
+            if (!preview.IsReady)
+                return;
+            roomToStandIn = picked?.room;
+            if (chatPanel.IsVisible)
+                CloseChat();
+            ForgetVastu();
+            Pick(null);
+            layout.LowerSheet();
+            photos.Begin();
+        }
+
+        void StandInside()
+        {
+            DressModel();
+            var level = roomToStandIn == null ? NearestLevel : levels.FindIndex(l => l.Rooms.Contains(roomToStandIn));
+            photos.StandOn(Mathf.Max(level, 0), level < 0 ? null : roomToStandIn);
+        }
+
+        /// <summary>What a photo taken now would be of.</summary>
+        public PhotoRequest DescribePhoto() => photos.Describe(preview.Model, !IsBuilding || shownLevel == AllLevels ? null : levels[shownLevel].Index);
+
+        public Awaitable<byte[]> CapturePhoto(int pixels, CancellationToken cancellation) => preview.Capture(pixels, cancellation);
+
         void Redress()
         {
             DressPlan();
@@ -521,7 +561,10 @@ namespace FloorPlanViz.UI
         void ShowToolbar()
         {
             var hasRoom = Selected != View.Original && !(layout.IsSheet && chatPanel.IsVisible);
-            toolbar.gameObject.SetActive(hasRoom && !sun.IsShown);
+            toolbar.gameObject.SetActive(hasRoom && !sun.IsShown && !photos.IsShown);
+            viewPicker.gameObject.SetActive(!photos.IsShown);
+            levelPicker.gameObject.SetActive(IsBuilding && photos.Current == null);
+            preview.IsCovered = photos.Current != null;
             sun.IsClockVisible = hasRoom && sun.IsShown;
             var side = outline.rectTransform.offsetMin.x;
             outline.rectTransform.offsetMin = new Vector2(side, sun.IsShown ? Top(sun.ClockArea) + OutlineGap : OutlineFoot);
@@ -619,6 +662,8 @@ namespace FloorPlanViz.UI
             if (shown.HasImage)
                 PointToOriginal(shown.Id, shown.HasLevelImages ? levels[first].Index : null);
             DressModel();
+            if (photos.IsInside)
+                photos.StandOn(first, null);
             ShowSubject();
         }
 
@@ -642,6 +687,10 @@ namespace FloorPlanViz.UI
                 return;
             toolbar.Apply(preview.Model, picked != null);
             preview.Model.VisibleUpTo = picked?.level ?? (shownLevel == AllLevels ? levels.Count - 1 : shownLevel);
+            if (photos.IsShown)
+                preview.Model.LabelsVisible = false;
+            if (photos.IsInside)
+                (preview.Model.Exploded, preview.Model.VisibleUpTo) = (false, levels.Count - 1);
             preview.Model.Annotate(vastu != null ? Note : sun.IsShown ? SunNote : null);
             if (sun.IsShown)
                 preview.ShowSun(sun.Report, sun.Now, Top(sun.ClockArea));

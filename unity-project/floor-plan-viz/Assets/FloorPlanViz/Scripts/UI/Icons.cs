@@ -12,6 +12,7 @@ namespace FloorPlanViz.UI
         public const string Bathtub = "";
         public const string Bed = "";
         public const string Calendar = "\uebcc";
+        public const string Camera = "\ue412";
         public const string Category = "";
         public const string CheckCircle = "";
         public const string ChevronLeft = "";
@@ -25,6 +26,7 @@ namespace FloorPlanViz.UI
         public const string ExpandLess = "\ue5ce";
         public const string ExpandMore = "\ue5cf";
         public const string Gamepad = "";
+        public const string Download = "\ue2c4";
         public const string Edit = "\ue3c9";
         public const string Error = "";
         public const string Explore = "\ue87a";
@@ -50,6 +52,7 @@ namespace FloorPlanViz.UI
         public const string Roofing = "";
         public const string Science = "";
         public const string Settings = "";
+        public const string Share = "\ue6b8";
         public const string Stop = "\ue047";
         public const string Sun = "\ue430";
         public const string Undo = "\ue166";

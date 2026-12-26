@@ -11,10 +11,10 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds a plan's page. <see cref="DetailLayout"/> arranges its two parts, the stage and the panel, to suit the screen.</summary>
     static class DetailBuilder
     {
-        const float NavHeight = 54f;
-        const float HeaderHeight = 84f;
+        internal const float NavHeight = 54f;
+        internal const float HeaderHeight = 84f;
         const float EdgeWidth = 22f;
-        const float PanelSide = 20f;
+        internal const float PanelSide = 20f;
         const float SheetRadius = 22f;
 
         /// <summary>Wider than any panel, so its content always fills it.</summary>
@@ -48,6 +48,8 @@ namespace FloorPlanViz.Editor
             var (sun, sunBody, sunBacking) = SunBuilder.Panel(content, layout);
             var (sunRoom, sunRoomBody, sunRoomBacking) = SunBuilder.RoomDetail(content, layout);
             var (choices, choicesBody, choicesBacking) = SunBuilder.Choices(content, layout);
+            var (photo, photoBody, photoBacking) = PhotoBuilder.Panel(content, layout);
+            var (photoDetail, photoDetailBody, photoDetailBacking) = PhotoBuilder.Detail(content, layout);
             var (chat, log, chatBody, chatBacking) = BuildChat(content, layout);
             var (chats, chatsBody, chatsBacking) = BuildChats(content, layout);
             var (versions, versionsBody, versionsBacking) = BuildVersions(content, layout);
@@ -63,12 +65,12 @@ namespace FloorPlanViz.Editor
 
             SerializedWiring.Set(layout, "stage", stageArea);
             SerializedWiring.Set(layout, "panel", panel);
-            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, vastuBody, findingBody, sunBody, sunRoomBody, choicesBody, chatBody, chatsBody, versionsBody });
+            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, vastuBody, findingBody, sunBody, sunRoomBody, choicesBody, photoBody, photoDetailBody, chatBody, chatsBody, versionsBody });
             SerializedWiring.Set(layout, "overviewBody", overviewBody);
             SerializedWiring.Set(layout, "dock", dock);
             SerializedWiring.Set(layout, "stageControls", controls);
-            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, vastuBacking, findingBacking, sunBacking, sunRoomBacking, choicesBacking, chatBacking, chatsBacking, versionsBacking });
-            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, vastu.transform, finding.transform, sun.transform, sunRoom.transform, choices.transform, chat.transform, chats.transform, versions.transform }
+            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, vastuBacking, findingBacking, sunBacking, sunRoomBacking, choicesBacking, photoBacking, photoDetailBacking, chatBacking, chatsBacking, versionsBacking });
+            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, vastu.transform, finding.transform, sun.transform, sunRoom.transform, choices.transform, photo.transform, photoDetail.transform, chat.transform, chats.transform, versions.transform }
                 .Select(Grabber).ToArray());
 
             SerializedWiring.Set(screen, "layout", layout);
@@ -82,6 +84,11 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(sunlight, "roomPanel", sunRoom);
             SerializedWiring.Set(sunlight, "choices", choices);
             SerializedWiring.Set(screen, "sun", sunlight);
+            var photos = screen.GetComponent<PhotoView>();
+            SerializedWiring.Set(photos, "panel", photo);
+            SerializedWiring.Set(photos, "detailPanel", photoDetail);
+            SerializedWiring.Set(photos, "overviewStrip", overview.GetComponentInChildren<PhotoStrip>(true));
+            SerializedWiring.Set(screen, "photos", photos);
             SerializedWiring.Set(screen, "backdrop", backdrop);
             SerializedWiring.Set(screen, "viewButton", view);
             SerializedWiring.Set(screen, "chat", conversation);
@@ -227,6 +234,13 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(preview, "stage", stage);
             SerializedWiring.Set(preview, "stack", stack);
             var original = Original(area);
+            var walkControls = HudBuilder.WalkControls(area, new Vector2(92f, 104f));
+            var (frame, photoBar) = PhotoBuilder.Frame(area);
+            var modes = PhotoBuilder.Picker("PhotoModes", area);
+            var photos = screen.gameObject.AddComponent<PhotoView>();
+            SerializedWiring.Set(photos, "walkControls", walkControls);
+            SerializedWiring.Set(photos, "frame", frame);
+            SerializedWiring.Set(photos, "modePicker", modes);
 
             var bar = Place(Node("NavBar", area), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, NavHeight));
             OwnCanvas(bar);
@@ -253,7 +267,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
             SerializedWiring.Set(screen, "original", original);
             SerializedWiring.Set(screen, "compareBar", CompareBar(area));
-            return new[] { (RectTransform)toolbar.transform, (RectTransform)levels.transform };
+            return new[] { (RectTransform)toolbar.transform, (RectTransform)levels.transform, photoBar };
         }
 
         /// <summary>A white disc with an icon, for a control that sits on the picture.</summary>
@@ -265,15 +279,22 @@ namespace FloorPlanViz.Editor
             return button;
         }
 
-        static ModelToolbar Toolbar(Transform parent)
+        /// <summary>The white bar at the foot of the picture that round buttons sit in.</summary>
+        internal static RectTransform ToolbarBar(string name, Transform parent)
         {
             var bottom = new Vector2(0.5f, 0f);
-            var bar = Place(Node("Toolbar", parent), bottom, bottom, bottom, new Vector2(0f, 34f), Vector2.zero);
+            var bar = Place(Node(name, parent), bottom, bottom, bottom, new Vector2(0f, 34f), Vector2.zero);
             OwnCanvas(bar);
             Fill(bar, Theme.Surface, 30f).raycastTarget = true;
             DropShadow(bar, 16f, 0.14f);
             Row(bar, Pad(12, 12, 9, 7), 4f, TextAnchor.MiddleCenter);
             FitContent(bar, horizontal: true, vertical: true);
+            return bar;
+        }
+
+        static ModelToolbar Toolbar(Transform parent)
+        {
+            var bar = ToolbarBar("Toolbar", parent);
             var toolbar = bar.gameObject.AddComponent<ModelToolbar>();
             SerializedWiring.Set(toolbar, "roofButton", ToolbarItem(bar, "Roof", onGlass: false));
             SerializedWiring.Set(toolbar, "furnitureButton", ToolbarItem(bar, "Furniture", onGlass: false));
@@ -281,6 +302,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(toolbar, "spreadButton", ToolbarItem(bar, "Spread", onGlass: false));
             SerializedWiring.Set(toolbar, "vastuButton", ToolbarItem(bar, "Vastu", onGlass: false));
             SerializedWiring.Set(toolbar, "sunButton", ToolbarItem(bar, "Sunlight", onGlass: false));
+            SerializedWiring.Set(toolbar, "photoButton", ToolbarItem(bar, "Render", onGlass: false));
             SerializedWiring.Set(toolbar, "resetButton", ToolbarItem(bar, "Reset", onGlass: false));
             return toolbar;
         }
@@ -337,6 +359,7 @@ namespace FloorPlanViz.Editor
             var areas = Stretch(Node("Areas", bar)).gameObject.AddComponent<AreaBar>();
             areas.raycastTarget = false;
 
+            PhotoBuilder.Strip(content);
             var count = Heading(content, "Rooms");
             var rooms = Node("Rooms", content);
             Column(rooms, Pad(0), 0f);
@@ -444,7 +467,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A section's title, with room for a number at the end of the line.</summary>
-        static TMP_Text Heading(Transform parent, string title)
+        internal static TMP_Text Heading(Transform parent, string title)
         {
             var row = Node(title + "Heading", parent);
             Row(row, Pad(0, 0, 24, 8), 8f);

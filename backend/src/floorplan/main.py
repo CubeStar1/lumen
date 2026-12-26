@@ -33,6 +33,8 @@ from floorplan.errors import (
     MessageNotFoundError,
     ModelError,
     NothingToUndoError,
+    PhotoBusyError,
+    PhotoNotFoundError,
     PlanChangedError,
     PlanNotFoundError,
     PlanRejectedError,
@@ -41,6 +43,7 @@ from floorplan.errors import (
 from floorplan.imaging import load_image, prepare, to_jpeg
 from floorplan.jobs import Job, JobBoard, JobProgress
 from floorplan.llm.client import OpenAIPlanModel
+from floorplan.llm.painter import OpenAIPainter
 from floorplan.models import (
     CityChoice,
     FurnishRequest,
@@ -51,6 +54,8 @@ from floorplan.models import (
     RenameRequest,
     SaveRequest,
 )
+from floorplan.photos.photo import Photo, PhotoLight, PhotoRequest, PhotoStyle, PhotoView
+from floorplan.photos.studio import Studio
 from floorplan.service import PlanService, clear_suggestions, from_spec
 from floorplan.store import PlanStore
 from floorplan.sun.cities import CITIES, City
@@ -63,9 +68,14 @@ app = FastAPI(title="Floor Plan API")
 READING_PLAN = "Reading plan"
 
 
+def openai_client(settings: Settings) -> openai.OpenAI:
+    return openai.OpenAI(api_key=settings.openai_api_key.get_secret_value())
+
+
 def plan_model(settings: Settings) -> OpenAIPlanModel:
-    client = openai.OpenAI(api_key=settings.openai_api_key.get_secret_value())
-    return OpenAIPlanModel(client, settings.openai_model, settings.openai_reasoning_effort)
+    return OpenAIPlanModel(
+        openai_client(settings), settings.openai_model, settings.openai_reasoning_effort
+    )
 
 
 @lru_cache
@@ -88,6 +98,15 @@ def get_conversations() -> Conversations:
     return Conversations(get_store(), Assistant(plan_model(get_settings()), get_service()))
 
 
+@lru_cache
+def get_studio() -> Studio:
+    settings = get_settings()
+    painter = OpenAIPainter(
+        openai_client(settings), settings.openai_image_model, settings.openai_image_quality
+    )
+    return Studio(get_store(), painter)
+
+
 class ParseKind(StrEnum):
     FLOOR = "floor"
     SHEET = "sheet"
@@ -99,10 +118,12 @@ ServiceDep = Annotated[PlanService, Depends(get_service)]
 StoreDep = Annotated[PlanStore, Depends(get_store)]
 JobsDep = Annotated[JobBoard, Depends(get_jobs)]
 ChatsDep = Annotated[Conversations, Depends(get_conversations)]
+StudioDep = Annotated[Studio, Depends(get_studio)]
 PlanId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
 JobId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
 ChatId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
 MessageId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
+PhotoId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$")]
 
 
 @app.exception_handler(InvalidImageError)
@@ -116,6 +137,7 @@ def invalid_image(_: Request, exc: InvalidImageError) -> JSONResponse:
 @app.exception_handler(ChatNotFoundError)
 @app.exception_handler(MessageNotFoundError)
 @app.exception_handler(VersionNotFoundError)
+@app.exception_handler(PhotoNotFoundError)
 def plan_not_found(_: Request, exc: PlanNotFoundError) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(exc)})
 
@@ -123,6 +145,7 @@ def plan_not_found(_: Request, exc: PlanNotFoundError) -> JSONResponse:
 @app.exception_handler(NothingToUndoError)
 @app.exception_handler(PlanChangedError)
 @app.exception_handler(AssistantBusyError)
+@app.exception_handler(PhotoBusyError)
 def not_now(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": str(exc)})
 
@@ -328,6 +351,54 @@ def get_vastu(plan_id: PlanId, store: StoreDep) -> VastuReport:
 def orient_plan(plan_id: PlanId, orientation: Orientation, store: StoreDep) -> VastuReport:
     record = store.orient(plan_id, orientation)
     return check(record.plan.geometry, record.orientation)
+
+
+@app.get("/plans/{plan_id}/photos")
+def list_photos(plan_id: PlanId, studio: StudioDep) -> list[Photo]:
+    """The photos made of the plan, the latest first, with one in the making among them."""
+    return studio.photos(plan_id)
+
+
+@app.post("/plans/{plan_id}/photos", status_code=202)
+def take_photo(
+    plan_id: PlanId,
+    image: Annotated[UploadFile, File()],
+    view: Annotated[PhotoView, Form()],
+    studio: StudioDep,
+    settings: SettingsDep,
+    style: Annotated[PhotoStyle, Form()] = PhotoStyle.AS_DESIGNED,
+    light: Annotated[PhotoLight, Form()] = PhotoLight.DAY,
+    level: Annotated[int | None, Form()] = None,
+    room: Annotated[str | None, Form()] = None,
+    roofed: Annotated[bool, Form()] = False,
+) -> Photo:
+    """Starts making a photo from a view of the plan's 3D model. This is what costs money."""
+    request = PhotoRequest(
+        view=view, style=style, light=light, level=level, room=room, roofed=roofed
+    )
+    return studio.take(plan_id, request, _read_upload(image, settings))
+
+
+@app.get("/plans/{plan_id}/photos/{photo_id}")
+def get_photo(plan_id: PlanId, photo_id: PhotoId, studio: StudioDep) -> Photo:
+    return studio.photo(plan_id, photo_id)
+
+
+@app.get("/plans/{plan_id}/photos/{photo_id}/image")
+def photo_image(plan_id: PlanId, photo_id: PhotoId, store: StoreDep) -> FileResponse:
+    return FileResponse(store.album(plan_id).picture_path(photo_id), media_type="image/jpeg")
+
+
+@app.get("/plans/{plan_id}/photos/{photo_id}/view")
+def photo_view(plan_id: PlanId, photo_id: PhotoId, store: StoreDep) -> FileResponse:
+    """The view of the 3D model that the photo was made from."""
+    return FileResponse(store.album(plan_id).view_path(photo_id), media_type="image/jpeg")
+
+
+@app.delete("/plans/{plan_id}/photos/{photo_id}", status_code=204)
+def delete_photo(plan_id: PlanId, photo_id: PhotoId, store: StoreDep) -> Response:
+    store.album(plan_id).delete(photo_id)
+    return Response(status_code=204)
 
 
 @app.post("/plans/{plan_id}/furnish")

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using FloorPlanViz.Data;
 using FloorPlanViz.Model;
 using FloorPlanViz.Stage;
@@ -70,6 +71,12 @@ namespace FloorPlanViz.UI
             else
                 stage.HideCompass();
         }
+
+        /// <summary>Whether something is over the whole picture, so it needn't be drawn.</summary>
+        public bool IsCovered { private get; set; }
+
+        /// <summary>Takes a picture of just what is in view, as a JPEG of about this many pixels.</summary>
+        public Awaitable<byte[]> Capture(int pixels, CancellationToken cancellation) => stage.Capture(pixels, cancellation);
 
         /// <summary>The colour behind the model.</summary>
         public Color Backdrop => stage.Backdrop;
@@ -141,7 +148,7 @@ namespace FloorPlanViz.UI
             if (!image.enabled)
                 return;
             group.alpha = Mathf.MoveTowards(group.alpha, 1f, Time.unscaledDeltaTime / FadeSeconds);
-            stage.IsPaused = stack.IsMoving;
+            stage.IsPaused = stack.IsMoving || IsCovered;
             if (Area.rect.size != drawnSize)
             {
                 var (width, height) = Pixels();

@@ -139,6 +139,39 @@ namespace FloorPlanViz.Api
         public Awaitable<SunReport> SettleAsync(string id, string city, DateTime day, CancellationToken cancellation) =>
             SendAsync<SunReport>(Json("PUT", $"/plans/{id}/city?on={day:yyyy-MM-dd}", new CityChoice { City = city }), cancellation, QuickTimeoutSeconds);
 
+        /// <summary>The photos made of a plan, the latest first, with one in the making among them.</summary>
+        public Awaitable<List<Photo>> PhotosAsync(string id, CancellationToken cancellation) =>
+            SendAsync<List<Photo>>(UnityWebRequest.Get(Url($"/plans/{id}/photos")), cancellation, QuickTimeoutSeconds);
+
+        /// <summary>Has a photo made from a view of the plan's model, which costs money; follow it with <see cref="PhotoAsync"/>.</summary>
+        public Awaitable<Photo> TakePhotoAsync(string id, PhotoRequest wanted, byte[] jpeg, CancellationToken cancellation)
+        {
+            var form = new List<IMultipartFormSection> { new MultipartFormFileSection("image", jpeg, "view.jpg", "image/jpeg") };
+            foreach (var field in JObject.Parse(PlanJson.Serialize(wanted)).Properties())
+            {
+                if (field.Value.Type != JTokenType.Null)
+                    form.Add(new MultipartFormDataSection(field.Name, field.Value.ToString()));
+            }
+            return SendAsync<Photo>(UnityWebRequest.Post(Url($"/plans/{id}/photos"), form), cancellation, ImageTimeoutSeconds);
+        }
+
+        /// <summary>One photo, as far as it has got.</summary>
+        public Awaitable<Photo> PhotoAsync(string id, string photo, CancellationToken cancellation) =>
+            SendAsync<Photo>(UnityWebRequest.Get(Url($"/plans/{id}/photos/{photo}")), cancellation, QuickTimeoutSeconds);
+
+        public Awaitable<Texture2D> PhotoImageAsync(string id, string photo, CancellationToken cancellation) =>
+            PictureAsync($"/plans/{id}/photos/{photo}/image", cancellation, readable: true);
+
+        /// <summary>The view of the model that a photo was made from.</summary>
+        public Awaitable<Texture2D> PhotoSourceAsync(string id, string photo, CancellationToken cancellation) =>
+            PictureAsync($"/plans/{id}/photos/{photo}/view", cancellation);
+
+        public async Awaitable DeletePhotoAsync(string id, string photo, CancellationToken cancellation)
+        {
+            using var request = UnityWebRequest.Delete(Url($"/plans/{id}/photos/{photo}"));
+            await SendRawAsync(request, cancellation, QuickTimeoutSeconds);
+        }
+
         /// <summary>Asks the server to suggest furniture for the empty rooms of a level, or of every level.</summary>
         public Awaitable<SavedPlan> FurnishAsync(string id, int? level, CancellationToken cancellation) =>
             SendAsync<SavedPlan>(Json("POST", $"/plans/{id}/furnish", new FurnishRequest { Level = level }), cancellation);
@@ -167,11 +200,13 @@ namespace FloorPlanViz.Api
         }
 
         /// <summary>The drawing a plan was read from. A level asks for its own photo, where each was photographed separately.</summary>
-        public async Awaitable<Texture2D> ImageAsync(string id, int? level, CancellationToken cancellation)
+        public Awaitable<Texture2D> ImageAsync(string id, int? level, CancellationToken cancellation) =>
+            PictureAsync($"/plans/{id}/image{(level is { } index ? $"?level={index}" : "")}", cancellation);
+
+        async Awaitable<Texture2D> PictureAsync(string path, CancellationToken cancellation, bool readable = false)
         {
-            var query = level is { } index ? $"?level={index}" : "";
-            var sharpWhenSmall = new DownloadedTextureParams { readable = false, mipmapChain = true, linearColorSpace = false };
-            using var request = UnityWebRequestTexture.GetTexture(Url($"/plans/{id}/image{query}"), sharpWhenSmall);
+            var sharpWhenSmall = new DownloadedTextureParams { readable = readable, mipmapChain = true, linearColorSpace = false };
+            using var request = UnityWebRequestTexture.GetTexture(Url(path), sharpWhenSmall);
             await SendRawAsync(request, cancellation, ImageTimeoutSeconds);
             var texture = DownloadHandlerTexture.GetContent(request);
             texture.filterMode = FilterMode.Trilinear;

@@ -47,6 +47,10 @@ def to_jpeg(image: Image.Image, max_side: int) -> bytes:
     return _encode(image, max_side, "JPEG")
 
 
+def to_png(image: Image.Image) -> bytes:
+    return _encode(image, max(image.size), "PNG")
+
+
 def _encode(image: Image.Image, max_side: int, fmt: str) -> bytes:
     resized = image.copy()
     resized.thumbnail((max_side, max_side))

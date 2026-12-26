@@ -13,6 +13,7 @@ namespace FloorPlanViz.UI
         [SerializeField] ToolbarButton spreadButton;
         [SerializeField] ToolbarButton vastuButton;
         [SerializeField] ToolbarButton sunButton;
+        [SerializeField] ToolbarButton photoButton;
         [SerializeField] ToolbarButton resetButton;
 
         bool hasRoof;
@@ -27,6 +28,7 @@ namespace FloorPlanViz.UI
         public event Action ResetRequested;
         public event Action VastuToggled;
         public event Action SunlightRequested;
+        public event Action PhotoRequested;
 
         /// <summary>Whether the plan is being looked at in sunlight, which only comes in where there is no roof to look through.</summary>
         public bool ShowsSunlight { private get; set; }
@@ -50,8 +52,10 @@ namespace FloorPlanViz.UI
             spreadButton.Clicked += () => Set(ref isSpread);
             vastuButton.Clicked += () => VastuToggled?.Invoke();
             sunButton.Clicked += () => SunlightRequested?.Invoke();
+            photoButton.Clicked += () => PhotoRequested?.Invoke();
             resetButton.Clicked += () => ResetRequested?.Invoke();
             sunButton.Set(Icons.Sun, "Sunlight", false);
+            photoButton.Set(Icons.Camera, "Render", false);
             resetButton.Set(Icons.RestartAlt, "Reset", false);
             Refresh();
         }
@@ -88,6 +92,7 @@ namespace FloorPlanViz.UI
             furnitureButton.gameObject.SetActive(forModel && dressed != null && dressed.HasFurniture);
             labelsButton.gameObject.SetActive(forModel && !showsVastu);
             spreadButton.gameObject.SetActive(forModel && dressed != null && dressed.Levels.Count > 1);
+            photoButton.gameObject.SetActive(forModel);
             resetButton.gameObject.SetActive(forModel);
         }
 

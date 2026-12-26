@@ -41,6 +41,11 @@ The phone connects to `http://<laptop-lan-ip>:8000`.
 | `GET /plans/{id}/vastu` | – | `VastuReport`: the main door and rooms by Vastu, once the direction is set |
 | `PUT /plans/{id}/orientation` | `Orientation`: bearing of the drawing's top, main door, main bedroom | `VastuReport` |
 | `GET /plans/{id}/sunlight?on=2026-12-25` | – | `SunReport`: the sun's path that day (today by default) and when it shines into each room |
+| `GET /plans/{id}/photos` | – | `[Photo]`, the latest first, with one in the making among them |
+| `POST /plans/{id}/photos` | multipart: `image` (a view of the 3D model), `view`, `style`, `light`, `level`, `room`, `roofed` | `Photo`, still being made. The only call that pays for an image |
+| `GET /plans/{id}/photos/{photo}` | – | `Photo`, as far as it has got |
+| `GET /plans/{id}/photos/{photo}/image`, `/view` | – | The photo, or the view it was made from |
+| `DELETE /plans/{id}/photos/{photo}` | – | – |
 | `PUT /plans/{id}/city?on=…` | `CityChoice`: the id of a city | `SunReport` |
 | `GET /cities` | – | `City[]`: the cities a home can be in |
 | `POST /plans/{id}/furnish` | `{ "level": 0 }` (null for every level), `"replace_suggested": false` | `PlanRecord` with its empty rooms furnished |

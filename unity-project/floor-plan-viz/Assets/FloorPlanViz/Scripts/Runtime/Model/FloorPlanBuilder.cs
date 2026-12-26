@@ -37,8 +37,7 @@ namespace FloorPlanViz.Model
 
             var lids = levels.Zip(levelRoots, (level, levelRoot) => AddLid(levelRoot, level, meshes)).ToArray();
 
-            var top = levels[^1];
-            var roof = AddPart(levelRoots[^1], "Roof", PlanMeshBuilder.Roof(top.Rooms.Where(r => !r.Outdoor), top.Height), palette.Roof, meshes);
+            var roofs = levels.Zip(levelRoots, (level, levelRoot) => AddRoof(levelRoot, level, level == levels[^1], meshes)).ToArray();
             var labels = new GameObject("Labels").transform;
             labels.SetParent(root, false);
             var labelGroups = levels.Select(level => AddLabels(labels, level)).ToArray();
@@ -51,7 +50,7 @@ namespace FloorPlanViz.Model
             var model = root.gameObject.AddComponent<FloorPlanModel>();
             var parts = new ModelParts
             {
-                Roof = roof,
+                Roofs = roofs,
                 Levels = levelRoots.ToArray(),
                 Furniture = furniture,
                 Interiors = interiors,
@@ -91,6 +90,7 @@ namespace FloorPlanViz.Model
             AddPart(levelRoot, "Railings", PlanMeshBuilder.Railings(level.Stairs), palette.Railing, meshes, solid: true);
             AddPart(levelRoot, "Columns", PlanMeshBuilder.Columns(level.Columns), palette.Column, meshes, solid: true);
             AddPart(levelRoot, "Slab", PlanMeshBuilder.Slabs(level.Slabs), palette.Slab, meshes, solid: true);
+            AddPart(levelRoot, "SlabFaces", PlanMeshBuilder.SlabFaces(level.Slabs), palette.ExteriorWall, meshes);
             AddDoors(levelRoot, level, doors, meshes);
             return levelRoot;
         }
@@ -126,6 +126,14 @@ namespace FloorPlanViz.Model
             return group;
         }
 
+        GameObject AddRoof(Transform levelRoot, LevelGeometry level, bool isTop, List<Mesh> meshes)
+        {
+            var group = Group("Roof", levelRoot);
+            AddPart(group.transform, "Flat", PlanMeshBuilder.Roofs(PlanMeshBuilder.RoofsOf(level, isTop), level.Height), palette.Roof, meshes);
+            AddPart(group.transform, "Pitched", PlanMeshBuilder.PitchedRoofs(level.Pitched), palette.RoofTile, meshes);
+            return group;
+        }
+
         /// <summary>Unseen, but it casts a shadow over the rooms of a level that is open from above.</summary>
         GameObject AddLid(Transform levelRoot, LevelGeometry level, List<Mesh> meshes)
         {
@@ -138,13 +146,10 @@ namespace FloorPlanViz.Model
         GameObject AddInterior(Transform levelRoot, LevelGeometry level, bool isTop, List<Mesh> meshes)
         {
             var group = Group("Interior", levelRoot);
-            if (isTop)
-            {
-                var rooms = level.Rooms.Where(r => !r.Outdoor).ToList();
-                AddPart(group.transform, "Ceilings", PlanMeshBuilder.Ceilings(rooms, level.Height), palette.Ceiling, meshes, castShadows: false);
-                AddPart(group.transform, "Lids", PlanMeshBuilder.Lids(rooms, level.Height), palette.Ceiling, meshes)
-                    .GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
-            }
+            var roofs = PlanMeshBuilder.RoofsOf(level, isTop);
+            AddPart(group.transform, "Ceilings", PlanMeshBuilder.Ceilings(roofs, level.Height), palette.Ceiling, meshes, castShadows: false);
+            AddPart(group.transform, "Lids", PlanMeshBuilder.Lids(roofs, level.Height), palette.Ceiling, meshes)
+                .GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             var lamps = LampPlanner.Plan(level);
             var (rings, discs) = LampMeshBuilder.Flush(lamps, level.Height);
             AddPart(group.transform, "LampRings", rings, palette.Trim, meshes, castShadows: false);

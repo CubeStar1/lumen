@@ -6,6 +6,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
+from floorplan.details import BuildingDetails
 from floorplan.errors import (
     FurnishingError,
     LevelNotFoundError,
@@ -36,6 +37,7 @@ from floorplan.models import (
     LevelSpec,
     PlanResponse,
 )
+from floorplan.review import FloorRevision
 from floorplan.sheet import SheetReading
 
 logger = logging.getLogger(__name__)
@@ -51,6 +53,17 @@ class PlanModel(Protocol):
     def furnish(self, rooms: list[RoomBrief], feedback: Feedback | None = None) -> FurnishPlan: ...
 
     def read_sheet(self, image: PreparedImage) -> SheetReading: ...
+
+    def read_details(self, drawings: list[tuple[str, PreparedImage]]) -> BuildingDetails: ...
+
+    def review(
+        self,
+        drawing: PreparedImage,
+        overlay: PreparedImage,
+        reading: FloorExtraction,
+        doubts: list[str],
+        hint: str,
+    ) -> FloorRevision: ...
 
     def edit(
         self, floor: FloorSpec, instruction: str, feedback: Feedback | None = None
@@ -69,11 +82,13 @@ class PlanService:
         read = self.read_floor(image)
         return assemble(single_floor(read.floor), read.warnings)
 
-    def read_floor(self, image: PreparedImage, hint: str | None = None) -> "FloorRead":
+    def read_floor(
+        self, image: PreparedImage, hint: str | None = None, furnished: bool = True
+    ) -> "FloorRead":
         """Reads the walls and the furniture side by side. A plan whose furniture can't be read is
         still a plan, so that only costs a warning."""
         with ThreadPoolExecutor(max_workers=1) as pool:
-            pending = pool.submit(self._read_furniture, image)
+            pending = pool.submit(self._read_furniture if furnished else _no_furniture, image)
             answer, floor, report = self._resolve(
                 lambda feedback: self._model.extract(image, feedback, hint),
                 lambda answer: to_floor(answer, furniture=pending.result()[0]),
@@ -159,6 +174,10 @@ class FloorRead:
     warnings: list[str]
     answer: FloorExtraction
     furniture: FixtureExtraction | None
+
+
+def _no_furniture(_: PreparedImage) -> tuple[None, list[str]]:
+    return None, []
 
 
 def single_floor(floor: FloorSpec) -> BuildingSpec:

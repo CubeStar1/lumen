@@ -18,6 +18,8 @@ from floorplan.geometry.vec import Vec, add, normalized, scale, sub
 MIN_UNLABELLED_AREA = 1.5
 FALLBACK_SIZE = 2.5
 SIDE_PROBE = 0.3
+HAIR = 0.01
+MIN_FACE_AREA = 0.02
 
 
 @dataclass(frozen=True)
@@ -38,10 +40,21 @@ class Region:
 
 
 def faces(walls: list[Segment]) -> list[Polygon]:
-    lines = [LineString(segment) for segment in walls if segment[0] != segment[1]]
+    """The areas the walls enclose. Walls reach a hair past their ends, since rounding can leave
+    one just short of the wall it meets."""
+    lines = [_overlong(a, b) for a, b in walls if a != b]
     if not lines:
         return []
-    return [face for face in polygonize(unary_union(lines)) if face.area > 0]
+    return [
+        Polygon(face.exterior.simplify(HAIR), [hole.simplify(HAIR) for hole in face.interiors])
+        for face in polygonize(unary_union(lines))
+        if face.area > MIN_FACE_AREA
+    ]
+
+
+def _overlong(a: Vec, b: Vec) -> LineString:
+    reach = scale(normalized(sub(b, a)), HAIR)
+    return LineString([sub(a, reach), add(b, reach)])
 
 
 def assign(labels: list[Label], walls: list[Segment]) -> tuple[list[Region], list[str]]:

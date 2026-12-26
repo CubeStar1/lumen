@@ -6,6 +6,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from floorplan.errors import InvalidImageError
 
+MAX_ENLARGEMENT = 6.0
+
 
 def load_image(data: bytes) -> Image.Image:
     try:
@@ -29,6 +31,16 @@ def prepare(image: Image.Image, max_side: int) -> PreparedImage:
     resized.thumbnail((max_side, max_side))
     encoded = base64.b64encode(_encode(resized, max_side, "PNG")).decode("ascii")
     return PreparedImage(f"data:image/png;base64,{encoded}", resized.width, resized.height)
+
+
+def enlarged(image: Image.Image, side: int) -> Image.Image:
+    """A small drawing blown up so its longer side is `side`, for its fine print and thin lines to
+    be made out. Larger ones are left alone."""
+    factor = min(side / max(image.size), MAX_ENLARGEMENT)
+    if factor <= 1:
+        return image
+    size = (round(image.width * factor), round(image.height * factor))
+    return image.resize(size, Image.Resampling.LANCZOS)
 
 
 def to_jpeg(image: Image.Image, max_side: int) -> bytes:

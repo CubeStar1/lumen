@@ -112,7 +112,7 @@ def _fit(spec: OpeningSpec, candidate: _Candidate) -> Opening | None:
         return None
     half = width / 2 + END_CLEARANCE
     offset = min(max(candidate.offset, half), span - half)
-    sill, head = (WINDOW_SILL, WINDOW_HEAD) if spec.type == OpeningType.WINDOW else (0.0, DOOR_HEAD)
+    sill, head = _heights(spec)
     return Opening(
         id=spec.id,
         type=spec.type,
@@ -121,6 +121,15 @@ def _fit(spec: OpeningSpec, candidate: _Candidate) -> Opening | None:
         sill=sill,
         head=min(head, wall.height - 0.1),
     )
+
+
+def _heights(spec: OpeningSpec) -> tuple[float, float]:
+    """Sill and head. Openings of a known height hang from the usual head height."""
+    if spec.type != OpeningType.WINDOW:
+        return 0.0, spec.height or DOOR_HEAD
+    if spec.height is None:
+        return WINDOW_SILL, WINDOW_HEAD
+    return round(max(0.0, WINDOW_HEAD - spec.height), 3), max(WINDOW_HEAD, spec.height)
 
 
 def _overlaps(a: Opening, b: Opening) -> bool:

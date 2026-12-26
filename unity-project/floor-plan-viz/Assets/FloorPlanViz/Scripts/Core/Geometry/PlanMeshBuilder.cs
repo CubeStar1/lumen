@@ -8,8 +8,10 @@ namespace FloorPlanViz.Geometry
     /// <summary>Builds mesh data for a plan at 1 unit = 1 metre, with plan (x, y) at world (x, 0, y).</summary>
     public static class PlanMeshBuilder
     {
-        const float RoofLift = 0.01f;
+        const float RoofThickness = 0.15f;
+        const float TileThickness = 0.09f;
         const float CeilingDrop = 0.004f;
+        const float FaceOverlap = 0.004f;
         const float LidThickness = 0.2f;
         const float ShadeDrop = 0.12f;
         const float ShadeThickness = 0.5f;
@@ -32,21 +34,27 @@ namespace FloorPlanViz.Geometry
             return mesh;
         }
 
-        /// <summary>The undersides of the rooms' ceilings, seen only from inside.</summary>
-        public static MeshData Ceilings(IEnumerable<RoomData> rooms, float height)
+        /// <summary>The roofs of a level. Plans saved before the server worked them out have one over each room of their top level.</summary>
+        public static List<SlabData> RoofsOf(LevelGeometry level, bool isTop) =>
+            level.Roofs.Count > 0 || !isTop
+                ? level.Roofs
+                : level.Rooms.Where(r => !r.Outdoor).Select(r => new SlabData { Outline = r.Polygon, Thickness = RoofThickness }).ToList();
+
+        /// <summary>The ceilings under a level's roofs, seen only from inside.</summary>
+        public static MeshData Ceilings(IEnumerable<SlabData> roofs, float height)
         {
             var mesh = new MeshData();
-            foreach (var room in rooms)
-                mesh.AddPolygon(Plan(room.Polygon), height - CeilingDrop, faceUp: false);
+            foreach (var roof in roofs)
+                AddPlate(mesh, roof, height - CeilingDrop, faceUp: false);
             return mesh;
         }
 
-        /// <summary>A solid lid over the rooms, unseen, that keeps sunlight from slipping in where walls meet the ceiling.</summary>
-        public static MeshData Lids(IEnumerable<RoomData> rooms, float height)
+        /// <summary>A solid lid on the roofs, unseen, that keeps sunlight from slipping in where walls meet the ceiling.</summary>
+        public static MeshData Lids(IEnumerable<SlabData> roofs, float height)
         {
             var mesh = new MeshData();
-            foreach (var room in rooms)
-                mesh.AddPrism(Plan(room.Polygon), height - CeilingDrop, height + LidThickness);
+            foreach (var roof in roofs)
+                mesh.AddPrism(Plan(roof.Outline), height - CeilingDrop, height + LidThickness);
             return mesh;
         }
 
@@ -59,16 +67,19 @@ namespace FloorPlanViz.Geometry
             return mesh;
         }
 
-        /// <summary>Solid step blocks and landings.</summary>
+        /// <summary>Steps and landings, with the sloping underside that leaves room to walk below.</summary>
         public static MeshData Treads(IEnumerable<StairData> stairs)
         {
             var mesh = new MeshData();
             foreach (var stair in stairs)
             {
                 foreach (var step in stair.Steps)
-                    mesh.AddPrism(Plan(step.Corners), step.Bottom, step.Top);
+                    mesh.AddWedge(Plan(step.Corners), step.Bottom, step.BottomBack, step.Top);
                 foreach (var landing in stair.Landings)
-                    mesh.AddPrism(Plan(landing.Polygon), 0f, landing.Height);
+                {
+                    mesh.AddPrism(Plan(landing.Polygon), landing.Bottom, landing.Height);
+                    mesh.AddPolygon(Plan(landing.Polygon), landing.Bottom, faceUp: false);
+                }
             }
             return mesh;
         }
@@ -107,26 +118,39 @@ namespace FloorPlanViz.Geometry
             return mesh;
         }
 
-        /// <summary>The underside and edges of each floor slab, including the sides of its stair wells. Its top is the room floors.</summary>
+        /// <summary>The underside of each floor slab and the sides of its stair wells. Its top is the room floors.</summary>
         public static MeshData Slabs(IEnumerable<SlabData> slabs)
         {
             var mesh = new MeshData();
             foreach (var slab in slabs)
             {
-                var outline = PolygonTriangulator.Oriented(Plan(slab.Outline), counterClockwise: true);
-                var holes = slab.Holes.Select(h => PolygonTriangulator.Oriented(Plan(h), counterClockwise: false)).ToList();
-                mesh.AddPolygon(outline, holes.Cast<IReadOnlyList<Vector2>>().ToList(), -slab.Thickness, faceUp: false);
-                foreach (var ring in holes.Prepend(outline))
-                {
-                    for (var i = 0; i < ring.Count; i++)
-                        mesh.AddSide(ring[i], ring[(i + 1) % ring.Count], -slab.Thickness, 0f);
-                }
+                AddPlate(mesh, slab, -slab.Thickness, faceUp: false);
+                foreach (var hole in slab.Holes)
+                    AddRing(mesh, PolygonTriangulator.Oriented(Plan(hole), counterClockwise: false), -slab.Thickness, 0f);
             }
             return mesh;
         }
 
-        public static MeshData Roof(IEnumerable<RoomData> rooms, float wallHeight) =>
-            Slabs(rooms, wallHeight + RoofLift);
+        /// <summary>The outer edges of the floor slabs, flush with the walls above and below them.</summary>
+        public static MeshData SlabFaces(IEnumerable<SlabData> slabs)
+        {
+            var mesh = new MeshData();
+            foreach (var slab in slabs)
+                AddRing(mesh, PolygonTriangulator.Oriented(Plan(slab.Outline), counterClockwise: true), -slab.Thickness - FaceOverlap, FaceOverlap);
+            return mesh;
+        }
+
+        /// <summary>The top and outer edges of the roofs that rest on a level's walls.</summary>
+        public static MeshData Roofs(IEnumerable<SlabData> roofs, float wallHeight)
+        {
+            var mesh = new MeshData();
+            foreach (var roof in roofs)
+            {
+                AddPlate(mesh, roof, wallHeight + roof.Thickness, faceUp: true);
+                AddRing(mesh, PolygonTriangulator.Oriented(Plan(roof.Outline), counterClockwise: true), wallHeight, wallHeight + roof.Thickness);
+            }
+            return mesh;
+        }
 
         /// <summary>A board under the whole plan, its top just below the floors.</summary>
         public static MeshData Base(PlanBounds bounds, float margin, float thickness)
@@ -149,12 +173,32 @@ namespace FloorPlanViz.Geometry
             return mesh;
         }
 
-        static MeshData Slabs(IEnumerable<RoomData> rooms, float height)
+        /// <summary>The slopes of pitched roofs, with their undersides and the boards along their edges.</summary>
+        public static MeshData PitchedRoofs(IEnumerable<RoofPlaneData> planes)
         {
             var mesh = new MeshData();
-            foreach (var room in rooms)
-                mesh.AddPolygon(Plan(room.Polygon), height, faceUp: true);
+            var drop = Vector3.down * TileThickness;
+            foreach (var corners in planes.Select(p => p.Corners.Select(c => c.ToWorld()).ToList()))
+            {
+                mesh.AddSlope(corners, faceUp: true);
+                mesh.AddSlope(corners.Select(c => c + drop).ToList(), faceUp: false);
+                for (var i = 0; i < corners.Count; i++)
+                {
+                    var (a, b) = (corners[i], corners[(i + 1) % corners.Count]);
+                    mesh.AddQuad(a, b, b + drop, a + drop);
+                }
+            }
             return mesh;
+        }
+
+        static void AddPlate(MeshData mesh, SlabData slab, float height, bool faceUp) =>
+            mesh.AddPolygon(PolygonTriangulator.Oriented(Plan(slab.Outline), counterClockwise: true),
+                slab.Holes.Select(h => (IReadOnlyList<Vector2>)PolygonTriangulator.Oriented(Plan(h), counterClockwise: false)).ToList(), height, faceUp);
+
+        static void AddRing(MeshData mesh, IReadOnlyList<Vector2> ring, float bottom, float top)
+        {
+            for (var i = 0; i < ring.Count; i++)
+                mesh.AddSide(ring[i], ring[(i + 1) % ring.Count], bottom, top);
         }
 
         static List<Vector2> Plan(IEnumerable<PlanPoint> points) => points.Select(p => p.ToVector2()).ToList();

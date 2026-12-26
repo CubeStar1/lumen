@@ -27,6 +27,13 @@ namespace FloorPlanViz.Data
         public List<StairData> Stairs { get; set; } = new();
         public List<ColumnData> Columns { get; set; } = new();
         public List<SlabData> Slabs { get; set; } = new();
+
+        /// <summary>Covers the indoor rooms that no level lies above, resting on top of the walls.</summary>
+        public List<SlabData> Roofs { get; set; } = new();
+
+        /// <summary>The slopes of the pitched roofs over this level.</summary>
+        public List<RoofPlaneData> Pitched { get; set; } = new();
+
         public List<FixtureData> Fixtures { get; set; } = new();
 
         /// <summary>Everything drawn from the walls relies on no two of them lying on top of each other, so they are sorted out as a plan is read.</summary>
@@ -91,16 +98,19 @@ namespace FloorPlanViz.Data
         public List<PlanPoint> Footprint { get; set; } = new();
     }
 
+    /// <summary>One step. Its first two corners are its front edge, and its underside slopes from Bottom there to BottomBack at the opposite edge.</summary>
     public sealed class StepData
     {
         public List<PlanPoint> Corners { get; set; } = new();
         public float Bottom { get; set; }
+        public float BottomBack { get; set; }
         public float Top { get; set; }
     }
 
     public sealed class LandingData
     {
         public List<PlanPoint> Polygon { get; set; } = new();
+        public float Bottom { get; set; }
         public float Height { get; set; }
     }
 
@@ -153,6 +163,12 @@ namespace FloorPlanViz.Data
             var centre = Position.ToVector2();
             return new[] { centre - side - front, centre + side - front, centre + side + front, centre - side + front };
         }
+    }
+
+    /// <summary>One slope of a pitched roof, its corners counter-clockwise with heights from its level's floor.</summary>
+    public sealed class RoofPlaneData
+    {
+        public List<PlanPoint3> Corners { get; set; } = new();
     }
 
     public sealed class SlabData

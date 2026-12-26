@@ -18,6 +18,7 @@ MonoBehaviour:
   frame: {fileID: 2100000, guid: 109b8f49aa0d4434396ccdcb3af17f59, type: 2}
   glass: {fileID: 2100000, guid: 628de562ac3fe0544a5a475c79866c00, type: 2}
   roof: {fileID: 2100000, guid: ebd6b7ae38354c74c9cd31a9ba3c7e25, type: 2}
+  roofTile: {fileID: 2100000, guid: 261bbd3b9a9208d4f8cadb65fcec6640, type: 2}
   baseBoard: {fileID: 2100000, guid: d8bfc9de017eae64ca957f7e7a11f682, type: 2}
   shadowCatcher: {fileID: 2100000, guid: e96bc3e23a8e101429a429409f75e253, type: 2}
   stair: {fileID: 2100000, guid: f0b36b2a59eae154fb76438540e15b10, type: 2}

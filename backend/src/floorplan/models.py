@@ -99,6 +99,9 @@ class RoomSpec(BaseModel):
     outdoor: bool = Field(description="True for porches, sit-outs, terraces and open balconies.")
     label: Point | None = Field(description="A point inside the room, or null.")
     polygon: list[Point] = Field(description="Room outline in metres, vertices in order.")
+    steps_down: int | None = Field(
+        default=None, description="Steps its floor lies below the level's main floor, else null."
+    )
 
 
 class WallSpec(BaseModel):
@@ -118,6 +121,9 @@ class OpeningSpec(BaseModel):
     )
     position: Point = Field(description="Centre of the opening, on the shared room edge.")
     width: float = Field(description="Clear width in metres.")
+    height: float | None = Field(
+        default=None, description="Its own height in metres if known, else null."
+    )
 
 
 class FlightSpec(BaseModel):
@@ -144,6 +150,16 @@ class StairSpec(BaseModel):
 class ColumnSpec(BaseModel):
     position: Point
     size: float
+
+
+class RoofSpec(BaseModel):
+    """A pitched roof as drawn on the plan of a level above the one it covers."""
+
+    outline: list[Point]
+    eaves: list[bool] = Field(
+        description="Whether the side from each corner to the next is a free, low edge."
+    )
+    storeys_down: int = Field(description="0 if it covers the level right below, 1 if one lower.")
 
 
 class FixtureSpec(BaseModel):
@@ -174,6 +190,10 @@ class FloorSpec(BaseModel):
     stairs: list[StairSpec]
     columns: list[ColumnSpec]
     fixtures: list[FixtureSpec] = Field(default_factory=list)
+    voids: list[list[Point]] = Field(
+        default_factory=list, description="Outlines of areas open to the floor below."
+    )
+    roofs: list[RoofSpec] = Field(default_factory=list)
     notes: str = Field(description="How the scale was determined and anything uncertain.")
 
 
@@ -189,6 +209,8 @@ class LevelSpec(BaseModel):
 class BuildingSpec(BaseModel):
     kind: BuildingKind
     levels: list[LevelSpec]
+    roof_pitch: float | None = None
+    """Slope of its pitched roofs in degrees, if known."""
     notes: str = ""
 
 
@@ -237,13 +259,18 @@ class Wall(BaseModel):
 
 
 class Step(BaseModel):
+    """One step: its corners start with the two of its front edge. The underside slopes from
+    `bottom` below that edge to `bottom_back` below the opposite one."""
+
     corners: list[Point]
     bottom: float
+    bottom_back: float = 0.0
     top: float
 
 
 class Landing(BaseModel):
     polygon: list[Point]
+    bottom: float = 0.0
     height: float
 
 
@@ -272,6 +299,12 @@ class Slab(BaseModel):
     thickness: float
 
 
+class RoofPlane(BaseModel):
+    """One slope of a pitched roof, counter-clockwise, heights from its level's floor."""
+
+    corners: list[Point3]
+
+
 class Fixture(BaseModel):
     """A piece to draw: like FixtureSpec but in the world frame, with a height and its room.
     Dining chairs are separate fixtures here."""
@@ -297,6 +330,9 @@ class LevelGeometry(BaseModel):
     stairs: list[Stair] = []
     columns: list[Column] = []
     slabs: list[Slab] = []
+    roofs: list[Slab] = []
+    """Covers the indoor rooms with no level above them. They lie on top of the walls."""
+    pitched: list[RoofPlane] = []
     fixtures: list[Fixture] = []
 
 

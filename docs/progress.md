@@ -3,6 +3,31 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V16: a building that holds together (2026-12-26, in progress)
+
+Target: `backend/samples/real/building_sheet.png`, two floors and a terrace. The drawing is the truth. The curved area by the first-floor
+stairs is open to below; the store is at the level of the side lobby, four steps down.
+
+- **Stairs** (`geometry/stairwells.py`): a stair cut by its plan takes the shape drawn on the floor above or below. Openings follow the stair, the
+  inside of its turn in a staircase room, and headroom elsewhere. Steps have a sloping underside instead of being solid to the floor.
+- **Floors agree** (`geometry/cohere.py`): outer walls are moved onto one line from floor to floor and share one thickness.
+  `geometry/stairways.py` squares off slanted walls that cut through a stair (a misread door swing).
+- **Slabs and roofs:** slabs reach the wall faces and lie under terraces too. `LevelGeometry.roofs` covers rooms with nothing above them.
+- **Walker:** step height 0.22 m; at 0.32 m its head met the ceiling on stairs. Checked in Play mode with the walker's body, ground floor to terrace
+  and back to the first floor.
+- **Reading the sheet better.** Small drawings are enlarged to 1600 px. `details.py` reads sections, elevations and the schedule of openings together:
+  door and window tags then give exact sizes. `review.py` shows the model its reading drawn over the drawing and takes corrections for up to
+  2 rounds; a wall change needs ink under it. `crosscheck.py` adds doubts from the other floors, the schedule and the pipeline.
+- **Pitched roofs** (`geometry/roofs.py`): one plane per eave, porch roofs on posts, clay tiles in Unity (`RoofTile`).
+- **Cost:** a 3-drawing sheet takes about 11 calls (sheet, details, 3 floors, 2 x 3 checks), plus one per floor if furniture is drawn.
+- **Score** (`uv run eval-building house_two_floors data/<id>`, hand trace in `eval/buildings/`), one run of gpt-6.2-sol: wall F1 0.99,
+  room IoU 0.89, openings recall 1.00 and precision 0.99, stairs 2/2. Before: 0.95, 0.87, 0.44, 0.47, 1/2. The prompts were written with this
+  sheet in view, so expect less on others. The app's `.env` still says `gpt-6-luna`, which hasn't been tried with this.
+- **Known gaps:** the section's 3.09 + 0.13 m is read as 3.0 + 0.15. The lobby and store four steps down are flat (`steps_down` is in the
+  contract but was not read, and has no geometry). A void away from a stair is ignored. A full wall stands between the dining room and the stair.
+- **Next:** plinth and sunken lobby, balcony railing, arched windows, sunshades, then furniture.
+- **Not tested yet:** on a device.
+
 ## V15: Sunlight (2026-12-25)
 
 - The Sunlight button under the model lights the home by the real sun: drag through the day or play it, for today or any

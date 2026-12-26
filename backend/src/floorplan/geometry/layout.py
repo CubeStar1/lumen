@@ -1,7 +1,8 @@
 """Completes a wall-first floor: joins its walls into a graph and finds its rooms from it.
 
 Walls are connected (see `wallgraph`), and where the model stopped a wall at a door's jambs
-the two collinear pieces are merged across the door. Rooms are the faces the walls enclose,
+the two collinear pieces are merged across the door. A merged wall runs straight, so walls that met
+its pieces are joined to it again. Rooms are the faces the walls enclose,
 named by the model's label points; an open-plan face with several labels is shared out between
 them along the outlines the model traced for those rooms, the rest by nearest label. Outdoor
 areas keep the outline the model drew.
@@ -16,7 +17,7 @@ from shapely.geometry import Point as ShapelyPoint
 from shapely.ops import unary_union
 
 from floorplan.geometry.orient import angle_between, angle_of
-from floorplan.geometry.regions import Label, Region, assign
+from floorplan.geometry.regions import Label, Region, assign, faces
 from floorplan.geometry.vec import Vec, add, dot, length, normalized, scale, sub, vec
 from floorplan.geometry.wallgraph import connect
 from floorplan.models import FloorSpec, OpeningSpec, Point, RoomSpec, RoomType, WallKind, WallSpec
@@ -24,6 +25,7 @@ from floorplan.models import FloorSpec, OpeningSpec, Point, RoomSpec, RoomType, 
 BRIDGE_REACH = 2.5
 BRIDGE_ALIGNMENT = 0.1
 OPENING_ON_GAP = 0.25
+SAME_ROOM = 0.6
 PARALLEL = math.radians(3)
 UNENCLOSING = (WallKind.LOW, WallKind.PARAPET)
 
@@ -32,11 +34,31 @@ def complete(floor: FloorSpec) -> tuple[FloorSpec, list[str]]:
     if floor.derive_walls:
         return floor, []
     walls, openings = _bridge_doorways(connect([], floor.walls), floor.openings)
+    walls = connect([], walls)
     rooms, warnings = _rooms(floor.rooms, walls)
     return floor.model_copy(update={"walls": walls, "openings": openings, "rooms": rooms}), warnings
 
 
+def _walled_in(rooms: list[RoomSpec], segments: list[tuple[Vec, Vec]]) -> list[RoomSpec]:
+    """The rooms, where an outdoor one with full walls or glazing all round, such as an atrium, is
+    taken as a room like any other."""
+    enclosed = faces(segments)
+
+    def is_enclosed(room: RoomSpec) -> bool:
+        point = _label_point(room)
+        face = next((f for f in enclosed if point and f.covers(ShapelyPoint(point))), None)
+        shape = repaired(room.polygon)
+        return face is not None and (shape is None or shape.area >= SAME_ROOM * face.area)
+
+    return [
+        r.model_copy(update={"outdoor": False}) if r.outdoor and is_enclosed(r) else r
+        for r in rooms
+    ]
+
+
 def _rooms(rooms: list[RoomSpec], walls: list[WallSpec]) -> tuple[list[RoomSpec], list[str]]:
+    segments = [(vec(w.start), vec(w.end)) for w in walls if w.kind not in UNENCLOSING]
+    rooms = _walled_in(rooms, segments)
     indoor = [r for r in rooms if not r.outdoor]
     labels, warnings = [], []
     for room in indoor:
@@ -46,7 +68,6 @@ def _rooms(rooms: list[RoomSpec], walls: list[WallSpec]) -> tuple[list[RoomSpec]
             continue
         labels.append(Label(room.id, point, repaired(room.polygon)))
 
-    segments = [(vec(w.start), vec(w.end)) for w in walls if w.kind not in UNENCLOSING]
     regions, region_warnings = assign(labels, segments)
     shapes = _share_out(regions, {label.id: label for label in labels})
 

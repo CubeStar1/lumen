@@ -74,6 +74,9 @@ namespace FloorPlanViz.Editor
             Assign("curtain", new SurfaceLook { Scan = "Linen", Tint = Theme(0xF8F2E8) * PaintBoost, TileMetres = 0.5f, Sheen = 0.5f });
             Assign("lampGlow", new SurfaceLook { Tint = Color.white, Emission = new Color(1f, 0.88f, 0.7f) * 4.5f });
             Assign("defaultFloor", new SurfaceLook { Scan = "Concrete", Tint = Theme(0xDEDCD7), TileMetres = 2f, Roughness = 0.8f });
+            var tiles = AssetDatabase.LoadAssetAtPath<Texture2D>($"{ProjectPaths.Textures}/RoofTiles.png")
+                ?? TextureFactory.Surface("RoofTiles", 512, Procedural.RoofTiles);
+            SerializedWiring.Set(palette, "roofTile", MaterialFactory.Textured("RoofTile", tiles, roughness: 0.85f, tileMetres: 1.4f));
             SerializedWiring.Set(palette, "glass", MaterialFactory.Glass("Glass", new Color(0.7f, 0.82f, 0.84f, 0.05f)));
             SerializedWiring.Set(palette, "shadowCatcher", MaterialFactory.ShadowCatcher("ShadowCatcher", 0.38f));
 

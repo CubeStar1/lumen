@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 try-plan = "floorplan.cli:main"
 eval = "floorplan.evaluation.runner:main"
+eval-building = "floorplan.evaluation.buildings:main"
 
 [build-system]
 requires = ["uv_build>=0.11.26,<0.12.0"]

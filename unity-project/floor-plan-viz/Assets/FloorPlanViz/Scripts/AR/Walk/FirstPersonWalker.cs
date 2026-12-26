@@ -11,7 +11,7 @@ namespace FloorPlanViz.AR
     {
         const float BodyHeight = 1.75f;
         const float BodyRadius = 0.22f;
-        const float StepHeight = 0.32f;
+        const float StepHeight = 0.22f;
         const float EyeHeight = 1.6f;
         const float WalkSpeed = 1.9f;
         const float Acceleration = 9f;

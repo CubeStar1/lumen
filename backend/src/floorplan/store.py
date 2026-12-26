@@ -230,7 +230,9 @@ def _level_image(level: int) -> str:
 
 def default_name(plan: PlanResponse) -> str:
     if plan.spec.kind == BuildingKind.BUILDING:
-        return f"{len(plan.spec.levels)}-floor building"
+        floors = sum(not level.roof for level in plan.spec.levels)
+        terrace = " with terrace" if floors < len(plan.spec.levels) else ""
+        return f"{floors}-floor building{terrace}"
     rooms = [room for room in plan.geometry.rooms if not room.outdoor]
     bedrooms = sum(1 for room in rooms if room.type == RoomType.BEDROOM)
     return f"{bedrooms}-bedroom plan" if bedrooms else f"{len(rooms)}-room plan"

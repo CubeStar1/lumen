@@ -3,6 +3,7 @@ from shapely.geometry import Polygon
 
 from floorplan.extraction import PixelDimension, PixelOpening, to_floor
 from floorplan.geometry.layout import complete
+from floorplan.geometry.regions import faces
 from floorplan.geometry.vec import vec
 from floorplan.models import OpeningType, WallKind
 
@@ -117,3 +118,37 @@ def test_a_new_unlabelled_space_gets_an_id_no_other_room_has():
     )
 
     assert areas(floor) == {"u1": 12.0, "u2": 9.0}
+
+
+def test_a_wall_that_misses_its_neighbour_by_rounding_still_encloses():
+    split = pixel_wall("w5", (400, 0.004), (400, 299.996))
+    rooms = [pixel_room("r1", 200, 150), pixel_room("r2", 550, 150)]
+    floor = to_floor(drawing(walls=[*OUTER, split], rooms=rooms, dimensions=SCALE))
+
+    segments = [(vec(w.start), vec(w.end)) for w in floor.walls]
+
+    assert sorted(round(face.area) for face in faces(segments)) == [9, 12]
+
+
+def test_an_outdoor_space_with_walls_all_round_is_a_room():
+    atrium = pixel_room("r2", 550, 150, [(400, 0), (700, 0), (700, 300), (400, 300)], outdoor=True)
+    walls = [*OUTER, pixel_wall("w5", (400, 0), (400, 300))]
+    rooms = [pixel_room("r1", 200, 150), atrium]
+
+    floor, warnings = complete(to_floor(drawing(walls=walls, rooms=rooms, dimensions=SCALE)))
+
+    assert warnings == []
+    assert [(r.id, r.outdoor) for r in floor.rooms] == [("r1", False), ("r2", False)]
+
+
+def test_walls_that_met_a_bridged_wall_still_meet_it():
+    pieces = [pixel_wall("a", (400, 0), (401, 100)), pixel_wall("b", (400, 190), (400, 300))]
+    across = pixel_wall("c", (0, 100), (401, 100))
+    door = PixelOpening(id="o1", type=OpeningType.DOOR, wall="b", position=px(400, 145), width=90)
+    rooms = [pixel_room("r1", 200, 50), pixel_room("r2", 200, 200), pixel_room("r3", 550, 150)]
+    extraction = drawing([*OUTER, *pieces, across], rooms, [door], SCALE)
+
+    floor, warnings = complete(to_floor(extraction))
+
+    assert warnings == []
+    assert sorted(round(area) for area in areas(floor).values()) == [4, 8, 9]

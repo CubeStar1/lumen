@@ -45,6 +45,10 @@ class SheetDrawing(BaseModel):
         description="Degrees clockwise (0, 90, 180 or 270) to turn the drawing so its text reads "
         "upright."
     )
+    furnished: bool | None = Field(
+        default=None,
+        description="For floor plans: whether furniture, fittings or cars are drawn in the rooms.",
+    )
 
 
 class SheetReading(BaseModel):
@@ -61,6 +65,7 @@ class FloorDrawing:
     level: int
     title: str
     image: Image.Image
+    furnished: bool = True
 
 
 def floor_drawings(
@@ -71,7 +76,7 @@ def floor_drawings(
     plans = [d for d in reading.drawings if d.kind == DrawingKind.FLOOR_PLAN]
     ordered = sorted(enumerate(plans), key=lambda item: (_level(item[1], item[0]), item[0]))
     return [
-        FloorDrawing(level=i, title=d.title, image=crop(sheet, d.box, seen, d.rotation))
+        FloorDrawing(i, d.title, crop(sheet, d.box, seen, d.rotation), d.furnished is not False)
         for i, (_, d) in enumerate(ordered)
     ]
 

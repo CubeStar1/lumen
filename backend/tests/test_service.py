@@ -7,20 +7,29 @@ from floorplan.furniture.furnish import FurnishPlan
 from floorplan.imaging import PreparedImage
 from floorplan.llm.client import Feedback
 from floorplan.models import FixtureType, FloorSpec
+from floorplan.review import FloorRevision
 from floorplan.service import PlanService, single_floor
 
 IMAGE = PreparedImage("data:", 800, 400)
 
 
+NOTHING_TO_CORRECT = FloorRevision(
+    walls=[], openings=[], rooms=[], stairs=[], removed=[], voids=None, roofs=None, notes=""
+)
+
+
 class ScriptedModel:
     """Answers extractions from a script; edits return the plan unchanged."""
 
-    def __init__(self, *answers, sheet=None, furniture=None, layout=None):
+    def __init__(self, *answers, sheet=None, furniture=None, layout=None, **extra):
         self.answers = list(answers)
         self.furniture = furniture or FixtureExtraction(fixtures=[], notes="")
         self.layout = layout or FurnishPlan(rooms=[], notes="")
         self.briefs = []
         self.sheet = sheet
+        self.details = extra.get("details")
+        self.revisions = list(extra.get("revisions", []))
+        self.doubts: list[list[str]] = []
         self.feedback: list[Feedback | None] = []
         self.hints: list[str | None] = []
 
@@ -41,6 +50,13 @@ class ScriptedModel:
 
     def read_sheet(self, image: PreparedImage):
         return self.sheet
+
+    def read_details(self, drawings):
+        return self.details
+
+    def review(self, drawing, overlay, reading, doubts, hint):
+        self.doubts.append(doubts)
+        return self.revisions.pop(0) if self.revisions else NOTHING_TO_CORRECT
 
     def edit(
         self, floor: FloorSpec, instruction: str, feedback: Feedback | None = None

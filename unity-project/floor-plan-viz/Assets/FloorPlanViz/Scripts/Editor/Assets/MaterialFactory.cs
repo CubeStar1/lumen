@@ -53,10 +53,11 @@ namespace FloorPlanViz.Editor
             return Save(material);
         }
 
-        public static Material Textured(string name, Texture2D colour, float roughness)
+        public static Material Textured(string name, Texture2D colour, float roughness, float tileMetres = 1f)
         {
             var material = Surface(name, null, "png");
             material.SetTexture("_BaseMap", colour);
+            material.SetTextureScale("_BaseMap", Vector2.one / tileMetres);
             material.SetFloat("_Roughness", roughness);
             return Save(material);
         }

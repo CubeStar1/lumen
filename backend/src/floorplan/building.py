@@ -8,8 +8,13 @@ Floors cut from one sheet are drawn at one scale, so their printed sizes are poo
 scale. The floors are then stacked lowest first, each placed over the floor below it (see
 `geometry.align`); between photos, which may be taken from different distances, the placement may
 also correct the scale.
+
+The other drawings on a sheet give the heights and the sizes of the doors and windows (`details`).
+Once the floors are stacked, each is checked against its drawing and corrected, in a few rounds
+(`review`), with the help of what the other floors show (`crosscheck`).
 """
 
+import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from enum import StrEnum
@@ -18,7 +23,15 @@ from typing import Protocol
 from PIL import Image
 from pydantic import BaseModel
 
-from floorplan.errors import PlanRejectedError
+from floorplan.crosscheck import doubts
+from floorplan.details import (
+    BuildingDetails,
+    detail_drawings,
+    opening_sizes,
+    storey_heights,
+    with_scheduled_sizes,
+)
+from floorplan.errors import ModelError, PlanRejectedError
 from floorplan.extraction import (
     FloorExtraction,
     Scale,
@@ -29,14 +42,24 @@ from floorplan.extraction import (
 )
 from floorplan.furniture.extract import FixtureExtraction
 from floorplan.geometry.align import Alignment, align, place
+from floorplan.geometry.cohere import cohere
 from floorplan.geometry.scale import Dimension, estimate_scale
-from floorplan.imaging import prepare
+from floorplan.geometry.stairways import clear_stairways
+from floorplan.imaging import enlarged, prepare
 from floorplan.models import BuildingKind, BuildingSpec, FloorSpec, LevelSpec, PlanResponse, Point
+from floorplan.review import Ink, overlay, revise, suspicions
 from floorplan.service import FloorRead, PlanService, assemble, prepare_floor
 from floorplan.sheet import SheetReading, floor_drawings, is_roof, level_from_title
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_SLAB = 0.15
+DRAWING_SIDE = 1600
+"""Small drawings are enlarged to this many pixels before they are read."""
 READING_SHEET = "Reading sheet"
+READING_DETAILS = "Reading heights and sizes"
+CHECKING = "Checking against the drawings"
+REVIEW_ROUNDS = 2
 STACKING = "Stacking floors"
 FLOOR_WORKERS = 4
 OWN_SCALE_LINES = 3
@@ -71,6 +94,7 @@ class BuildingAnswers(BaseModel):
     source: BuildingSource
     sheet: SheetReading | None
     floors: list[FloorAnswer]
+    details: BuildingDetails | None = None
 
 
 @dataclass(frozen=True)
@@ -89,41 +113,120 @@ class BuildingReader:
     def from_sheet(self, sheet: Image.Image, progress: Progress) -> BuildingRead:
         progress.plan([READING_SHEET])
         progress.start(READING_SHEET)
-        seen = prepare(sheet, self._max_side)
-        reading = self._service.model.read_sheet(seen)
-        drawings = floor_drawings(sheet, reading, (seen.width, seen.height))
+        shown = prepare(enlarged(sheet, self._max_side), self._max_side)
+        reading = self._service.model.read_sheet(shown)
+        seen = (shown.width, shown.height)
+        drawings = floor_drawings(sheet, reading, seen)
         if not drawings:
             raise PlanRejectedError(["No floor plans were found on the sheet."])
         progress.finish(READING_SHEET)
+        details = self._read_details(detail_drawings(sheet, reading, seen), progress)
 
         names = [level_name(d.title, i) for i, d in enumerate(drawings)]
-        reads = self._read_floors([d.image for d in drawings], names, progress)
+        images = [self._shown(d.image) for d in drawings]
+        schedule = _schedule_hint(details)
+        reads = self._read_floors(
+            images, names, progress, schedule, [d.furnished for d in drawings]
+        )
         floors = [
             FloorAnswer(
                 name=name,
                 roof=is_roof(d.title),
-                image_scale=scale,
+                image_scale=image.width / d.image.width,
                 extraction=r.answer,
                 furniture=r.furniture,
             )
-            for name, d, (r, scale) in zip(names, drawings, reads, strict=True)
+            for name, d, image, r in zip(names, drawings, images, reads, strict=True)
         ]
-        answers = BuildingAnswers(source=BuildingSource.SHEET, sheet=reading, floors=floors)
-        return self._build(answers, progress)
+        answers = BuildingAnswers(
+            source=BuildingSource.SHEET, sheet=reading, floors=floors, details=details
+        )
+        return self._build(self._checked(answers, images, schedule, progress), progress)
+
+    def _shown(self, image: Image.Image) -> Image.Image:
+        """A drawing at the size the model is shown it."""
+        shown = enlarged(image, min(DRAWING_SIDE, self._max_side))
+        shown.thumbnail((self._max_side, self._max_side))
+        return shown
+
+    def _read_details(
+        self, drawings: list[tuple[str, Image.Image]], progress: Progress
+    ) -> BuildingDetails | None:
+        """What the sections, elevations and schedules say. A building can do without them."""
+        if not drawings:
+            return None
+        progress.plan([READING_DETAILS])
+        progress.start(READING_DETAILS)
+        shown = [(title, prepare(self._shown(image), self._max_side)) for title, image in drawings]
+        try:
+            return self._service.model.read_details(shown)
+        except ModelError as exc:
+            logger.warning("The details could not be read: %s", exc)
+            return None
+        finally:
+            progress.finish(READING_DETAILS)
+
+    def _checked(
+        self,
+        answers: BuildingAnswers,
+        images: list[Image.Image],
+        schedule: str,
+        progress: Progress,
+    ) -> BuildingAnswers:
+        """The answers after a few rounds of holding each floor against its drawing."""
+        progress.plan([CHECKING])
+        progress.start(CHECKING)
+        inks = [Ink.of(image) for image in images]
+        open_floors = set(range(len(images)))
+        for _ in range(REVIEW_ROUNDS):
+            notes = _doubts(answers)
+
+            def check(index: int, answers=answers, notes=notes) -> FloorAnswer:
+                floor = answers.floors[index]
+                about = suspicions(floor.extraction, inks[index]) + notes[index]
+                hint = _hint(floor.name) + schedule
+                return self._review(floor, images[index], inks[index], about, hint)
+
+            with ThreadPoolExecutor(max_workers=FLOOR_WORKERS) as pool:
+                checked = dict(zip(open_floors, pool.map(check, open_floors), strict=True))
+            open_floors = {i for i, floor in checked.items() if floor != answers.floors[i]}
+            for index in sorted(open_floors):
+                answers = _accepted(answers, index, checked[index])
+            if not open_floors:
+                break
+        progress.finish(CHECKING)
+        return answers
+
+    def _review(
+        self, floor: FloorAnswer, image: Image.Image, ink: Ink, about: list[str], hint: str
+    ) -> FloorAnswer:
+        try:
+            revision = self._service.model.review(
+                prepare(image, self._max_side),
+                prepare(overlay(image, floor.extraction), self._max_side),
+                floor.extraction,
+                about,
+                hint,
+            )
+        except ModelError as exc:
+            logger.warning("%s could not be checked: %s", floor.name, exc)
+            return floor
+        extraction, refused = revise(floor.extraction, revision, ink)
+        logger.info("%s: %s Refused: %s", floor.name, revision.notes, refused or "nothing")
+        return floor.model_copy(update={"extraction": extraction})
 
     def from_photos(self, photos: list[Image.Image], progress: Progress) -> BuildingRead:
         names = [f"Photo {i + 1}" for i in range(len(photos))]
-        reads = self._read_floors(photos, names, progress)
-        order = sorted(
-            range(len(reads)), key=lambda i: (_named_level(reads[i][0].floor.name, i), i)
-        )
+        images = [self._shown(photo) for photo in photos]
+        reads = self._read_floors(images, names, progress)
+        order = sorted(range(len(reads)), key=lambda i: (_named_level(reads[i].floor.name, i), i))
         floors = [
             FloorAnswer(
-                name=reads[i][0].floor.name,
-                roof=is_roof(reads[i][0].floor.name),
-                image_scale=reads[i][1],
-                extraction=reads[i][0].answer,
-                furniture=reads[i][0].furniture,
+                name=reads[i].floor.name,
+                roof=is_roof(reads[i].floor.name),
+                image_scale=images[i].width / photos[i].width,
+                extraction=reads[i].answer,
+                furniture=reads[i].furniture,
             )
             for i in order
         ]
@@ -131,17 +234,24 @@ class BuildingReader:
         return replace(self._build(answers, progress), photo_order=tuple(order))
 
     def _read_floors(
-        self, images: list[Image.Image], names: list[str], progress: Progress
-    ) -> list[tuple[FloorRead, float]]:
+        self,
+        images: list[Image.Image],
+        names: list[str],
+        progress: Progress,
+        more: str = "",
+        furnished: list[bool] | None = None,
+    ) -> list[FloorRead]:
         progress.plan([*names, STACKING])
 
-        def read(index: int) -> tuple[FloorRead, float]:
+        def read(index: int) -> FloorRead:
             progress.start(names[index])
-            seen = prepare(images[index], self._max_side)
-            hint = f"It is one floor of a building: {names[index]}."
-            result = self._service.read_floor(seen, hint)
+            result = self._service.read_floor(
+                prepare(images[index], self._max_side),
+                _hint(names[index]) + more,
+                furnished[index] if furnished else True,
+            )
             progress.finish(names[index])
-            return result, seen.width / images[index].width
+            return result
 
         with ThreadPoolExecutor(max_workers=FLOOR_WORKERS) as pool:
             return list(pool.map(read, range(len(images))))
@@ -153,17 +263,60 @@ class BuildingReader:
         return BuildingRead(response, answers)
 
 
+def _hint(name: str) -> str:
+    return f"It is one floor of a building: {name}."
+
+
+def _schedule_hint(details: BuildingDetails | None) -> str:
+    if details is None or not details.schedule:
+        return ""
+    listed = ", ".join(f"{o.tag} {o.size}" for o in details.schedule)
+    return f" Its schedule of openings lists these tags and sizes: {listed}."
+
+
+def _doubts(answers: BuildingAnswers) -> list[list[str]]:
+    return doubts(
+        [floor.extraction for floor in answers.floors],
+        [floor.name for floor in answers.floors],
+        [scale for scale, _ in _scales(answers)],
+        opening_sizes(answers.details) if answers.details else {},
+        rebuild(answers),
+    )
+
+
+def _accepted(answers: BuildingAnswers, index: int, floor: FloorAnswer) -> BuildingAnswers:
+    """The answers with one floor replaced, unless no building can be made of them then."""
+    floors = [floor if i == index else f for i, f in enumerate(answers.floors)]
+    changed = answers.model_copy(update={"floors": floors})
+    try:
+        rebuild(changed)
+    except PlanRejectedError as exc:
+        logger.warning("Corrections to %s were dropped: %s", floor.name, exc)
+        return answers
+    return changed
+
+
 def rebuild(answers: BuildingAnswers) -> PlanResponse:
     """The building from the model's answers, with the current pipeline."""
-    shared = shared_scale(answers.floors) if answers.source == BuildingSource.SHEET else None
-    floors = [_floor(answer, shared) for answer in answers.floors]
-    sheet = answers.sheet
+    details, sheet = answers.details, answers.sheet
+    sizes = opening_sizes(details) if details else {}
+    floors, slab = [], sheet.slab if sheet else None
+    for index, (answer, (scale, warnings)) in enumerate(
+        zip(answers.floors, _scale_choices(answers), strict=True)
+    ):
+        floor, found = _floor(answer, scale, sizes)
+        ceiling, above = storey_heights(details, index) if details else (None, None)
+        if ceiling:
+            floor = floor.model_copy(update={"height": ceiling})
+        slab = slab or above
+        floors.append((floor, warnings + found))
     return stack(
         floors,
         [answer.roof for answer in answers.floors],
         sheet.floor_to_floor if sheet else None,
-        sheet.slab if sheet else None,
+        slab,
         fit_scale=answers.source == BuildingSource.PHOTOS,
+        roof_pitch=details.roof_pitch if details else None,
     )
 
 
@@ -180,29 +333,48 @@ def shared_scale(floors: list[FloorAnswer]) -> Scale | None:
     return scale_from_sizes(pooled, " across every floor on the sheet")
 
 
-def _floor(answer: FloorAnswer, shared: Scale | None) -> tuple[FloorSpec, list[str]]:
-    """One floor in metres, at the sheet's shared scale unless its own dimensions clearly show it
-    was drawn at another."""
-    given, warnings = None, []
-    if shared is not None:
+def _scales(answers: BuildingAnswers) -> list[Scale]:
+    """Metres per pixel of each floor's drawing."""
+    return [
+        scale or drawing_scale(answer.extraction, answer.furniture)
+        for answer, (scale, _) in zip(answers.floors, _scale_choices(answers), strict=True)
+    ]
+
+
+def _scale_choices(answers: BuildingAnswers) -> list[tuple[Scale | None, list[str]]]:
+    """For each floor, the sheet's shared scale, or None with a warning if its own dimensions
+    clearly show that it was drawn at another."""
+    shared = shared_scale(answers.floors) if answers.source == BuildingSource.SHEET else None
+    if shared is None:
+        return [(None, []) for _ in answers.floors]
+    choices = []
+    for answer in answers.floors:
         metres = shared[0] / answer.image_scale
         own = estimate_scale(size_samples(answer.extraction)[0])
-        if (
-            own
-            and own.used >= OWN_SCALE_LINES
-            and abs(own.metres_per_unit / metres - 1) > OWN_SCALE_GAP
-        ):
-            warnings.append("its dimensions show a different scale from the rest of the sheet.")
+        differs = own and abs(own.metres_per_unit / metres - 1) > OWN_SCALE_GAP
+        if differs and own.used >= OWN_SCALE_LINES:
+            note = "its dimensions show a different scale from the rest of the sheet."
+            choices.append((None, [note]))
         else:
-            given = (metres, shared[1])
+            choices.append(((metres, shared[1]), []))
+    return choices
 
-    floor, report = prepare_floor(to_floor(answer.extraction, given, answer.furniture))
-    if report.errors and given is not None:
-        own_scale = drawing_scale(answer.extraction, answer.furniture)
-        floor, report = prepare_floor(to_floor(answer.extraction, own_scale, answer.furniture))
+
+def _floor(
+    answer: FloorAnswer, scale: Scale | None, sizes: dict[str, tuple[float, float]]
+) -> tuple[FloorSpec, list[str]]:
+    """One floor in metres, at the given scale or else, or if that fails, at its own."""
+
+    def prepared(given: Scale | None):
+        floor = to_floor(answer.extraction, given, answer.furniture)
+        return prepare_floor(with_scheduled_sizes(floor, answer.extraction, sizes))
+
+    floor, report = prepared(scale)
+    if report.errors and scale is not None:
+        floor, report = prepared(None)
     if report.errors:
         raise PlanRejectedError(report.errors)
-    return floor.model_copy(update={"name": answer.name}), warnings + report.warnings
+    return floor.model_copy(update={"name": answer.name}), report.warnings
 
 
 def stack(
@@ -211,6 +383,7 @@ def stack(
     floor_to_floor: float | None = None,
     slab: float | None = None,
     fit_scale: bool = False,
+    roof_pitch: float | None = None,
 ) -> PlanResponse:
     """Puts the floors, lowest first, one above the other."""
     slab = slab or DEFAULT_SLAB
@@ -237,7 +410,9 @@ def stack(
             )
         )
         elevation += floor_to_floor or floor.height + slab
-    return assemble(BuildingSpec(kind=BuildingKind.BUILDING, levels=levels), warnings)
+    levels = clear_stairways(cohere(levels))
+    spec = BuildingSpec(kind=BuildingKind.BUILDING, levels=levels, roof_pitch=roof_pitch)
+    return assemble(spec, warnings)
 
 
 def _placement_notes(name: str, fit: Alignment) -> list[str]:

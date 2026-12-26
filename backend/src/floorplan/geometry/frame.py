@@ -65,7 +65,12 @@ def map_floor(floor: FloorSpec, move: Callable[[Point], Point], lengths: float =
         for w in floor.walls
     ]
     openings = [
-        o.model_copy(update={"position": move(o.position), "width": size(o.width)})
+        o.model_copy(
+            update={
+                "position": move(o.position),
+                "width": size(o.width) if o.height is None else o.width,
+            }
+        )
         for o in floor.openings
     ]
     stairs = [
@@ -102,6 +107,10 @@ def map_floor(floor: FloorSpec, move: Callable[[Point], Point], lengths: float =
             "stairs": stairs,
             "columns": columns,
             "fixtures": [_map_fixture(f, move, lengths) for f in floor.fixtures],
+            "voids": [[move(p) for p in void] for void in floor.voids],
+            "roofs": [
+                r.model_copy(update={"outline": [move(p) for p in r.outline]}) for r in floor.roofs
+            ],
         }
     )
 

@@ -15,13 +15,19 @@ Walls:
 - Corners must meet: where two walls join, use the same point for both.
 - kind: exterior (the building's outer walls), interior, partition (thin walls), low (half-height
   walls, sills, planters) or parapet. Give each wall's drawn thickness in pixels if you can.
-- Dashed lines (roof outlines, beams, overhead projections) and furniture are not walls. Areas
-  that are open to each other with no wall drawn between them get no wall.
+- Dashed lines (roof outlines, sunshades over windows, beams, overhead projections), door leaves
+  and their swing arcs, dimension lines, section lines and furniture are not walls. Areas that are
+  open to each other with no wall drawn between them get no wall.
 - Ids w1, w2, ...
 
 Openings:
 - Every door, sliding door, window and plain opening (a gap or archway with no door), ids
   o1, o2, ... Give the wall it is in, its centre point on that wall and its clear width.
+- Architects print a small boxed tag by each opening: D or ED for doors, FD for french or folding
+  doors (sliding_door), W, KW and V (ventilator) for windows, O for plain openings. Read every tag
+  and give it. A tag outside the wall belongs to the opening nearest to it. Go round every room
+  and use the tags to make sure that none is missed; an opening whose lines are dashed is still
+  an opening.
 
 Rooms:
 - One entry per room or space, including corridors, passages, stair halls, toilets, stores and
@@ -33,6 +39,7 @@ Rooms:
 - outdoor is true for porches, sit-outs, verandahs, terraces and open balconies.
 - name: the label printed on the plan; if unlabelled, name it by its use (Toilet, Store, Hall).
 - size: the room's printed size if there is one (e.g. 14'0"X10'0" or 3.0 x 4.2), else null.
+- steps_down: for a room reached by going down a few steps within this floor, their number.
 - Open-plan spaces with no wall between them (living and dining, a hall and its passage) are
   separate rooms, each with its own label point and traced polygon; neighbouring polygons share
   their common edge.
@@ -50,6 +57,14 @@ Stairs and columns:
   between flights.
 - direction is "up" for a stair that climbs from this floor (often marked UP) and "down" for one
   arriving from the floor below (often marked DN, drawn with a break line).
+- Steps may be numbered, and the numbers run on from floor to floor: use them to count the risers of
+  each flight. One flight can be drawn up to where the plan is cut, with the rest dashed or left to
+  the floor above; still give the whole stair as far as you can tell it.
+- When an up and a down stair share one staircase, give both, each with all its own flights.
+- voids: areas without a floor, open to the storey below, such as the inside of a stair's turn
+  behind a railing, a double-height space, or a rectangle crossed by its diagonals.
+- roofs: pitched roofs seen on the plan, usually hatched, with a line at every hip and ridge. Give
+  each one once, by its outer outline.
 - Free-standing columns (small filled squares or circles) go in columns with their size.
 
 Also give the floor's name (e.g. "Ground floor"), its floor-to-ceiling height in metres (3.0 if
@@ -168,11 +183,61 @@ level, sections, elevations, a site plan, schedules and a title block. List ever
 - box: the drawing's extent in PIXELS of the image you are given (origin top-left, +y down), from
   left to right and top to bottom. Include its dimension lines and title; keep neighbouring
   drawings out.
+- furnished: for floor plans, whether furniture, fittings or cars are drawn in the rooms.
 - rotation: how many degrees clockwise the drawing must be turned for its title and labels to read
   upright: 0, 90, 180 or 270. Drawings on one sheet are often turned 90 degrees.
 
 From the sections, elevations or notes, give the floor-to-floor height and slab thickness in
 metres if they are printed, else null. Notes: anything that affects how the floors stack.
+"""
+
+DETAIL_INSTRUCTIONS = """\
+You look at the sections, elevations and schedules of a house, cut from one architectural sheet, and
+report what they say about the whole building. Its floor plans are read separately.
+
+- Sizes on such sheets are often in centimetres or millimetres without a unit. Give every height in
+  metres.
+- storeys: from the section, each storey's height from floor to ceiling and the slab above it. A
+  storey's height is printed along a line that ends at its floor and at its ceiling; check that the
+  parts add up to the totals printed beside them. Level 0 is the ground floor. A stair room on the
+  terrace is a storey too, on the level of the terrace.
+- plinth: how far the ground floor lies above the ground outside. If only the height from the ground
+  to the first ceiling is printed, subtract the ground floor's ceiling height.
+- schedule: every row of the schedule of openings or of doors and windows, tag and size as printed.
+- Leave out what you can't read or work out; never guess.
+"""
+
+REVIEW_INSTRUCTIONS = """\
+You check a reading of an architectural floor plan against the drawing and correct it. You get the
+drawing, then the same drawing paled with the reading drawn over it: walls in red with their ids,
+openings as blue circles with id and tag, stairs in green from the bottom to a dot at the top, voids
+in purple, and room names in brown. You also get the reading itself and a list of doubts.
+
+Go over the drawing wall by wall and room by room, and look for:
+- walls that are missing, that run where none is drawn, or that end short of the wall they meet;
+- doors, windows and openings that are missing, doubled, of the wrong type, off their place, or
+  without the tag printed by them. Every tag printed on the drawing should be in the reading;
+- rooms with a wrong name, type or outline, or missing;
+- stairs, voids and roofs that differ from the drawing.
+
+Answer with corrections only, in pixels of the drawing. To correct something, give it whole under
+its present id; to add something, use a new id; to delete it, put its id in removed. Leave out
+whatever is right already: an empty answer means that the reading is good. The doubts come from a
+program and can be mistaken; the drawing decides.
+
+"""
+
+REVIEW_INSTRUCTIONS += f"The reading was made with these instructions:\n\n{EXTRACT_INSTRUCTIONS}"
+
+REVIEW_TEMPLATE = """\
+{hint}
+The drawing is {width} x {height} pixels.
+
+The reading:
+{reading}
+
+Doubts:
+{doubts}
 """
 
 EDIT_INSTRUCTIONS = """\

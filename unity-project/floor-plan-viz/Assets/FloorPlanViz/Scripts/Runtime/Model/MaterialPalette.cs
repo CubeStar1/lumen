@@ -29,6 +29,7 @@ namespace FloorPlanViz.Model
         [SerializeField] Material frame;
         [SerializeField] Material glass;
         [SerializeField] Material roof;
+        [SerializeField] Material roofTile;
         [SerializeField] Material baseBoard;
         [SerializeField] Material shadowCatcher;
         [SerializeField] Material stair;
@@ -51,6 +52,7 @@ namespace FloorPlanViz.Model
         public Material Frame => frame;
         public Material Glass => glass;
         public Material Roof => roof;
+        public Material RoofTile => roofTile ? roofTile : roof;
         public Material BaseBoard => baseBoard;
         public Material ShadowCatcher => shadowCatcher;
         public Material Stair => stair ? stair : interiorWall;

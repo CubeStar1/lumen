@@ -8,6 +8,7 @@ from openai.lib._pydantic import to_strict_json_schema
 from openai.types.responses import FunctionToolParam, ResponseInputContentParam
 from pydantic import BaseModel
 
+from floorplan.details import BuildingDetails
 from floorplan.errors import ModelError
 from floorplan.extraction import FloorExtraction
 from floorplan.furniture.extract import FixtureExtraction
@@ -15,14 +16,18 @@ from floorplan.furniture.furnish import FurnishPlan, RoomBrief
 from floorplan.imaging import PreparedImage
 from floorplan.llm.dialogue import ModelReply, ToolCall, ToolSpec
 from floorplan.llm.prompts import (
+    DETAIL_INSTRUCTIONS,
     EDIT_INSTRUCTIONS,
     EXTRACT_INSTRUCTIONS,
     FIXTURE_INSTRUCTIONS,
     FURNISH_INSTRUCTIONS,
     REPAIR_TEMPLATE,
+    REVIEW_INSTRUCTIONS,
+    REVIEW_TEMPLATE,
     SHEET_INSTRUCTIONS,
 )
 from floorplan.models import FloorSpec
+from floorplan.review import FloorRevision
 from floorplan.sheet import SheetReading
 
 
@@ -77,6 +82,39 @@ class OpenAIPlanModel:
             {"type": "input_image", "image_url": image.url, "detail": "high"},
         ]
         return self._parse(SHEET_INSTRUCTIONS, content, None, SheetReading)
+
+    def read_details(self, drawings: list[tuple[str, PreparedImage]]) -> BuildingDetails:
+        content: list[ResponseInputContentParam] = [
+            {"type": "input_text", "text": "Report what these drawings say about the building."}
+        ]
+        for title, image in drawings:
+            content += [
+                {"type": "input_text", "text": title},
+                {"type": "input_image", "image_url": image.url, "detail": "high"},
+            ]
+        return self._parse(DETAIL_INSTRUCTIONS, content, None, BuildingDetails)
+
+    def review(
+        self,
+        drawing: PreparedImage,
+        overlay: PreparedImage,
+        reading: FloorExtraction,
+        doubts: list[str],
+        hint: str,
+    ) -> FloorRevision:
+        text = REVIEW_TEMPLATE.format(
+            hint=hint,
+            width=drawing.width,
+            height=drawing.height,
+            reading=reading.model_dump_json(),
+            doubts="\n".join(f"- {d}" for d in doubts) or "- none",
+        )
+        content: list[ResponseInputContentParam] = [
+            {"type": "input_text", "text": text},
+            {"type": "input_image", "image_url": drawing.url, "detail": "high"},
+            {"type": "input_image", "image_url": overlay.url, "detail": "high"},
+        ]
+        return self._parse(REVIEW_INSTRUCTIONS, content, None, FloorRevision)
 
     def edit(
         self, floor: FloorSpec, instruction: str, feedback: Feedback | None = None

@@ -25,7 +25,7 @@ namespace FloorPlanViz.Model
 
     sealed class ModelParts
     {
-        public GameObject Roof;
+        public GameObject[] Roofs;
         public Transform[] Levels;
         public GameObject[] Furniture;
         public GameObject[] Interiors;
@@ -49,6 +49,7 @@ namespace FloorPlanViz.Model
         bool exploded;
         int visibleLevels;
         bool roofWanted;
+        bool isOccupied;
         bool isAnnotated;
         bool isLidded;
 
@@ -138,10 +139,12 @@ namespace FloorPlanViz.Model
         /// </summary>
         public void SetOccupant(Transform viewer)
         {
+            isOccupied = viewer != null;
+            Apply();
             foreach (var interior in parts.Interiors)
-                interior.SetActive(viewer != null);
+                interior.SetActive(isOccupied);
             parts.Doors.Viewer = viewer;
-            parts.Light.Setting = viewer != null ? LightSetting.Interior : LightSetting.Dollhouse;
+            parts.Light.Setting = isOccupied ? LightSetting.Interior : LightSetting.Dollhouse;
         }
 
         /// <summary>Longest side of the footprint, in metres.</summary>
@@ -175,7 +178,7 @@ namespace FloorPlanViz.Model
             return (level, (indoor.Count > 0 ? indoor : level.Rooms).OrderByDescending(r => r.Area).First());
         }
 
-        /// <summary>The roof shows only while every level is visible.</summary>
+        /// <summary>The roofs show only while every level is visible, and always to someone standing in the model.</summary>
         public bool RoofVisible
         {
             get => roofWanted;
@@ -265,7 +268,8 @@ namespace FloorPlanViz.Model
                 group.Root.localPosition = Vector3.up * (group.Elevation + lift + (labelHeight ?? group.DefaultHeight));
                 group.Root.gameObject.SetActive(shown && (!isAnnotated || i == visibleLevels - 1));
             }
-            parts.Roof.SetActive(roofWanted && visibleLevels == Levels.Count);
+            foreach (var roof in parts.Roofs)
+                roof.SetActive((roofWanted || isOccupied) && visibleLevels == Levels.Count);
             parts.Light.SetLevelHeights(heights);
         }
 

@@ -27,6 +27,7 @@ from floorplan.models import (
     OpeningSpec,
     OpeningType,
     Point,
+    RoofSpec,
     RoomSpec,
     RoomType,
     StairDirection,
@@ -54,6 +55,9 @@ class PixelOpening(BaseModel):
     wall: str = Field(description="Id of the wall the opening is in.")
     position: Point = Field(description="Centre of the opening, on its wall.")
     width: float = Field(description="Clear width in pixels.")
+    tag: str | None = Field(
+        default=None, description="The tag printed by it, such as D1, W5 or V2, else null."
+    )
 
 
 class PixelRoom(BaseModel):
@@ -65,6 +69,10 @@ class PixelRoom(BaseModel):
     size: str | None = Field(description="The room's printed size, e.g. 14'0\"X10'0\", else null.")
     polygon: list[Point] | None = Field(
         description="Outline for outdoor areas and open-plan rooms; null for walled-in rooms."
+    )
+    steps_down: int | None = Field(
+        default=None,
+        description="How many steps its floor lies below this level's main floor, else null.",
     )
 
 
@@ -92,6 +100,19 @@ class PixelColumn(BaseModel):
     size: float = Field(description="Width in pixels.")
 
 
+class PixelRoof(BaseModel):
+    """A pitched roof seen from above."""
+
+    outline: list[Point] = Field(description="Its corners in order.")
+    eaves: list[bool] = Field(
+        description="For the side from each corner to the next: true for a free, low edge, false "
+        "where the roof ends against a wall or at a high edge."
+    )
+    storeys_down: int = Field(
+        description="0 if it covers the storey right below this plan, 1 for the one below that."
+    )
+
+
 class PixelDimension(BaseModel):
     text: str = Field(description="The dimension exactly as printed, e.g. 15'-3\" or 350.")
     start: Point = Field(description="Where the dimension line starts (its tick or arrow).")
@@ -108,6 +129,13 @@ class FloorExtraction(BaseModel):
     stairs: list[PixelStair]
     columns: list[PixelColumn]
     dimensions: list[PixelDimension]
+    voids: list[list[Point]] = Field(
+        default_factory=list,
+        description="Outlines of areas with no floor, open to the storey below, without stairs.",
+    )
+    roofs: list[PixelRoof] = Field(
+        default_factory=list, description="Pitched roofs drawn on this plan, usually hatched."
+    )
     notes: str = Field(description="Anything uncertain about the drawing.")
 
 
@@ -140,6 +168,7 @@ def to_floor(
                 outdoor=r.outdoor,
                 label=p(r.label),
                 polygon=[p(q) for q in r.polygon or []],
+                steps_down=r.steps_down,
             )
             for r in extraction.rooms
         ],
@@ -186,6 +215,12 @@ def to_floor(
             ColumnSpec(position=p(c.position), size=metres(c.size)) for c in extraction.columns
         ],
         fixtures=to_fixtures(furniture, scale) if furniture else [],
+        voids=[[p(q) for q in void] for void in extraction.voids if len(void) >= 3],
+        roofs=[
+            RoofSpec(outline=[p(q) for q in r.outline], eaves=r.eaves, storeys_down=r.storeys_down)
+            for r in extraction.roofs
+            if len(r.outline) >= 3 and len(r.outline) == len(r.eaves)
+        ],
         notes=f"{extraction.notes} {note}".strip(),
     )
 

@@ -131,6 +131,57 @@ namespace FloorPlanViz.Geometry
                 AddSide(ring[i], ring[(i + 1) % ring.Count], bottom, top);
         }
 
+        /// <summary>A prism on four corners whose underside slopes from its first edge to the opposite one.</summary>
+        public void AddWedge(IReadOnlyList<Vector2> corners, float bottom, float bottomBack, float top)
+        {
+            var bottoms = new[] { bottom, bottom, bottomBack, bottomBack };
+            Vector3 At(int i, float height) => new(corners[i % 4].x, height, corners[i % 4].y);
+
+            AddPolygon(corners, top, faceUp: true);
+            for (var i = 0; i < 4; i++)
+                AddQuad(At(i, top), At(i + 1, top), At(i + 1, bottoms[(i + 1) % 4]), At(i, bottoms[i]));
+            AddQuad(At(0, bottom), At(1, bottom), At(2, bottomBack), At(3, bottomBack));
+        }
+
+        /// <summary>A sloping polygon whose corners run counter-clockwise from above, its texture laid up the slope.</summary>
+        public void AddSlope(IReadOnlyList<Vector3> corners, bool faceUp)
+        {
+            var normal = Vector3.zero;
+            for (var i = 0; i < corners.Count; i++)
+                normal -= Vector3.Cross(corners[i], corners[(i + 1) % corners.Count]);
+            normal = normal.sqrMagnitude < 1e-10f ? Vector3.up : normal.normalized;
+            var across = Vector3.Cross(Vector3.up, normal);
+            across = across.sqrMagnitude < 1e-8f ? Vector3.right : across.normalized;
+            var upSlope = Vector3.Cross(normal, across);
+
+            var plan = new List<Vector2>(corners.Count);
+            foreach (var corner in corners)
+                plan.Add(new Vector2(corner.x, corner.z));
+            var indices = PolygonTriangulator.Triangulate(plan);
+            var start = vertices.Count;
+            foreach (var corner in corners)
+                AddVertex(corner, faceUp ? normal : -normal, new Vector2(Vector3.Dot(corner, across), Vector3.Dot(corner, upSlope)));
+            for (var i = 0; i < indices.Count; i += 3)
+            {
+                var (second, third) = faceUp ? (indices[i + 2], indices[i + 1]) : (indices[i + 1], indices[i + 2]);
+                triangles.AddRange(new[] { start + indices[i], start + second, start + third });
+            }
+        }
+
+        /// <summary>A flat quad given clockwise as seen from its visible side, its second edge running down.</summary>
+        public void AddQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            var normal = Vector3.Cross(b - a, c - a).normalized;
+            if (normal == Vector3.zero)
+                return;
+            var across = (b - a).normalized;
+            var up = Vector3.Cross(across, normal);
+            var start = vertices.Count;
+            foreach (var corner in new[] { a, b, c, d })
+                AddVertex(corner, normal, new Vector2(Vector3.Dot(corner, across), Vector3.Dot(corner, up)));
+            triangles.AddRange(new[] { start, start + 1, start + 2, start, start + 2, start + 3 });
+        }
+
         /// <summary>A bar of square section from <paramref name="a"/> to <paramref name="b"/>.</summary>
         public void AddBar(Vector3 a, Vector3 b, float size)
         {

@@ -45,6 +45,21 @@ namespace FloorPlanViz.Editor
             return ((margin < 0.07f ? paper : colour) * (1f + grain)).WithOpaque();
         }
 
+        /// <summary>Clay roof tiles in overlapping courses, each a shallow barrel, from the eaves up.</summary>
+        public static Color RoofTiles(int x, int y, int size)
+        {
+            const int columns = 6;
+            const int courses = 4;
+            var (u, v) = ((x + 0.5f) / size, (y + 0.5f) / size);
+            var (column, course) = (Mathf.FloorToInt(u * columns), Mathf.FloorToInt(v * courses));
+            var (across, up) = (u * columns - column, v * courses - course);
+            var clay = Color.Lerp(Theme(0x9C4F36), Theme(0xBF6E4C), Hash(column + 11, course + 5));
+            var barrel = 0.62f + 0.38f * Mathf.Sin(across * Mathf.PI);
+            var overlap = Mathf.Lerp(0.55f, 1f, Mathf.Clamp01((1f - up) / 0.14f));
+            var grain = 1f + (Noise(u, v, 90f, 90f, 7) - 0.5f) * 0.18f;
+            return (clay * (barrel * overlap * grain)).WithOpaque();
+        }
+
         static Color Theme(uint rgb) => UI.Theme.Hex(rgb);
 
         /// <summary>A white rounded square with anti-aliased corners, for 9-slicing.</summary>

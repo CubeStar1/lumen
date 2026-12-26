@@ -4,7 +4,8 @@ import pytest
 from factories import plan, rect
 
 from floorplan.geometry.build import build_building
-from floorplan.geometry.stairs import Storey, build_stair, building_stairs, footprint
+from floorplan.geometry.stairs import build_stair, footprint
+from floorplan.geometry.stairwells import Storey, building_stairs
 from floorplan.models import (
     BuildingKind,
     BuildingSpec,

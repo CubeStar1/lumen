@@ -65,14 +65,22 @@ namespace FloorPlanViz.UI
             return $"Sun from {Clock(start)} to {Clock(end)}";
         }
 
-        /// <summary>The home at one moment.</summary>
-        public static string Now(SunReport report, SunPoint now)
+        /// <summary>The same in as few words as will do: "From 12:50 pm".</summary>
+        public static string Short(RoomSun room, SunReport report)
+        {
+            var words = When(room, report);
+            var from = words.IndexOf(", ", StringComparison.Ordinal);
+            return room.Spans.Count != 1 || from < 0 ? words.Replace("Sun on and off, ", "") : char.ToUpperInvariant(words[from + 2]) + words[(from + 3)..];
+        }
+
+        /// <summary>The home at one moment, and where the sun is.</summary>
+        public static (string headline, string detail) Now(SunReport report, SunPoint now)
         {
             if (now.Altitude <= 0f)
-                return now.Minute < Noon ? $"<b>The sun isn't up yet.</b> It rises at {Clock(report.Sunrise)}." : $"<b>The sun has set.</b> It went down at {Clock(report.Sunset)}.";
+                return now.Minute < Noon ? ("The sun isn't up yet", $"It rises at {Clock(report.Sunrise)}.") : ("The sun has set", $"It went down at {Clock(report.Sunset)}.");
             var count = report.Rooms.Count(r => r.IsSunlit(now.Minute));
-            var rooms = count == 0 ? "No room is in the sun now." : count == 1 ? "1 room is in the sun now." : $"{count} rooms are in the sun now.";
-            return $"<b>{rooms}</b> The sun is in the {Bearing.Name(now.Azimuth).ToLowerInvariant()}, {Mathf.RoundToInt(now.Altitude)}° up.";
+            var rooms = count == 0 ? "No room is in the sun" : count == 1 ? "1 room is in the sun" : $"{count} rooms are in the sun";
+            return (rooms, $"Sun in the {Bearing.Name(now.Azimuth).ToLowerInvariant()}, {Mathf.RoundToInt(now.Altitude)}° up.");
         }
 
         /// <summary>A room's year in a few words.</summary>

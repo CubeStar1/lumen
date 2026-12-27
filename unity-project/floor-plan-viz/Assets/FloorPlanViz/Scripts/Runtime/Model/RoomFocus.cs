@@ -146,6 +146,13 @@ namespace FloorPlanViz.Model
             Shader.SetGlobalVector(FocusId, new Vector4(isOn ? 1f : 0f, Mathf.SmoothStep(0f, 1f, blend), 0f, 0f));
         }
 
+        /// <summary>Takes the shaders back from another model that was up meanwhile.</summary>
+        void OnEnable()
+        {
+            if (map != null)
+                Apply();
+        }
+
         void OnDisable() => Shader.SetGlobalVector(FocusId, Vector4.zero);
 
         void OnDestroy() => Destroy(map);

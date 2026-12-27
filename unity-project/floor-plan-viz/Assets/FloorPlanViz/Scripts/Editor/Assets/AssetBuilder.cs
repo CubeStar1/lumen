@@ -48,7 +48,7 @@ namespace FloorPlanViz.Editor
             Spinner = LoadOr("Spinner", () => TextureFactory.Sprite("Spinner", 128, (x, y, s) => SpinnerRing(x, y, s, 12f))),
             Font = FontFactory.Text(),
             IconFont = FontFactory.Icons(),
-            BrandFont = FontFactory.Brand(),
+            BrandFont = FontFactory.Brand(FontFactory.Text()),
         };
 
         public static MaterialPalette Palette()

@@ -23,6 +23,22 @@ namespace FloorPlanViz.UI
             _ => Icons.Error,
         };
 
+        /// <summary>What places with a verdict are listed under.</summary>
+        public static string Title(VastuRating rating) => rating switch
+        {
+            VastuRating.Good => "Favourable",
+            VastuRating.Fair => "Acceptable",
+            _ => "To look at",
+        };
+
+        /// <summary>The order verdicts are listed in, from those that ask for something to be done.</summary>
+        public static int Urgency(VastuRating rating) => rating switch
+        {
+            VastuRating.Poor => 0,
+            VastuRating.Fair => 1,
+            _ => 2,
+        };
+
         /// <summary>The home in a few words.</summary>
         public static string Headline(VastuReport report) =>
             report.Findings.Count == 0 ? "Nothing to check"
@@ -53,7 +69,7 @@ namespace FloorPlanViz.UI
             return $"{subject} faces {Bearing.Name(bearing).ToLowerInvariant()} · {Mathf.RoundToInt(bearing) % 360}°";
         }
 
-        /// <summary>One line for the list: "South-west · better in the west".</summary>
+        /// <summary>One line about a place: "South-west · better in the west".</summary>
         public static string Line(VastuFinding finding)
         {
             var place = finding.Room == null ? $"Opens {finding.ZoneName}" : Capital(finding.ZoneName);

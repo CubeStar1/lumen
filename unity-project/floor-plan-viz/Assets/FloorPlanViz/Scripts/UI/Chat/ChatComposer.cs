@@ -19,13 +19,12 @@ namespace FloorPlanViz.UI
         [SerializeField] Button sendButton;
         [SerializeField] Image sendDisc;
         [SerializeField] TMP_Text sendIcon;
-        [SerializeField] TMP_Text subjectIcon;
-        [SerializeField] TMP_Text subjectText;
-        [SerializeField] Button clearSubjectButton;
         [SerializeField] Color idleDisc;
         [SerializeField] Color stopDisc;
 
         bool isWorking;
+        bool hasMessages;
+        string prompt;
 
         public event Action<string> Sent;
         public event Action StopRequested;
@@ -33,8 +32,15 @@ namespace FloorPlanViz.UI
         /// <summary>The box has been tapped, to write in.</summary>
         public event Action Focused;
 
-        /// <summary>The message shouldn't be about the room that was picked after all.</summary>
-        public event Action SubjectCleared;
+        /// <summary>What the empty box says, or null to go by how far the conversation is.</summary>
+        public string Prompt
+        {
+            set
+            {
+                prompt = value;
+                Refresh();
+            }
+        }
 
         string Message => field.text.Trim();
 
@@ -51,23 +57,13 @@ namespace FloorPlanViz.UI
                 else
                     Send();
             });
-            clearSubjectButton.onClick.AddListener(() => SubjectCleared?.Invoke());
             Refresh();
         }
 
-        public void SetState(bool working, bool hasMessages)
+        public void SetState(bool working, bool isUnderWay)
         {
-            isWorking = working;
-            placeholder.text = hasMessages ? NextPrompt : FirstPrompt;
+            (isWorking, hasMessages) = (working, isUnderWay);
             Refresh();
-        }
-
-        /// <summary>Says what the message will be about: a room, which can be let go of, or everything on show.</summary>
-        public void SetSubject(string icon, string name, bool isRoom)
-        {
-            subjectIcon.text = icon;
-            subjectText.text = name;
-            clearSubjectButton.gameObject.SetActive(isRoom);
         }
 
         /// <summary>Puts words in the box, such as a message that didn't get through.</summary>
@@ -86,6 +82,7 @@ namespace FloorPlanViz.UI
         void Refresh()
         {
             var canSend = Message.Length > 0;
+            placeholder.text = prompt ?? (hasMessages ? NextPrompt : FirstPrompt);
             sendButton.interactable = isWorking || canSend;
             sendIcon.text = isWorking ? Icons.Stop : Icons.ArrowUpward;
             sendDisc.color = isWorking ? stopDisc : canSend ? Theme.Accent : idleDisc;

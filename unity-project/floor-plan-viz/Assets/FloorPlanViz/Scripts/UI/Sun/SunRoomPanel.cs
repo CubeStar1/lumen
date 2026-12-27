@@ -2,7 +2,6 @@ using System;
 using FloorPlanViz.Data;
 using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
@@ -12,9 +11,6 @@ namespace FloorPlanViz.UI
         const int June = 6;
         const int December = 12;
 
-        [SerializeField] Button backButton;
-        [SerializeField] TMP_Text iconText;
-        [SerializeField] TMP_Text nameText;
         [SerializeField] TMP_Text whenText;
         [SerializeField] SpanBar bar;
         [SerializeField] TMP_Text headlineText;
@@ -25,8 +21,6 @@ namespace FloorPlanViz.UI
         [SerializeField] YearBars year;
         [SerializeField] MomentumScroll scroll;
 
-        public event Action BackRequested;
-
         /// <summary>A typical day of this month is wanted.</summary>
         public event Action<int> MonthPicked;
 
@@ -35,18 +29,15 @@ namespace FloorPlanViz.UI
 
         void Awake()
         {
-            backButton.onClick.AddListener(() => BackRequested?.Invoke());
             december.Tapped += () => MonthPicked?.Invoke(December);
             june.Tapped += () => MonthPicked?.Invoke(June);
             year.Picked += month => MonthPicked?.Invoke(month);
         }
 
-        public void Show(RoomSun room, SunReport report, string icon, string name)
+        public void Show(RoomSun room, SunReport report)
         {
             var isNew = !IsVisible || Room?.Room != room.Room || Room.Level != room.Level;
             Room = room;
-            iconText.text = icon;
-            nameText.text = name;
             whenText.text = SunStyle.When(room, report);
             bar.Show(room, report);
             headlineText.text = SunStyle.Headline(room);

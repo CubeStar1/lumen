@@ -1,5 +1,5 @@
 using System;
-using System.Linq;
+using System.Collections.Generic;
 using FloorPlanViz.Data;
 using TMPro;
 using UnityEngine;
@@ -12,25 +12,18 @@ namespace FloorPlanViz.UI
     {
         const string Bedroom = "bedroom";
 
-        [SerializeField] Button backButton;
-        [SerializeField] Image iconBackground;
-        [SerializeField] TMP_Text iconText;
-        [SerializeField] TMP_Text nameText;
-        [SerializeField] TMP_Text zoneText;
+        [SerializeField] TMP_Text markText;
         [SerializeField] TMP_Text verdictText;
         [SerializeField] TMP_Text reasonText;
-        [SerializeField] GameObject closeCall;
+        [SerializeField] TMP_Text goodText;
+        [SerializeField] TMP_Text fairText;
+        [SerializeField] TMP_Text poorText;
         [SerializeField] TMP_Text closeCallText;
         [SerializeField] Button fixButton;
         [SerializeField] Button directionButton;
         [SerializeField] Button bedroomButton;
-        [SerializeField] TMP_Text placesTitle;
-        [SerializeField] PlaceChip chipTemplate;
         [SerializeField] MomentumScroll scroll;
 
-        RowPool<PlaceChip> chips;
-
-        public event Action BackRequested;
         public event Action FixRequested;
         public event Action DirectionRequested;
 
@@ -42,44 +35,38 @@ namespace FloorPlanViz.UI
 
         void Awake()
         {
-            backButton.onClick.AddListener(() => BackRequested?.Invoke());
             fixButton.onClick.AddListener(() => FixRequested?.Invoke());
             directionButton.onClick.AddListener(() => DirectionRequested?.Invoke());
             bedroomButton.onClick.AddListener(() => MainBedroomChosen?.Invoke());
         }
 
-        public void Show(VastuFinding finding, string icon, string name)
+        public void Show(VastuFinding finding)
         {
             Finding = finding;
-            var colour = VastuStyle.Colour(finding.Rating);
-            iconBackground.color = colour.WithAlpha(0.15f);
-            iconText.text = icon;
-            iconText.color = colour;
-            nameText.text = name;
-            zoneText.text = VastuStyle.Capital(finding.ZoneName) + (finding.Element == null ? "" : $" · {finding.Element}");
+            markText.text = VastuStyle.Icon(finding.Rating);
+            markText.color = VastuStyle.Colour(finding.Rating);
             verdictText.text = VastuStyle.Verdict(finding);
             reasonText.text = finding.Reason;
-            closeCall.SetActive(finding.CloseCall != null);
+            List(goodText, finding.Good);
+            List(fairText, finding.Fair);
+            List(poorText, finding.Poor);
+            closeCallText.gameObject.SetActive(finding.CloseCall != null);
             if (finding.CloseCall is { } near)
-                closeCallText.text = $"<b>A close call</b>\nOnly {near.Degrees}° from the {near.Name}, where it would be {Word(near.Rating)}. Check the direction before changing anything.";
+                closeCallText.text = $"It is only {near.Degrees}° from the {near.Name}, where it would be {Word(near.Rating)}. Check the direction before changing anything.";
             fixButton.gameObject.SetActive(finding.Rating == VastuRating.Poor);
             directionButton.gameObject.SetActive(finding.CloseCall != null);
             bedroomButton.gameObject.SetActive(finding.Subject == Bedroom);
-
-            placesTitle.text = finding.Room == null ? "Which way a main door suits" : $"Where a {finding.Subject} suits";
-            chips ??= new RowPool<PlaceChip>(chipTemplate);
-            var places = finding.Good.Select(p => (p, VastuRating.Good)).Concat(finding.Fair.Select(p => (p, VastuRating.Fair)))
-                .Concat(finding.Poor.Select(p => (p, VastuRating.Poor))).ToList();
-            chips.Show(places, (chip, place, _) => chip.Bind(place.p, place.Item2));
             SetVisible(true);
             scroll.JumpToTop();
         }
 
-        static string Word(VastuRating rating) => rating switch
+        /// <summary>Names the directions in a row, or leaves the row out.</summary>
+        static void List(TMP_Text text, IReadOnlyCollection<string> places)
         {
-            VastuRating.Good => "favourable",
-            VastuRating.Fair => "acceptable",
-            _ => "unfavourable",
-        };
+            text.transform.parent.gameObject.SetActive(places.Count > 0);
+            text.text = VastuStyle.Capital(string.Join(", ", places));
+        }
+
+        static string Word(VastuRating rating) => rating == VastuRating.Poor ? "unfavourable" : VastuStyle.Title(rating).ToLowerInvariant();
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using FloorPlanViz.UI;
@@ -13,7 +14,6 @@ namespace FloorPlanViz.Editor
     {
         const string Common = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·×²–—…’‘“”•°→";
 
-        const string Letters = " ?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
         public static TMP_FontAsset Text()
         {
@@ -26,7 +26,14 @@ namespace FloorPlanViz.Editor
             return regular;
         }
 
-        public static TMP_FontAsset Brand() => Create("InstrumentSerif-Regular", 128, 512, Letters);
+        /// <summary>Titles are set in it too, so whatever a plan is called in another script falls back to the text font.</summary>
+        public static TMP_FontAsset Brand(TMP_FontAsset fallback)
+        {
+            var brand = Create("InstrumentSerif-Regular", 128, 512, Common.Replace("²", "").Replace("→", ""));
+            brand.fallbackFontAssetTable = new List<TMP_FontAsset> { fallback };
+            EditorUtility.SetDirty(brand);
+            return brand;
+        }
 
         public static TMP_FontAsset Icons()
         {

@@ -222,7 +222,7 @@ namespace FloorPlanViz.Model
         /// <summary>
         /// Writes something else on the labels of the highest level in view, and leaves out rooms with nothing to say. Null puts the names back.
         /// </summary>
-        public void Annotate(Func<LevelGeometry, RoomData, string> words)
+        public void Annotate(Func<LevelGeometry, RoomData, RoomNote> words)
         {
             isAnnotated = words != null;
             for (var i = 0; i < Levels.Count; i++)

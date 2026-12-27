@@ -6,12 +6,20 @@ from factories import fixture, furnished, opening, plan, rect, wall
 from test_service import ScriptedModel
 
 from floorplan.assistant.agent import MAX_ROUNDS, Assistant
-from floorplan.assistant.chat import Chat, Message, MessageRequest, MessageState, Role, StepState
+from floorplan.assistant.chat import (
+    Chat,
+    Message,
+    MessageRequest,
+    MessageState,
+    Role,
+    RoomRef,
+    StepState,
+)
 from floorplan.assistant.conversation import Conversations
 from floorplan.assistant.digest import overview, room_view
 from floorplan.assistant.tools import tool_named
 from floorplan.assistant.workbench import ToolError, Workbench
-from floorplan.changes import compare
+from floorplan.changes import Change, ChangeKind, RoomChanges, compare
 from floorplan.errors import AssistantBusyError, ModelError
 from floorplan.geometry.reshape import move_wall
 from floorplan.llm.dialogue import ModelReply, ToolCall
@@ -289,6 +297,27 @@ def test_a_new_conversation_starts_with_a_clean_slate(store, two_rooms):
     chats.delete(plan_id, latest.id)
 
     assert [c.title for c in chats.chats(plan_id)] == ["First"]
+
+
+def test_a_conversation_is_listed_with_what_came_of_it():
+    kitchen = RoomRef(level=0, id="r2", name="Kitchen")
+    window = Change(kind=ChangeKind.ADDED, label="Window")
+    changes = [
+        RoomChanges(title="Kitchen", level=0, room="r2", items=[window, window]),
+        RoomChanges(title="Studio", level=0, room="r1", items=[window]),
+        RoomChanges(title="Whole plan", level=0, items=[window]),
+    ]
+    chat = Chat(
+        id="c1",
+        messages=[
+            Message(role=Role.USER, text="More light", room=kitchen),
+            Message(role=Role.ASSISTANT, changes=changes),
+            Message(role=Role.USER, text="Thanks"),
+        ],
+    )
+
+    assert (chat.question_count, chat.change_count) == (2, 4)
+    assert [room.name for room in chat.rooms] == ["Kitchen", "Studio"]
 
 
 def test_the_one_conversation_a_plan_used_to_have_is_kept(store, two_rooms, tmp_path):

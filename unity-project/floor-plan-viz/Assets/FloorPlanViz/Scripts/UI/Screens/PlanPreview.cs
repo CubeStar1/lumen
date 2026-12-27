@@ -55,9 +55,13 @@ namespace FloorPlanViz.UI
 
         public FloorPlanModel Model => stage.Model;
 
+        /// <summary>Whether it is moved in on a room.</summary>
+        public bool HasRoom { get; private set; }
+
         /// <summary>Moves in on a room, or back to the whole model when there is none.</summary>
         public void Bring(int level, RoomData room)
         {
+            HasRoom = room != null;
             stage.Camera.Drift = 0f;
             stage.ShowRoom(level, room);
         }
@@ -169,6 +173,7 @@ namespace FloorPlanViz.UI
             image.texture = stage.Preview;
             image.enabled = true;
             wanted = null;
+            HasRoom = false;
             Built?.Invoke();
         }
 

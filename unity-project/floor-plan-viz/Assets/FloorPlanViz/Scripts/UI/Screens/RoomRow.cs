@@ -1,6 +1,4 @@
 using System;
-using FloorPlanViz.Data;
-using FloorPlanViz.Model;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,7 +12,6 @@ namespace FloorPlanViz.UI
         [SerializeField] Image iconBackground;
         [SerializeField] TMP_Text iconText;
         [SerializeField] TMP_Text nameText;
-        [SerializeField] TMP_Text typeText;
         [SerializeField] TMP_Text areaText;
         [SerializeField] GameObject separator;
 
@@ -22,13 +19,12 @@ namespace FloorPlanViz.UI
 
         void Awake() => button.onClick.AddListener(() => tapped?.Invoke());
 
-        public void Bind(RoomData room, string detail, bool last, Action onTap)
+        public void Bind(PlaceLook look, float area, bool last, Action onTap)
         {
-            iconBackground.color = RoomStyle.Colour(room.Type);
-            iconText.text = RoomStyle.Icon(room.Type);
-            nameText.text = RoomLabel.TitleCase(room.Name);
-            typeText.text = detail;
-            areaText.text = Format.Area(room.Area);
+            iconBackground.color = look.Colour;
+            iconText.text = look.Icon;
+            nameText.text = look.Name;
+            areaText.text = Format.Area(area);
             separator.SetActive(!last);
             tapped = onTap;
         }

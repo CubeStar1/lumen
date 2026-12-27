@@ -36,7 +36,11 @@ namespace FloorPlanViz.UI
             assistant.PlanChanged += Renew;
         }
 
-        public void Open(PlanDocument opened) => document = opened;
+        public void Open(PlanDocument opened)
+        {
+            (document, month) = (opened, null);
+            Preview();
+        }
 
         public void Close()
         {
@@ -53,16 +57,18 @@ namespace FloorPlanViz.UI
             if (!document.IsSaved)
                 await assistant.SaveSample();
             if (document is not { IsSaved: true } asked)
-                return;
-            var needsDirection = false;
-            await requests.Run(Following, token => FetchAsync(asked.Id, token), found =>
             {
-                needsDirection = found.Top == null;
-                if (!needsDirection)
-                    Take(found);
-            });
-            if (needsDirection)
+                detail.GiveUp(PlanTab.Sunlight);
+                return;
+            }
+            SunReport report = null;
+            await requests.Run(Following, token => FetchAsync(asked.Id, token), found => report = found);
+            if (report == null)
+                detail.GiveUp(PlanTab.Sunlight);
+            else if (report.Top == null)
                 AskDirection();
+            else
+                Take(report);
         }
 
         /// <summary>A plan that hasn't been given a city is taken to be where the last one was.</summary>
@@ -113,6 +119,30 @@ namespace FloorPlanViz.UI
         {
             if (detail.Sun.IsShown)
                 Refresh();
+            else
+                Preview();
+        }
+
+        /// <summary>Finds out about today without a word, for the short account of a room.</summary>
+        async void Preview()
+        {
+            fetching?.Cancel();
+            if (document is not { IsSaved: true } asked)
+                return;
+            var source = fetching = new CancellationTokenSource();
+            try
+            {
+                var found = await api.SunlightAsync(asked.Id, DateTime.Today, source.Token);
+                if (document == asked && !source.IsCancellationRequested)
+                    detail.Know(found);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (PlanApiException)
+            {
+                // The account of a room does without it. The tab says what is wrong when it is opened.
+            }
         }
 
         /// <summary>Fetches the day on show without getting in the way.</summary>

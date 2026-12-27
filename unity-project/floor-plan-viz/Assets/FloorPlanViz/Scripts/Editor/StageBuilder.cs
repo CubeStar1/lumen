@@ -63,13 +63,13 @@ namespace FloorPlanViz.Editor
             var renderer = ring.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = MaterialFactory.Flat("Stage_Compass");
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            var letters = Enumerable.Range(0, Bearing.Sectors).Select(i => AddLetter(ring.transform, i, Color.white)).ToArray();
+            var letters = Enumerable.Range(0, Bearing.Sectors).Select(i => AddLetter(ring.transform, i, UI.Theme.WithAlpha(UI.Theme.Brand, 0.7f))).ToArray();
             var component = ring.GetComponent<CompassRing>();
             SerializedWiring.Set(component, "letters", letters);
-            SerializedWiring.Set(component, "major", UI.Theme.Brand);
-            SerializedWiring.Set(component, "minor", UI.Theme.Hex(0x2A3A54));
+            SerializedWiring.Set(component, "major", Color.white);
+            SerializedWiring.Set(component, "minor", UI.Theme.Hex(0xF6F6F8));
             SerializedWiring.Set(component, "north", UI.Theme.Red);
-            SerializedWiring.Set(component, "spoke", UI.Theme.WithAlpha(UI.Theme.Brand, 0.2f));
+            SerializedWiring.Set(component, "spoke", UI.Theme.Hex(0xD9DBE1));
             SerializedWiring.Set(component, "viewer", viewer);
             ring.SetActive(false);
             return component;

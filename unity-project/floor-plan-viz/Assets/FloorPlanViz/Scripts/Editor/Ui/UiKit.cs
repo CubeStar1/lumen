@@ -228,12 +228,26 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A line or two in the typeface of the app's name.</summary>
-        public static TMP_Text Serif(string name, Transform parent, float size, Color colour)
+        public static TMP_Text Serif(string name, Transform parent, float size, Color colour,
+            TextAlignmentOptions alignment = TextAlignmentOptions.Center, bool wrap = true)
         {
-            var text = Label(name, parent, "", TextStyle.LargeTitle, colour, TextAlignmentOptions.Center);
+            var text = Label(name, parent, "", TextStyle.LargeTitle, colour, alignment, wrap);
             text.font = assets.BrandFont;
             (text.fontSize, text.fontWeight, text.characterSpacing) = (size, FontWeight.Regular, -1f);
             return text;
+        }
+
+        /// <summary>A few words to tap, without a shape of their own.</summary>
+        public static Button Link(string name, Transform parent, string words, TextStyle style = TextStyle.Subhead, float height = 28f)
+        {
+            var rect = Node(name, parent);
+            Size(rect, height: height);
+            var button = Pressable(rect, HitArea(rect), 0.6f);
+            rect.gameObject.AddComponent<PressFeedback>();
+            Row(rect, Pad(0), 0f);
+            var label = Label("Label", rect, words, style, Theme.Accent, wrap: false);
+            label.fontWeight = FontWeight.Medium;
+            return button;
         }
 
         /// <summary>The app's name in its own typeface.</summary>
@@ -511,7 +525,55 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(control, "track", rect);
             SerializedWiring.Set(control, "segmentTemplate", button);
             SerializedWiring.Set(control, "thumb", thumb);
-            SerializedWiring.Set(control, "onGlass", onGlass);
+            SerializedWiring.Set(control, "idleInk", onGlass ? Theme.OnGlass : Theme.Label);
+            return control;
+        }
+
+        /// <summary>Tabs side by side over a hairline, with a mark that slides under the open one. They are made at runtime from a hidden template.</summary>
+        public static SegmentedControl Tabs(string name, Transform parent)
+        {
+            const float markHeight = 2.5f;
+            var rect = Node(name, parent);
+            Row(rect, Pad(0), 22f);
+            BottomSeparator(rect, 0f);
+
+            var thumb = Place(Node("Thumb", rect), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
+            thumb.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var mark = Place(Node("Mark", thumb), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, markHeight));
+            Fill(mark, Theme.Accent, markHeight / 2f);
+
+            var segment = Node("Tab", rect);
+            Size(segment, height: 40f);
+            var button = Pressable(segment, HitArea(segment), 0.6f);
+            Row(segment, Pad(0), 0f, TextAnchor.MiddleCenter);
+            Label("Label", segment, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Center, wrap: false);
+            segment.gameObject.SetActive(false);
+
+            var control = rect.gameObject.AddComponent<SegmentedControl>();
+            SerializedWiring.Set(control, "track", rect);
+            SerializedWiring.Set(control, "segmentTemplate", button);
+            SerializedWiring.Set(control, "thumb", thumb);
+            SerializedWiring.Set(control, "idleInk", Theme.SecondaryLabel);
+            return control;
+        }
+
+        public static ToggleSwitch Switch(string name, Transform parent)
+        {
+            const float width = 48f;
+            const float height = 29f;
+            const float knobSize = 25f;
+            var rect = Node(name, parent);
+            Size(rect, width: width, height: height);
+            var track = Fill(rect, Theme.Fill, height / 2f);
+            var middle = Vector2.one * 0.5f;
+            var knob = Place(Node("Knob", rect), middle, middle, middle, Vector2.zero, Vector2.one * knobSize);
+            Fill(knob, Color.white, knobSize / 2f);
+            DropShadow(knob, 5f, 0.2f);
+            var control = rect.gameObject.AddComponent<ToggleSwitch>();
+            SerializedWiring.Set(control, "button", Pressable(rect, track, 0.95f));
+            SerializedWiring.Set(control, "track", track);
+            SerializedWiring.Set(control, "knob", knob);
+            SerializedWiring.Set(control, "travel", (width - height) / 2f);
             return control;
         }
 

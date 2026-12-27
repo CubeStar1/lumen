@@ -12,78 +12,92 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds the parts of photos on a plan's page: the panels, the frame a photo is shown in, and the lists of them.</summary>
     static class PhotoBuilder
     {
-        const float ActionsHeight = 62f;
+        const float LargeThumb = 176f;
         const float ThumbWidth = 140f;
-        const float ThumbCaption = 30f;
+        const float ThumbCaption = 28f;
+        const float ThumbAspect = 1.7f;
 
         static readonly Vector2 Middle = Vector2.one * 0.5f;
 
-        public static (PhotoPanel panel, RectTransform body, RectTransform backing) Panel(Transform parent, DetailLayout layout)
+        public static PhotoPanel Panel(PanelFrames frames)
         {
-            var panel = Page<PhotoPanel>("PhotoSetup", parent);
-            var backing = Backing(panel.transform);
-            var (body, scroll, content) = Body(panel.transform);
-            body.offsetMax += Vector2.down * ActionsHeight;
-            var header = Header(panel.transform, layout);
-            var close = HeaderButton("CloseButton", header, Icons.Close, 22f, isLeft: true);
-            var place = HeaderTitle(header, "Render");
+            var (panel, content, scroll) = frames.Tab<PhotoPanel>("PhotoSetup");
+            Heading(content, "Style");
+            var styles = Node("Styles", content).gameObject.AddComponent<FlowLayout>();
+            SerializedWiring.Set(styles, "spacing", 8f);
+            var tiles = PhotoLook.Styles.Select(style => Tile(styles.transform, style)).ToArray();
+            Spacer(content, 8f);
+            var light = Setting(content, "Light");
+            var quality = Setting(content, "Quality");
 
-            var actions = Actions(panel.transform);
-            var render = TextButton("RenderButton", actions, "Render", ButtonStyle.Filled, Icons.Camera, 48f);
-            Place((RectTransform)render.transform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Middle, Vector2.zero, new Vector2(-2f * PanelSide, 48f));
-            var (progress, bar, status) = Progress(actions);
-
-            var tiles = Heading(content, "Style").transform.parent;
-            tiles.GetComponent<HorizontalLayoutGroup>().padding.top = 4;
-            var styles = PhotoLook.Styles.ToList();
-            var cards = Enumerable.Range(0, (styles.Count + 1) / 2).SelectMany(line =>
-            {
-                if (line > 0)
-                    Spacer(content, 10f);
-                var row = Node("Styles", content);
-                Row(row, Pad(0), 10f, TextAnchor.UpperLeft, expand: true);
-                var pair = styles.Skip(line * 2).Take(2).Select(style => Tile(row, style)).ToList();
-                if (pair.Count == 1)
-                    Size(Node("Gap", row), width: 0f, flexibleWidth: 1f);
-                return pair;
-            }).ToArray();
-            Heading(content, "Your own touch");
+            var wish = Node("Wish", content);
+            Size(wish, height: RowHeight);
+            var open = Pressable(wish, HitArea(wish), 0.6f);
+            Row(wish, Pad(0), 10f);
+            SettingName(wish, "Your own touch");
+            var value = Ending("Value", wish);
+            value.text = "Add";
+            value.color = Theme.Accent;
             var wishes = TextField("Wishes", content, "Green velvet sofa, marble floor, darker walls…", multiline: true, height: 88f, radius: 14f);
             wishes.lineType = TMP_InputField.LineType.MultiLineSubmit;
             wishes.GetComponent<Image>().color = Theme.Background;
-            Heading(content, "Light");
-            var light = Segmented("Light", content, vertical: false, onGlass: false);
-            Heading(content, "Quality").text = "Best costs more";
-            var quality = Segmented("Quality", content, vertical: false, onGlass: false);
-            var strip = Strip(content);
+            var strip = Strip(content, "Made so far");
 
-            SerializedWiring.Set(panel, "closeButton", close);
-            SerializedWiring.Set(panel, "placeText", place);
-            SerializedWiring.Set(panel, "tiles", cards);
-            SerializedWiring.Set(panel, "wishesField", wishes);
+            SerializedWiring.Set(panel, "tiles", tiles);
             SerializedWiring.Set(panel, "lightPicker", light);
             SerializedWiring.Set(panel, "qualityPicker", quality);
-            SerializedWiring.Set(panel, "renderButton", render);
-            SerializedWiring.Set(panel, "progress", progress);
-            SerializedWiring.Set(panel, "progressBar", bar);
-            SerializedWiring.Set(panel, "progressText", status);
+            SerializedWiring.Set(panel, "wishesButton", open);
+            SerializedWiring.Set(panel, "wishesValue", value);
+            SerializedWiring.Set(panel, "wishesField", wishes);
             SerializedWiring.Set(panel, "strip", strip);
             SerializedWiring.Set(panel, "scroll", scroll);
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
+            return panel;
         }
 
-        public static (PhotoDetailPanel panel, RectTransform body, RectTransform backing) Detail(Transform parent, DetailLayout layout)
+        /// <summary>A line with a name and a small switch between two choices.</summary>
+        static SegmentedControl Setting(Transform parent, string name)
         {
-            var panel = Page<PhotoDetailPanel>("PhotoDetail", parent);
-            var backing = Backing(panel.transform);
-            var (body, _, content) = Body(panel.transform);
-            body.offsetMax += Vector2.down * ActionsHeight;
-            var header = Header(panel.transform, layout);
-            var close = HeaderButton("CloseButton", header, Icons.Close, 22f, isLeft: true);
-            var caption = HeaderTitle(header, "Photo");
-            var again = TextButton("AgainButton", Actions(panel.transform), "Render another", ButtonStyle.Tinted, Icons.Camera, 48f);
-            Place((RectTransform)again.transform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Middle, Vector2.zero, new Vector2(-2f * PanelSide, 48f));
+            var row = Node(name, parent);
+            Size(row, height: RowHeight);
+            Row(row, Pad(0), 10f);
+            SettingName(row, name);
+            var picker = Segmented("Picker", row, vertical: false, onGlass: false);
+            Size(picker, width: 176f, height: 34f, flexibleWidth: 0f);
+            BottomSeparator(row, 0f);
+            return picker;
+        }
+
+        static TMP_Text SettingName(Transform row, string name)
+        {
+            var label = Label("Name", row, name, TextStyle.Body, Theme.Label, wrap: false);
+            label.fontSize = 16f;
+            Size(label, width: 0f, flexibleWidth: 1f);
+            return label;
+        }
+
+        /// <summary>Where to look from and the button that renders it, at the foot of the picture.</summary>
+        public static Shutter Shutter(Transform area)
+        {
+            var bar = FootBar("Shutter", area, 60f, Pad(11, 9, 0, 0), 12f);
+            var modes = Segmented("Modes", bar, vertical: false, onGlass: false);
+            Size(modes, width: 214f, height: 38f);
+            var render = FootButton("RenderButton", bar, "Render", 116f, Icons.Camera);
+            var (progress, mark, status) = Progress(bar);
+            var shutter = bar.gameObject.AddComponent<Shutter>();
+            SerializedWiring.Set(shutter, "modePicker", modes);
+            SerializedWiring.Set(shutter, "renderButton", render);
+            SerializedWiring.Set(shutter, "progress", progress);
+            SerializedWiring.Set(shutter, "progressBar", mark);
+            SerializedWiring.Set(shutter, "progressText", status);
+            return shutter;
+        }
+
+        public static PhotoDetailPanel Detail(PanelFrames frames)
+        {
+            var (panel, header, content, _) = frames.Cover<PhotoDetailPanel>("PhotoDetail");
+            var (caption, _, close) = HeaderBuilder.Cover(header, "Photo", hasBack: true);
+            Spacer(content, 2f);
+            var again = TextButton("AgainButton", content, "Render another", ButtonStyle.Tinted, Icons.Camera, 48f);
 
             content.GetComponent<VerticalLayoutGroup>().spacing = 10f;
             Note(content, "Made", Icons.Info, "Made by AI from your 3D model. Small details can differ from the plan.");
@@ -91,14 +105,13 @@ namespace FloorPlanViz.Editor
             var outdated = Note(content, "Outdated", Icons.History, "The plan has changed since this was made.");
 
             SerializedWiring.Set(panel, "closeButton", close);
-            SerializedWiring.Set(panel, "titleText", caption.transform.parent.Find("Title").GetComponent<TMP_Text>());
+            SerializedWiring.Set(panel, "titleText", close.transform.parent.Find("Title").GetComponent<TMP_Text>());
             SerializedWiring.Set(panel, "captionText", caption);
             SerializedWiring.Set(panel, "outdated", outdated);
             SerializedWiring.Set(panel, "wishes", wishes);
             SerializedWiring.Set(panel, "wishesText", wishes.transform.Find("Text").GetComponent<TMP_Text>());
             SerializedWiring.Set(panel, "againButton", again);
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
+            return panel;
         }
 
         /// <summary>The frame over the model, with its own switch and buttons. Returns the buttons' bar too.</summary>
@@ -134,24 +147,40 @@ namespace FloorPlanViz.Editor
             return picker;
         }
 
-        public static PhotoStrip Strip(Transform parent)
+        /// <param name="limit">The most photos to show. A single one is shown large.</param>
+        /// <param name="link">What the link beside the title says, or null to offer the photos there was no room for.</param>
+        public static PhotoStrip Strip(Transform parent, string title, int limit = int.MaxValue, string link = null)
         {
             var section = Node("Photos", parent);
             Column(section, Pad(0), 0f);
-            var count = Heading(section, "Photos");
-            var grid = Node("Grid", section).gameObject.AddComponent<CardGrid>();
-            SerializedWiring.Set(grid, "minCardWidth", ThumbWidth);
-            SerializedWiring.Set(grid, "captionHeight", ThumbCaption);
-            SerializedWiring.Set(grid, "compactCaptionHeight", ThumbCaption);
+            var heading = Heading(section, title).transform.parent;
+            var more = Link("LinkButton", heading, "", height: 20f);
+            more.GetComponentInChildren<TMP_Text>().fontSize = 14f;
+            var isSingle = limit == 1;
+            var grid = Node("Grid", section);
+            if (isSingle)
+                Column(grid, Pad(0), 0f);
+            else
+            {
+                var cards = grid.gameObject.AddComponent<CardGrid>();
+                SerializedWiring.Set(cards, "minCardWidth", ThumbWidth);
+                SerializedWiring.Set(cards, "aspect", ThumbAspect);
+                SerializedWiring.Set(cards, "captionHeight", ThumbCaption);
+                SerializedWiring.Set(cards, "compactCaptionHeight", ThumbCaption);
+            }
 
-            var rect = Node("PhotoThumb", grid.transform);
+            var rect = Node("PhotoThumb", grid);
+            var caption = isSingle ? 0f : ThumbCaption;
+            if (isSingle)
+                Size(rect, height: LargeThumb);
             var button = Pressable(rect, HitArea(rect), 1f);
             rect.gameObject.AddComponent<PressFeedback>();
-            var face = Stretch(Node("Face", rect), bottom: ThumbCaption);
+            var face = Stretch(Node("Face", rect), bottom: caption);
             Fill(face, Theme.Fill, 12f);
             var picture = Picture("Picture", face, PictureFit.Fill, radius: 12f);
             var name = Label("Name", rect, "", TextStyle.Footnote, Theme.Label, wrap: false);
             Place(name.rectTransform, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(2f, 4f), new Vector2(-4f, 18f));
+            name.gameObject.SetActive(!isSingle);
 
             var badge = Place(Node("Outdated", face), Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(6f, 6f), Vector2.zero);
             Fill(badge, Theme.Glass, 9f);
@@ -167,52 +196,50 @@ namespace FloorPlanViz.Editor
 
             var strip = section.gameObject.AddComponent<PhotoStrip>();
             SerializedWiring.Set(strip, "template", thumb);
-            SerializedWiring.Set(strip, "countText", count);
+            SerializedWiring.Set(strip, "grid", grid.gameObject);
+            SerializedWiring.Set(strip, "linkButton", more);
+            SerializedWiring.Set(strip, "linkText", more.GetComponentInChildren<TMP_Text>());
+            SerializedWiring.Set(strip, "link", link ?? "");
+            SerializedWiring.Set(strip, "limit", limit);
             section.gameObject.SetActive(false);
             return strip;
         }
 
-        /// <summary>The place under a panel's header for what it is there to do.</summary>
-        static RectTransform Actions(Transform panel) =>
-            Place(Node("Actions", panel), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), new Vector2(0f, -HeaderHeight), new Vector2(0f, ActionsHeight));
-
         static (GameObject progress, RectTransform bar, TMP_Text status) Progress(Transform parent)
         {
-            var progress = Stretch(Node("Progress", parent), PanelSide, 6f, PanelSide, 8f);
-            Column(progress, Pad(0), 9f, TextAnchor.MiddleLeft);
-            var line = Node("Line", progress);
-            Row(line, Pad(0), 8f);
-            var title = Label("Title", line, "Rendering", TextStyle.Headline, Theme.Label, wrap: false);
-            Size(title, width: 0f, flexibleWidth: 1f);
-            var status = Label("Status", line, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Right, wrap: false);
+            var progress = Node("Progress", parent);
+            Size(progress, width: 116f, height: 42f);
+            Column(progress, Pad(4, 10, 0, 0), 6f, TextAnchor.MiddleLeft);
+            var status = Label("Status", progress, "", TextStyle.Footnote, Theme.Label, wrap: false);
             var track = Node("Track", progress);
-            Size(track, height: 6f);
-            Fill(track, Theme.Fill, 3f);
+            Size(track, height: 5f);
+            Fill(track, Theme.Fill, 2.5f);
             var bar = Stretch(Node("Bar", track));
-            Fill(bar, Theme.Accent, 3f);
+            Fill(bar, Theme.Accent, 2.5f);
             progress.gameObject.SetActive(false);
             return (progress.gameObject, bar, status);
         }
 
-        static StyleTile Tile(Transform row, PhotoStyle style)
+        /// <summary>A style by its name and two of its colours.</summary>
+        static StyleTile Tile(Transform parent, PhotoStyle style)
         {
-            var rect = Node(style.ToString(), row);
-            Size(rect, width: 0f, height: 88f, flexibleWidth: 1f);
-            var ring = Fill(rect, Theme.Background, 14f);
+            const float height = 38f;
+            var rect = Node(style.ToString(), parent);
+            Size(rect, height: height);
+            var ring = Fill(rect, Theme.Separator, height / 2f);
             var button = Pressable(rect, ring, 0.9f);
             rect.gameObject.AddComponent<PressFeedback>();
-            Fill(Stretch(Node("Face", rect), 2f, 2f, 2f, 2f), Theme.Background, 12f);
+            var face = Stretch(Node("Face", rect), 1.6f, 1.6f, 1.6f, 1.6f);
+            face.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Fill(face, Theme.Surface, height / 2f - 1.6f);
+            Row(rect, Pad(10, 15, 0, 0), 8f);
 
-            var swatches = Card("Swatches", rect, 8f, Theme.Fill, clip: true);
-            Stretch(swatches, 10f, 40f, 10f, 10f);
-            var share = 0f;
-            foreach (var (colour, width) in PhotoLook.Swatches(style).Zip(new[] { 0.5f, 0.33f, 0.17f }, (colour, width) => (colour, width)))
-            {
-                var swatch = Place(Node("Swatch", swatches), new Vector2(share, 0f), new Vector2(share += width, 1f), Middle, Vector2.zero, Vector2.zero);
-                Fill(swatch, colour);
-            }
+            var colours = PhotoLook.Swatches(style);
+            var disc = Card("Swatches", rect, 10.5f, colours[0], clip: true);
+            Size(disc, width: 21f, height: 21f);
+            var half = Place(Node("Accent", disc), new Vector2(0.5f, 0f), Vector2.one, Middle, Vector2.zero, Vector2.zero);
+            Fill(half, colours[1]);
             var name = Label("Name", rect, PhotoLook.Name(style), TextStyle.Subhead, Theme.Label, wrap: false);
-            Place(name.rectTransform, Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), new Vector2(0f, 11f), new Vector2(-24f, 20f));
 
             var tile = rect.gameObject.AddComponent<StyleTile>();
             SerializedWiring.Set(tile, "style", (int)style);

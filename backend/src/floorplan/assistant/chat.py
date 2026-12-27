@@ -80,12 +80,36 @@ class Chat(BaseModel):
     def updated_at(self) -> datetime:
         return self.messages[-1].created_at
 
+    @property
+    def question_count(self) -> int:
+        return sum(m.role == Role.USER for m in self.messages)
+
+    @property
+    def change_count(self) -> int:
+        return sum(len(room.items) for m in self.messages for room in m.changes)
+
+    @property
+    def rooms(self) -> list[RoomRef]:
+        """The rooms it changed or was asked about, in the order they came up."""
+        found = {}
+        for message in self.messages:
+            changed = [
+                RoomRef(level=c.level, id=c.room, name=c.title) for c in message.changes if c.room
+            ]
+            for room in [message.room, *changed]:
+                if room is not None:
+                    found.setdefault((room.level, room.id), room)
+        return list(found.values())
+
 
 class ChatSummary(BaseModel):
     id: str
     title: str
     updated_at: datetime
     message_count: int
+    question_count: int = 0
+    change_count: int = 0
+    rooms: list[RoomRef] = []
     is_working: bool
 
 

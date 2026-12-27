@@ -42,6 +42,15 @@ namespace FloorPlanViz.UI
             }
         }
 
+        /// <summary>Where a spot of the picture is in the frame, given as shares of the picture's width and height from the bottom left.</summary>
+        public Vector2 Locate(Vector2 spot)
+        {
+            var rect = rectTransform.rect;
+            var aspect = picture == null ? 1f : (float)picture.width / picture.height;
+            var part = (spot - Vector2.one * 0.5f) / Crop(rect.width / Mathf.Max(rect.height, 1f), aspect);
+            return rect.center + Vector2.Scale(part, rect.size);
+        }
+
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();

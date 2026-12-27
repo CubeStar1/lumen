@@ -22,10 +22,7 @@ namespace FloorPlanViz.UI
         /// <summary>The sun has reached or left a room.</summary>
         public event Action LitChanged;
 
-        public event Action CloseRequested;
         public event Action<RoomSun> RoomPicked;
-        public event Action RoomLeft;
-
         /// <summary>Another day is wanted: a typical one of this month, or today.</summary>
         public event Action<int?> DayRequested;
 
@@ -51,17 +48,15 @@ namespace FloorPlanViz.UI
             clock.Moved += Follow;
             clock.DayRequested += month => DayRequested?.Invoke(month);
             clock.MonthsRequested += PickMonth;
-            panel.CloseRequested += () => CloseRequested?.Invoke();
             panel.CityRequested += () => CityRequested?.Invoke();
             panel.DirectionRequested += () => DirectionRequested?.Invoke();
             panel.Picked += room => RoomPicked?.Invoke(room);
-            roomPanel.BackRequested += () => RoomLeft?.Invoke();
             roomPanel.MonthPicked += month => DayRequested?.Invoke(month);
         }
 
         /// <param name="month">The month whose typical day it is, or null for today.</param>
-        /// <param name="look">The icon and name to list a room under.</param>
-        public void Show(SunReport report, int? month, Func<RoomSun, (string icon, string name)> look)
+        /// <param name="look">How to list a room.</param>
+        public void Show(SunReport report, int? month, Func<RoomSun, PlaceLook> look)
         {
             Report = report;
             clock.Show(report, month);
@@ -85,9 +80,9 @@ namespace FloorPlanViz.UI
             }
         }
 
-        public void ShowRoom(RoomSun room, string icon, string name)
+        public void ShowRoom(RoomSun room)
         {
-            roomPanel.Show(room, Report, icon, name);
+            roomPanel.Show(room, Report);
             roomPanel.MoveTo(clock.Minute);
         }
 

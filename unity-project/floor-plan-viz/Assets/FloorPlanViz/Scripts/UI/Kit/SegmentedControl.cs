@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>An iOS segmented control: choices on a shared track with a raised thumb that slides to the selected one. On glass it uses the AR HUD's colours.</summary>
+    /// <summary>An iOS segmented control: choices on a shared track with a raised thumb that slides to the selected one. A row of tabs is one too, with a thumb that underlines.</summary>
     public sealed class SegmentedControl : MonoBehaviour
     {
         const float SlideResponse = 0.32f;
@@ -14,7 +14,7 @@ namespace FloorPlanViz.UI
         [SerializeField] RectTransform track;
         [SerializeField] Button segmentTemplate;
         [SerializeField] RectTransform thumb;
-        [SerializeField] bool onGlass;
+        [SerializeField] Color idleInk = Color.black;
 
         readonly List<(RectTransform rect, TMP_Text label)> segments = new();
         Vector2 speed;
@@ -23,8 +23,6 @@ namespace FloorPlanViz.UI
         public event Action<int> Changed;
 
         public int Selected { get; private set; }
-
-        Color IdleText => onGlass ? Theme.OnGlass : Theme.Label;
 
         public void SetSegments(IReadOnlyList<string> labels, int selected)
         {
@@ -53,7 +51,7 @@ namespace FloorPlanViz.UI
             for (var i = 0; i < segments.Count; i++)
             {
                 var chosen = i == Selected;
-                segments[i].label.color = chosen ? Theme.Label : IdleText;
+                segments[i].label.color = chosen ? Theme.Label : idleInk;
                 segments[i].label.fontWeight = chosen ? FontWeight.SemiBold : FontWeight.Regular;
             }
             if (notify)

@@ -81,6 +81,9 @@ class Conversations:
                 title=chat.title,
                 updated_at=chat.updated_at,
                 message_count=len(chat.messages),
+                question_count=chat.question_count,
+                change_count=chat.change_count,
+                rooms=chat.rooms,
                 is_working=turn is not None and turn.chat_id == chat.id,
             )
             for chat in self._store.chats(plan_id)

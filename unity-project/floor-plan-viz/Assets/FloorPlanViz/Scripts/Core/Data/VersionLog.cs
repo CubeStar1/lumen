@@ -13,6 +13,10 @@ namespace FloorPlanViz.Data
     public sealed class PlanVersion
     {
         public int Id { get; set; }
+
+        /// <summary>The version it was made from, or null for the first.</summary>
+        public int? Parent { get; set; }
+
         public DateTime CreatedAt { get; set; }
 
         /// <summary>What was asked for, or what was done.</summary>

@@ -16,23 +16,25 @@ namespace FloorPlanViz.UI
         readonly PlanDetailScreen detail;
         readonly DirectionFlow direction;
         readonly AssistantFlow assistant;
-        readonly Toast toast;
 
         PlanDocument document;
         VastuReport report;
         CancellationTokenSource fetching;
 
-        public VastuFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, DirectionFlow direction, AssistantFlow assistant,
-            Toast toast)
+        public VastuFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, DirectionFlow direction, AssistantFlow assistant)
         {
-            (this.api, this.requests, this.detail, this.direction, this.assistant, this.toast) = (api, requests, detail, direction, assistant, toast);
+            (this.api, this.requests, this.detail, this.direction, this.assistant) = (api, requests, detail, direction, assistant);
             detail.VastuRequested += Begin;
             detail.DirectionRequested += AskDirection;
             detail.MainBedroomChosen += room => Orient(new Orientation { Top = report.Top, Door = report.Door, Bedroom = room });
             assistant.PlanChanged += Renew;
         }
 
-        public void Open(PlanDocument opened) => (document, report) = (opened, null);
+        public void Open(PlanDocument opened)
+        {
+            (document, report) = (opened, null);
+            Renew();
+        }
 
         public void Close()
         {
@@ -40,20 +42,32 @@ namespace FloorPlanViz.UI
             document = null;
         }
 
+        /// <summary>Shows what is known at once, or else finds out.</summary>
         async void Begin()
         {
+            if (report != null)
+            {
+                Show();
+                return;
+            }
             if (!document.IsSaved)
                 await assistant.SaveSample();
-            if (document is not { IsSaved: true } asked)
-                return;
-            await requests.Run(Checking, token => api.VastuAsync(asked.Id, token), found =>
-            {
-                report = found;
-                if (found.Top == null)
-                    AskDirection();
-                else
-                    detail.ShowVastu(found);
-            });
+            if (document is { IsSaved: true } asked)
+                await requests.Run(Checking, token => api.VastuAsync(asked.Id, token), found =>
+                {
+                    report = found;
+                    Show();
+                });
+            if (report == null)
+                detail.GiveUp(PlanTab.Vastu);
+        }
+
+        void Show()
+        {
+            if (report.Top == null)
+                AskDirection();
+            else
+                detail.ShowVastu(report);
         }
 
         void AskDirection() => direction.Ask(document, report, Take);
@@ -70,26 +84,29 @@ namespace FloorPlanViz.UI
             detail.ShowVastu(found);
         }
 
-        /// <summary>Checks the plan again after a change, without getting in the way.</summary>
+        /// <summary>Checks the plan without getting in the way, when it is opened and after each change.</summary>
         async void Renew()
         {
-            if (!detail.ShowsVastu)
-                return;
             fetching?.Cancel();
-            fetching = new CancellationTokenSource();
-            var asked = document;
+            if (document is not { IsSaved: true } asked)
+                return;
+            var source = fetching = new CancellationTokenSource();
             try
             {
-                var found = await api.VastuAsync(asked.Id, fetching.Token);
-                if (document == asked && detail.ShowsVastu)
-                    Take(found);
+                var found = await api.VastuAsync(asked.Id, source.Token);
+                if (document != asked || source.IsCancellationRequested)
+                    return;
+                report = found;
+                if (found.Top != null)
+                    detail.ShowVastu(found);
             }
             catch (OperationCanceledException)
             {
             }
-            catch (PlanApiException error)
+            catch (PlanApiException)
             {
-                toast.Show(error.Message, ToastKind.Error);
+                // What was known is out of date. The tab asks again when it is opened, and says what is wrong.
+                report = null;
             }
         }
     }

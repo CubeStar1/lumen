@@ -14,17 +14,17 @@ namespace FloorPlanViz.UI
     /// </summary>
     public sealed class PhotoView : MonoBehaviour
     {
-        static readonly string[] Modes = { "From above", "Stand inside" };
-
         [SerializeField] StageWalk walk;
-        [SerializeField] SegmentedControl modePicker;
+        [SerializeField] Shutter shutter;
         [SerializeField] GameObject walkControls;
         [SerializeField] PhotoPanel panel;
         [SerializeField] PhotoDetailPanel detailPanel;
         [SerializeField] PhotoFrame frame;
-        [SerializeField] PhotoStrip overviewStrip;
+        [SerializeField] PhotoStrip homeStrip;
+        [SerializeField] PhotoStrip roomStrip;
 
         IReadOnlyList<Photo> photos = Array.Empty<Photo>();
+        string room;
         bool isTaking;
 
         /// <summary>Photos have been brought up, put away, or begun to be taken from somewhere else.</summary>
@@ -34,6 +34,9 @@ namespace FloorPlanViz.UI
         public event Action InsideRequested;
 
         public event Action RenderRequested;
+
+        /// <summary>All of the photos are wanted, or a new one.</summary>
+        public event Action TabRequested;
 
         /// <summary>A photo's pictures are wanted; they are given back with <see cref="SetPictures"/>.</summary>
         public event Action<Photo> Opened;
@@ -49,30 +52,47 @@ namespace FloorPlanViz.UI
         /// <summary>Whether a view is being chosen, with nothing over the model.</summary>
         public bool IsChoosing => isTaking && Current == null;
 
-        public bool IsInside => isTaking && modePicker.Selected == 1;
+        public bool IsInside => isTaking && shutter.IsInside;
 
         /// <summary>The photo on show, or null.</summary>
         public Photo Current { get; private set; }
 
+        IEnumerable<PhotoStrip> Strips => new[] { homeStrip, roomStrip, panel.Strip };
+
         /// <summary>Fetches the picture of a photo for the lists of them.</summary>
         public Func<Photo, Awaitable<Texture2D>> Load
         {
-            set => overviewStrip.Load = panel.Strip.Load = value;
+            set
+            {
+                foreach (var strip in Strips)
+                    strip.Load = value;
+            }
+        }
+
+        /// <summary>The name of the room whose photos come first, or null for the whole home's.</summary>
+        public string Room
+        {
+            set
+            {
+                room = value;
+                List();
+            }
         }
 
         /// <summary>Shows how a photo is coming along that was begun at this time, or that there is none.</summary>
-        public void ShowWork(float? since, PhotoQuality quality = PhotoQuality.Standard) => panel.ShowWork(since, quality);
+        public void ShowWork(float? since, PhotoQuality quality = PhotoQuality.Standard) => shutter.ShowWork(since, quality);
 
         void Awake()
         {
-            modePicker.SetSegments(Modes, 0);
-            modePicker.Changed += _ => ShowMode();
-            panel.CloseRequested += () => Hide(cut: false);
-            panel.RenderRequested += () => RenderRequested?.Invoke();
+            shutter.ModeChanged += ShowMode;
+            shutter.RenderRequested += () => RenderRequested?.Invoke();
             detailPanel.CloseRequested += Return;
-            detailPanel.AgainRequested += Begin;
-            overviewStrip.Picked += Open;
-            panel.Strip.Picked += Open;
+            detailPanel.AgainRequested += () => TabRequested?.Invoke();
+            foreach (var strip in Strips)
+            {
+                strip.Picked += Open;
+                strip.LinkFollowed += () => TabRequested?.Invoke();
+            }
             frame.SaveRequested += () => SaveRequested?.Invoke(Current);
             frame.ShareRequested += () => ShareRequested?.Invoke(Current);
             frame.EnlargeRequested += () => EnlargeRequested?.Invoke(Current);
@@ -80,12 +100,19 @@ namespace FloorPlanViz.UI
             ShowControls();
         }
 
-        /// <summary>Lets the user choose a view. The model stays as it was last looked at.</summary>
-        public void Begin()
+        /// <summary>Lets the user choose a view. One that was being chosen already is kept.</summary>
+        /// <param name="isInside">Whether to start from inside the model.</param>
+        public void Begin(bool isInside)
         {
-            isTaking = true;
             PutAwayPhoto(cut: false);
-            panel.Open();
+            if (!isTaking)
+            {
+                isTaking = true;
+                panel.Open();
+                shutter.SetInside(isInside);
+                if (isInside)
+                    InsideRequested?.Invoke();
+            }
             Tell();
         }
 
@@ -107,7 +134,7 @@ namespace FloorPlanViz.UI
         public void StepOutside()
         {
             walk.End();
-            modePicker.Select(0);
+            shutter.SetInside(false);
             ShowControls();
         }
 
@@ -117,10 +144,18 @@ namespace FloorPlanViz.UI
         public void SetPhotos(IReadOnlyList<Photo> all)
         {
             photos = all.Where(p => p.State == PhotoState.Done).ToList();
-            overviewStrip.Show(photos);
-            panel.Strip.Show(photos);
+            List();
             if (Current != null && photos.All(p => p.Id != Current.Id))
                 Return();
+        }
+
+        /// <summary>A room without photos of its own still has the home's to choose from.</summary>
+        void List()
+        {
+            var own = room == null ? photos : photos.Where(p => p.Title == room).ToList();
+            homeStrip.Show(photos);
+            roomStrip.Show(own);
+            panel.Strip.Show(own.Count > 0 ? own : photos);
         }
 
         public void Open(Photo photo)
@@ -189,14 +224,8 @@ namespace FloorPlanViz.UI
 
         void ShowControls()
         {
-            modePicker.gameObject.SetActive(IsChoosing);
+            shutter.gameObject.SetActive(IsChoosing);
             walkControls.SetActive(IsChoosing && IsInside);
-        }
-
-        void Update()
-        {
-            if (IsChoosing)
-                panel.Place = !walk.IsActive ? "Drag to turn, pinch to zoom" : walk.Whereabouts.room is { } room ? RoomLabel.TitleCase(room.Name) : "Outside";
         }
 
         static void SetVisible(AppScreen screen, bool visible, bool cut)

@@ -18,6 +18,15 @@ namespace FloorPlanViz.UI
         /// <summary>Puts another version of the plan on show.</summary>
         void GoTo(int version);
 
+        /// <summary>Whether there is room for pictures of changes here.</summary>
+        bool HasPictures { get; }
+
+        /// <summary>A room before and after the changes of a message, or null if it can't be had.</summary>
+        Awaitable<ChangePicture> PictureAsync(ChatMessage message);
+
+        /// <summary>How to show the place that some changes belong to.</summary>
+        PlaceLook Look(RoomChanges changes);
+
         void Retry();
     }
 
@@ -48,16 +57,11 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text answerText;
         [SerializeField] GameObject options;
         [SerializeField] ChatOption optionTemplate;
-        [SerializeField] GameObject card;
-        [SerializeField] ChangeGroup groupTemplate;
-        [SerializeField] Button compareButton;
-        [SerializeField] Button versionButton;
-        [SerializeField] TMP_Text versionLabel;
+        [SerializeField] ChangeCard card;
         [SerializeField] Button retryButton;
 
         RowPool<ChatStepRow> stepRows;
         RowPool<ChatOption> optionRows;
-        RowPool<ChangeGroup> groups;
         ChatMessage message;
         IChatActions actions;
         int planVersion;
@@ -72,13 +76,8 @@ namespace FloorPlanViz.UI
                 isUnfolded = !isUnfolded;
                 ShowSteps();
             });
-            compareButton.onClick.AddListener(() => actions.Compare(message));
-            versionButton.onClick.AddListener(() => actions.GoTo(IsOnShow ? message.Base.Value : message.Version.Value));
             retryButton.onClick.AddListener(() => actions.Retry());
         }
-
-        /// <summary>Whether the plan on show is the one this answer made.</summary>
-        bool IsOnShow => message.Version == planVersion;
 
         /// <param name="version">The version of the plan that is on show.</param>
         /// <param name="namesRoom">Whether to say which room the message is about.</param>
@@ -119,10 +118,7 @@ namespace FloorPlanViz.UI
             optionRows ??= new RowPool<ChatOption>(optionTemplate);
             optionRows.Show(message.Options, (row, option, _) => row.Bind(option, isLast, actions.Say));
 
-            card.SetActive(message.Changes.Count > 0);
-            groups ??= new RowPool<ChangeGroup>(groupTemplate);
-            groups.Show(message.Changes, (group, changes, _) => group.Bind(changes));
-            versionLabel.text = IsOnShow ? "Undo" : "Go to this version";
+            card.Bind(message, planVersion, actions);
             retryButton.gameObject.SetActive(isLast && message.State is (MessageState.Failed or MessageState.Stopped));
         }
 

@@ -42,6 +42,7 @@ namespace FloorPlanViz.UI
         PlanApiClient api;
         DrawingCache drawings;
         CoverStore covers;
+        ChangePictures changePictures;
         LibraryArt art;
         AssistantFlow assistant;
         DirectionFlow direction;
@@ -61,9 +62,10 @@ namespace FloorPlanViz.UI
             drawings = new DrawingCache(api);
             covers = new CoverStore(api, stage);
             art = new LibraryArt(library, pages, covers, drawings);
-            assistant = new AssistantFlow(api, requests, detail, ar, stage, promptDialog, toast);
-            direction = new DirectionFlow(api, requests, compass, menu);
-            vastu = new VastuFlow(api, requests, detail, direction, assistant, toast);
+            changePictures = new ChangePictures(api, stage);
+            assistant = new AssistantFlow(api, requests, detail, ar, stage, changePictures, promptDialog, toast);
+            direction = new DirectionFlow(api, requests, detail, compass, menu);
+            vastu = new VastuFlow(api, requests, detail, direction, assistant);
             sunlight = new SunFlow(api, requests, detail, direction, assistant, toast);
             photos = new PhotoFlow(api, detail, assistant, pictureViewer, promptDialog, toast);
 
@@ -77,7 +79,7 @@ namespace FloorPlanViz.UI
             detail.BackRequested += ShowLibrary;
             pages.Popped += LeavePlan;
             detail.MoreRequested += ShowPlanActions;
-            detail.ViewRequested += () => EnterAr(current, fromLibrary: false);
+            detail.ArRequested += () => EnterAr(current, fromLibrary: false);
             detail.FurnishRequested += FurnishLevel;
             detail.FurnitureMenuRequested += button =>
                 menu.Show(button, new MenuAction("Remove suggested furniture", Icons.Delete, RemoveSuggestedFurniture, destructive: true));
@@ -335,6 +337,7 @@ namespace FloorPlanViz.UI
                 LeavePlan();
                 drawings.Forget(id);
                 covers.Forget(id);
+                changePictures.Forget(id);
                 toast.Show("Plan deleted", ToastKind.Success);
             });
         }

@@ -19,6 +19,9 @@ namespace FloorPlanViz.Editor
         public static void Set(Object target, string field, bool value) =>
             Apply(target, field, p => p.boolValue = value);
 
+        public static void Set(Object target, string field, string value) =>
+            Apply(target, field, p => p.stringValue = value);
+
         public static void Set(Object target, string field, Vector2 value) =>
             Apply(target, field, p => p.vector2Value = value);
 

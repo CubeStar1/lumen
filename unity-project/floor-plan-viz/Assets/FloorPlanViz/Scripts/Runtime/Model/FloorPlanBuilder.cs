@@ -13,7 +13,8 @@ namespace FloorPlanViz.Model
     {
         const float LabelLift = 0.5f;
         const float BaseMargin = 0.4f;
-        const float BaseThickness = 0.12f;
+        /// <summary>How far the plan's ground floor is above what the model stands on, in metres.</summary>
+        public const float BaseThickness = 0.12f;
         const float GroundMargin = 9f;
         const float WalkableMargin = 30f;
 

@@ -22,22 +22,25 @@ namespace FloorPlanViz.UI
         readonly PromptDialog promptDialog;
         readonly Toast toast;
         readonly Conversation conversation;
+        readonly ChangePictures pictures;
 
         List<ChatSummary> chats = new();
         PlanDocument document;
         int version;
         PlanResponse before;
         PlanResponse after;
+        VersionLog versions;
+        bool isLooking;
         CancellationTokenSource fetching;
 
         /// <summary>The open plan has been changed, or taken back to another version.</summary>
         public event Action PlanChanged;
 
         public AssistantFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, ArExperience ar, PlanStage stage,
-            PromptDialog promptDialog, Toast toast)
+            ChangePictures pictures, PromptDialog promptDialog, Toast toast)
         {
             (this.api, this.requests, this.detail, this.ar, this.stage) = (api, requests, detail, ar, stage);
-            (this.promptDialog, this.toast) = (promptDialog, toast);
+            (this.pictures, this.promptDialog, this.toast) = (pictures, promptDialog, toast);
             conversation = new Conversation(api);
             conversation.Changed += ShowConversation;
             conversation.Answered += TakeAnswer;
@@ -49,15 +52,20 @@ namespace FloorPlanViz.UI
                 view.VersionRequested += GoTo;
                 view.CompareRequested += Compare;
             }
+            detail.Chat.Illustrate = pictures.OfAsync;
+            detail.Versions.Load = pictures.OfAsync;
             detail.ChatsRequested += ShowChats;
             detail.NewChatRequested += StartNewChat;
             detail.ChatPicked += PickChat;
             detail.ChatDeleteRequested += AskToDelete;
             ar.Chat.NewRequested += StartNewChat;
             detail.VersionsRequested += ShowVersions;
-            detail.VersionPicked += GoTo;
+            detail.VersionPicked += LookAt;
+            detail.VersionsClosed += EndLook;
+            detail.VersionBar.BackRequested += ReturnToCurrent;
+            detail.VersionBar.UseRequested += GoTo;
             detail.CompareBar.BeforeShown += isBefore => detail.Refresh(document.Showing(isBefore ? before : after));
-            detail.CompareBar.Done += EndComparison;
+            detail.CompareBar.Done += EndLook;
         }
 
         /// <summary>Picks up the conversation about a plan that has just been put on show, on its page or in AR.</summary>
@@ -72,6 +80,8 @@ namespace FloorPlanViz.UI
             Close();
             document = opened;
             version = opened.Version;
+            if (opened.IsSaved)
+                pictures.Open(opened.Id);
             conversation.Open(opened.Id);
         }
 
@@ -79,8 +89,9 @@ namespace FloorPlanViz.UI
         {
             fetching?.Cancel();
             conversation.Close();
+            pictures.Close();
             document = null;
-            (before, after) = (null, null);
+            (before, after, versions, isLooking) = (null, null, null, false);
         }
 
         /// <summary>Whether the plan has to be left alone because the assistant is changing it. The user is told so.</summary>
@@ -95,7 +106,7 @@ namespace FloorPlanViz.UI
         {
             if (conversation.IsWorking)
                 return;
-            EndComparison();
+            EndLook();
             if (!document.IsSaved)
                 await SaveSample();
             if (!document.IsSaved)
@@ -113,6 +124,7 @@ namespace FloorPlanViz.UI
             document.Adopt(saved);
             version = saved.Version;
             detail.ShowSaved();
+            pictures.Open(document.Id);
             conversation.Open(document.Id);
         });
 
@@ -121,7 +133,7 @@ namespace FloorPlanViz.UI
             if (document == null)
                 return;
             var messages = conversation.Messages;
-            detail.ShowChat(messages, conversation.Title, version);
+            detail.ShowChat(messages, version);
             ar.Chat.Show(messages, version);
             ar.SetWorking(conversation.IsWorking);
             if (stage.HasModel)
@@ -191,11 +203,14 @@ namespace FloorPlanViz.UI
         {
             if (IsInTheWay())
                 return;
-            EndComparison();
             await requests.Run(title, call, saved =>
             {
+                ForgetLook();
                 Take(saved);
-                detail.MarkVersion(saved.Version);
+                if (versions == null)
+                    return;
+                versions.Current = saved.Version;
+                detail.ShowVersions(versions, null);
             });
         }
 
@@ -253,7 +268,35 @@ namespace FloorPlanViz.UI
         {
             if (!document.IsSaved)
                 return;
-            await requests.Run("Looking up versions", token => api.VersionsAsync(document.Id, token), detail.ShowVersions);
+            await requests.Run("Looking up versions", token => api.VersionsAsync(document.Id, token), log =>
+            {
+                versions = log;
+                detail.ShowVersions(log, null);
+            });
+        }
+
+        /// <summary>Shows a version without the plan going to it.</summary>
+        async void LookAt(int wanted)
+        {
+            if (wanted == versions.Current)
+            {
+                ReturnToCurrent();
+                return;
+            }
+            var id = document.Id;
+            await requests.Run("Opening the version", token => api.VersionAsync(id, wanted, token), plan =>
+            {
+                isLooking = true;
+                detail.Refresh(document.Showing(plan));
+                detail.BeginLook(wanted);
+                detail.ShowVersions(versions, wanted);
+            });
+        }
+
+        void ReturnToCurrent()
+        {
+            detail.ShowVersions(versions, null);
+            LeaveLook();
         }
 
         async void Compare(ChatMessage message)
@@ -267,18 +310,33 @@ namespace FloorPlanViz.UI
             }, plans =>
             {
                 (before, after) = plans;
+                isLooking = true;
                 detail.Refresh(document.Showing(before));
                 detail.BeginComparison();
+                if (message.Changes.Count == 1 && message.Changes[0].Room is { } room)
+                    detail.GoToRoom(message.Changes[0].Level, room);
             });
         }
 
-        void EndComparison()
+        /// <summary>Done with comparing or looking at versions: the plan is shown as it is.</summary>
+        void EndLook()
         {
-            if (before == null)
+            versions = null;
+            LeaveLook();
+        }
+
+        void LeaveLook()
+        {
+            if (!isLooking)
                 return;
-            (before, after) = (null, null);
-            detail.CompareBar.SetVisible(false);
+            ForgetLook();
             detail.Refresh(document);
+        }
+
+        void ForgetLook()
+        {
+            (before, after, isLooking) = (null, null, false);
+            detail.EndLook();
         }
     }
 }

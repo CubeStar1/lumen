@@ -77,20 +77,12 @@ namespace FloorPlanViz.Editor
             return clock;
         }
 
-        public static (SunPanel panel, RectTransform body, RectTransform backing) Panel(Transform parent, DetailLayout layout)
+        public static SunPanel Panel(PanelFrames frames)
         {
-            var panel = Page<SunPanel>("Sunlight", parent);
-            var backing = Backing(panel.transform);
-            var (body, scroll, content) = Body(panel.transform);
-            var header = Header(panel.transform, layout);
-            var close = HeaderButton("CloseButton", header, Icons.Close, 22f, isLeft: true);
-            var city = HeaderButton("CityButton", header, Icons.Place, 22f, isLeft: false);
-            var place = HeaderTitle(header, "Sunlight");
-
-            var summary = Card("Summary", content, 14f, SunStyle.Tint);
-            Column(summary, Pad(14, 14, 11, 11), 0f);
-            var words = Label("Text", summary, "", TextStyle.Subhead, Theme.Label);
-            Spacer(content, 6f);
+            var (panel, content, scroll) = frames.Tab<SunPanel>("Sunlight");
+            var (headline, detail) = Summary(content);
+            var city = Pressable(detail, detail, 0.6f);
+            Spacer(content, 8f);
 
             var rows = Node("Rooms", content);
             Column(rows, Pad(0), 0f);
@@ -100,44 +92,35 @@ namespace FloorPlanViz.Editor
             Spacer(content, 12f);
             var direction = TextButton("DirectionButton", content, "Change direction", ButtonStyle.Gray, Icons.Explore, 44f);
 
-            SerializedWiring.Set(panel, "slidingPanel", content.parent as RectTransform);
-            SerializedWiring.Set(panel, "slideFrom", new Vector2(0f, -36f));
-            SerializedWiring.Set(panel, "closeButton", close);
+            SerializedWiring.Set(panel, "headlineText", headline);
+            SerializedWiring.Set(panel, "detailText", detail);
             SerializedWiring.Set(panel, "cityButton", city);
-            SerializedWiring.Set(panel, "placeText", place);
-            SerializedWiring.Set(panel, "summaryText", words);
             SerializedWiring.Set(panel, "rowTemplate", row);
             SerializedWiring.Set(panel, "directionButton", direction);
             SerializedWiring.Set(panel, "scroll", scroll);
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
+            return panel;
         }
 
         static SunRow Room(Transform parent)
         {
-            var rect = Node("SunRow", parent);
-            Size(rect, height: 78f);
-            var button = Pressable(rect, Fill(rect, Theme.Surface), 0.94f);
-            Column(rect, Pad(0, 0, 10, 10), 6f, TextAnchor.MiddleLeft);
-            var line = Node("Line", rect);
-            Row(line, Pad(0), 12f);
-            var (badge, icon) = RoomBadge(line, 36f, 20f, 10f);
-            var copy = Node("Copy", line);
-            Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 0f, TextAnchor.MiddleLeft);
-            var name = Label("Name", copy, "", TextStyle.Body, Theme.Label, wrap: false);
-            var detail = Label("Detail", copy, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-            var now = Label("Now", line, "In the sun", TextStyle.Footnote, SunStyle.Ink, TextAlignmentOptions.Right, wrap: false);
-            now.fontWeight = FontWeight.SemiBold;
+            var (rect, button, badge, icon, name, separator) = ListItem("SunRow", parent);
+            var corner = Vector2.one;
+            var dot = Place(Node("SunDot", badge.transform), corner, corner, Middle, new Vector2(-2f, -2f), Vector2.one * 13f);
+            Fill(dot, Theme.Surface, 6.5f);
+            Fill(Stretch(Node("Core", dot), 2f, 2f, 2f, 2f), SunStyle.Bright, 4.5f);
+            var shade = Ending("Shade", rect);
+            var bar = Bar(rect);
+            Size(bar, width: 128f, height: 14f);
 
             var row = rect.gameObject.AddComponent<SunRow>();
             SerializedWiring.Set(row, "button", button);
-            SerializedWiring.Set(row, "iconBackground", badge);
+            SerializedWiring.Set(row, "badge", badge);
             SerializedWiring.Set(row, "iconText", icon);
+            SerializedWiring.Set(row, "sunDot", dot.gameObject);
             SerializedWiring.Set(row, "nameText", name);
-            SerializedWiring.Set(row, "detailText", detail);
-            SerializedWiring.Set(row, "nowText", now.gameObject);
-            SerializedWiring.Set(row, "bar", Bar(rect));
+            SerializedWiring.Set(row, "shadeText", shade);
+            SerializedWiring.Set(row, "bar", bar);
+            SerializedWiring.Set(row, "separator", separator);
             return row;
         }
 
@@ -150,31 +133,13 @@ namespace FloorPlanViz.Editor
             return bar;
         }
 
-        public static (SunRoomPanel panel, RectTransform body, RectTransform backing) RoomDetail(Transform parent, DetailLayout layout)
+        public static SunRoomPanel RoomDetail(PanelFrames frames)
         {
-            var panel = Page<SunRoomPanel>("SunRoom", parent);
-            var backing = Backing(panel.transform);
-            var (body, scroll, content) = Body(panel.transform);
-            var header = Header(panel.transform, layout);
-            var back = HeaderButton("BackButton", header, Icons.ChevronLeft, 26f, isLeft: true);
-            HeaderTitle(header, "Sunlight").text = "All rooms";
-
-            var title = Node("Title", content);
-            Row(title, Pad(0, 0, 0, 12), 14f);
-            var (badge, icon) = RoomBadge(title, 52f, 28f, 14f);
-            badge.color = SunStyle.Tint;
-            icon.color = SunStyle.Ink;
-            var copy = Node("Copy", title);
-            Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 1f, TextAnchor.MiddleLeft);
-            var name = Label("Name", copy, "", TextStyle.Title1, Theme.Label, wrap: false);
-            name.fontSize = 24f;
-            var when = Label("When", copy, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
+            var (panel, content, scroll) = frames.Tab<SunRoomPanel>("SunRoom");
+            var (when, headline) = Summary(content);
+            Spacer(content, 12f);
             var bar = Bar(content);
-
-            Spacer(content, 20f);
-            var headline = Label("Headline", content, "", TextStyle.Headline, Theme.Label);
-            Spacer(content, 4f);
+            Spacer(content, 12f);
             var reason = Label("Reason", content, "", TextStyle.Subhead, Theme.SecondaryLabel);
             Spacer(content, 14f);
             var seasons = Node("Seasons", content);
@@ -197,11 +162,6 @@ namespace FloorPlanViz.Editor
                 Size(letter, width: 0f, flexibleWidth: 1f);
             }
 
-            SerializedWiring.Set(panel, "slidingPanel", content.parent as RectTransform);
-            SerializedWiring.Set(panel, "slideFrom", new Vector2(36f, 0f));
-            SerializedWiring.Set(panel, "backButton", back);
-            SerializedWiring.Set(panel, "iconText", icon);
-            SerializedWiring.Set(panel, "nameText", name);
             SerializedWiring.Set(panel, "whenText", when);
             SerializedWiring.Set(panel, "bar", bar);
             SerializedWiring.Set(panel, "headlineText", headline);
@@ -211,8 +171,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(panel, "hoursText", hours);
             SerializedWiring.Set(panel, "year", year);
             SerializedWiring.Set(panel, "scroll", scroll);
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
+            return panel;
         }
 
         static SeasonCard Season(Transform parent, string month)
@@ -240,14 +199,10 @@ namespace FloorPlanViz.Editor
             return season;
         }
 
-        public static (ChoicePanel panel, RectTransform body, RectTransform backing) Choices(Transform parent, DetailLayout layout)
+        public static ChoicePanel Choices(PanelFrames frames)
         {
-            var panel = Page<ChoicePanel>("Choices", parent);
-            var backing = Backing(panel.transform);
-            var (body, scroll, content) = Body(panel.transform);
-            var header = Header(panel.transform, layout);
-            var back = HeaderButton("BackButton", header, Icons.ChevronLeft, 26f, isLeft: true);
-            var hint = HeaderTitle(header, "");
+            var (panel, header, content, scroll) = frames.Cover<ChoicePanel>("Choices");
+            var (hint, _, back) = HeaderBuilder.Cover(header, "", hasBack: true);
 
             var rect = Node("ChoiceRow", content);
             Size(rect, height: 50f);
@@ -263,12 +218,11 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(row, "separator", BottomSeparator(rect, 0f));
 
             SerializedWiring.Set(panel, "backButton", back);
-            SerializedWiring.Set(panel, "titleText", hint.transform.parent.Find("Title").GetComponent<TMP_Text>());
+            SerializedWiring.Set(panel, "titleText", back.transform.parent.Find("Title").GetComponent<TMP_Text>());
             SerializedWiring.Set(panel, "hintText", hint);
             SerializedWiring.Set(panel, "rowTemplate", row);
             SerializedWiring.Set(panel, "scroll", scroll);
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
+            return panel;
         }
     }
 }

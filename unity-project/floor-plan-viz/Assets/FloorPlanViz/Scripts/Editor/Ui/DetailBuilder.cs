@@ -1,4 +1,3 @@
-using System.Linq;
 using FloorPlanViz.Stage;
 using FloorPlanViz.UI;
 using TMPro;
@@ -8,22 +7,20 @@ using static FloorPlanViz.Editor.UiKit;
 
 namespace FloorPlanViz.Editor
 {
-    /// <summary>Builds a plan's page. <see cref="DetailLayout"/> arranges its two parts, the stage and the panel, to suit the screen.</summary>
+    /// <summary>Builds a plan's page. <see cref="DetailLayout"/> arranges its two parts, the picture and the panel, to suit the screen.</summary>
     static class DetailBuilder
     {
         internal const float NavHeight = 54f;
-        internal const float HeaderHeight = 84f;
+        internal const float FootHeight = 34f;
+        internal const float RowHeight = 50f;
+        const float PanelSide = PanelFrames.Side;
         const float EdgeWidth = 22f;
-        internal const float PanelSide = 20f;
-        const float SheetRadius = 22f;
-
-        /// <summary>Wider than any panel, so its content always fills it.</summary>
-        const float FullWidth = 4000f;
 
         /// <summary>How far backgrounds run past the safe area, to the screen's edges.</summary>
         const float Overhang = 200f;
 
         static readonly Vector2 Middle = Vector2.one * 0.5f;
+        static readonly Vector2 Bottom = new(0.5f, 0f);
 
         public static PlanDetailScreen Build(Transform root, PlanStage stage, PageStack stack)
         {
@@ -31,192 +28,110 @@ namespace FloorPlanViz.Editor
             var layout = screen.gameObject.AddComponent<DetailLayout>();
             var backdrop = Fill(Stretch(Node("Back", screen.transform), bottom: -Overhang, top: -Overhang), PlanStage.Paper);
             backdrop.raycastTarget = true;
+            SerializedWiring.Set(screen, "backdrop", backdrop);
+            SerializedWiring.Set(screen, "layout", layout);
 
-            var stageArea = Stretch(Node("Stage", screen.transform));
-            var controls = BuildStage(stageArea, screen, stage, stack);
-
+            var area = Stretch(Node("Stage", screen.transform));
             var panel = Stretch(Node("Panel", screen.transform));
             OwnCanvas(panel);
-            var backing = Backing(panel);
+            var backing = PanelFrames.Backing(panel);
             DropShadow(backing, 18f, 0.1f);
             var content = Stretch(Node("Content", panel));
             content.gameObject.AddComponent<KeyboardAvoider>();
-            var (overview, overviewBody, slot) = BuildOverview(content, layout);
-            var (room, roomBody, roomBacking) = BuildRoom(content, layout);
-            var (vastu, vastuBody, vastuBacking) = VastuBuilder.Panel(content, layout);
-            var (finding, findingBody, findingBacking) = VastuBuilder.FindingDetail(content, layout);
-            var (sun, sunBody, sunBacking) = SunBuilder.Panel(content, layout);
-            var (sunRoom, sunRoomBody, sunRoomBacking) = SunBuilder.RoomDetail(content, layout);
-            var (choices, choicesBody, choicesBacking) = SunBuilder.Choices(content, layout);
-            var (photo, photoBody, photoBacking) = PhotoBuilder.Panel(content, layout);
-            var (photoDetail, photoDetailBody, photoDetailBacking) = PhotoBuilder.Detail(content, layout);
-            var (chat, log, chatBody, chatBacking) = BuildChat(content, layout);
-            var (chats, chatsBody, chatsBacking) = BuildChats(content, layout);
-            var (versions, versionsBody, versionsBacking) = BuildVersions(content, layout);
-            var (dock, composer, ideas, idea) = Dock(content);
-            var view = ViewButton(slot);
-            var conversation = screen.gameObject.AddComponent<ChatView>();
-            SerializedWiring.Set(conversation, "log", log);
-            SerializedWiring.Set(conversation, "composer", composer);
+            var frames = new PanelFrames(layout, content);
+
+            BuildPicture(area, screen, stage, stack);
+            var doorPill = VastuBuilder.Pill(area);
+            var directionBar = VastuBuilder.DirectionBar(area);
+            var clock = SunBuilder.Clock(area);
+            var shutter = PhotoBuilder.Shutter(area);
+            var levels = Segmented("Levels", area, vertical: true, onGlass: false);
+            var left = new Vector2(0f, 0.5f);
+            Place((RectTransform)levels.transform, left, left, left, new Vector2(16f, 0f), Vector2.zero);
+            var (menu, eye) = Menu(area);
+            var compare = CompareBar(area);
+            var look = VersionBar(area);
+            var (photoFrame, photoBar) = PhotoBuilder.Frame(area);
+
+            BuildTabs(frames, screen, directionBar, clock, shutter, photoFrame);
+            var dock = BuildConversation(frames, screen);
 
             var edge = Place(Node("Edge", screen.transform), Vector2.zero, Vector2.up, Vector2.zero, Vector2.zero, new Vector2(EdgeWidth, -NavHeight));
             HitArea(edge);
             SerializedWiring.Set(edge.gameObject.AddComponent<EdgeSwipe>(), "stack", stack);
 
-            SerializedWiring.Set(layout, "stage", stageArea);
+            SerializedWiring.Set(screen, "doorPill", doorPill);
+            SerializedWiring.Set(screen, "levelPicker", levels);
+            SerializedWiring.Set(screen, "modelMenu", menu);
+            SerializedWiring.Set(screen, "compareBar", compare);
+            SerializedWiring.Set(screen, "versionBar", look);
+            SerializedWiring.Set(layout, "stage", area);
             SerializedWiring.Set(layout, "panel", panel);
-            SerializedWiring.Set(layout, "bodies", new[] { overviewBody, roomBody, vastuBody, findingBody, sunBody, sunRoomBody, choicesBody, photoBody, photoDetailBody, chatBody, chatsBody, versionsBody });
-            SerializedWiring.Set(layout, "overviewBody", overviewBody);
             SerializedWiring.Set(layout, "dock", dock);
-            SerializedWiring.Set(layout, "stageControls", controls);
-            SerializedWiring.Set(layout, "backings", new[] { backing, roomBacking, vastuBacking, findingBacking, sunBacking, sunRoomBacking, choicesBacking, photoBacking, photoDetailBacking, chatBacking, chatsBacking, versionsBacking });
-            SerializedWiring.Set(layout, "grabbers", new[] { overview.transform, room.transform, vastu.transform, finding.transform, sun.transform, sunRoom.transform, choices.transform, photo.transform, photoDetail.transform, chat.transform, chats.transform, versions.transform }
-                .Select(Grabber).ToArray());
-
-            SerializedWiring.Set(screen, "layout", layout);
-            SerializedWiring.Set(screen, "overview", overview);
-            SerializedWiring.Set(screen, "roomPanel", room);
-            SerializedWiring.Set(screen, "vastuPanel", vastu);
-            SerializedWiring.Set(screen, "findingPanel", finding);
-            var sunlight = screen.gameObject.AddComponent<SunView>();
-            SerializedWiring.Set(sunlight, "clock", SunBuilder.Clock(stageArea));
-            SerializedWiring.Set(sunlight, "panel", sun);
-            SerializedWiring.Set(sunlight, "roomPanel", sunRoom);
-            SerializedWiring.Set(sunlight, "choices", choices);
-            SerializedWiring.Set(screen, "sun", sunlight);
-            var photos = screen.GetComponent<PhotoView>();
-            SerializedWiring.Set(photos, "panel", photo);
-            SerializedWiring.Set(photos, "detailPanel", photoDetail);
-            SerializedWiring.Set(photos, "overviewStrip", overview.GetComponentInChildren<PhotoStrip>(true));
-            SerializedWiring.Set(screen, "photos", photos);
-            SerializedWiring.Set(screen, "backdrop", backdrop);
-            SerializedWiring.Set(screen, "viewButton", view);
-            SerializedWiring.Set(screen, "chat", conversation);
-            SerializedWiring.Set(screen, "chatPanel", chat);
-            SerializedWiring.Set(screen, "chatsPanel", chats);
-            SerializedWiring.Set(screen, "versionsPanel", versions);
-            SerializedWiring.Set(screen, "ideasRow", ideas);
-            SerializedWiring.Set(screen, "ideaTemplate", idea);
+            SerializedWiring.Set(layout, "stageControls", new[]
+            {
+                (RectTransform)levels.transform, eye, (RectTransform)doorPill.transform, (RectTransform)directionBar.transform, (RectTransform)shutter.transform,
+                (RectTransform)compare.transform.GetChild(0), (RectTransform)look.transform.GetChild(0), photoBar,
+            });
+            frames.Wire(backing);
             return screen;
         }
 
-        static (ChatPanel panel, ChatLog log, RectTransform body, RectTransform backing) BuildChat(Transform parent, DetailLayout layout)
+        static void BuildTabs(PanelFrames frames, PlanDetailScreen screen, GameObject directionBar, SunClock clock, Shutter shutter, PhotoFrame photoFrame)
         {
-            var panel = Page<ChatPanel>("Chat", parent);
-            var backing = Backing(panel.transform);
-            var body = Stretch(Node("Body", panel.transform), top: HeaderHeight);
-            var log = ChatBuilder.Log(body, ChatInk.OnPaper, (int)PanelSide);
-            var header = Header(panel.transform, layout);
-            var close = HeaderButton("CloseButton", header, Icons.Close, 22f, isLeft: true);
-            var versions = HeaderButton("VersionsButton", header, Icons.History, 22f, isLeft: false);
-            var start = HeaderButton("NewButton", header, Icons.AddComment, 21f, isLeft: false, place: 1);
-            var detail = HeaderTitle(header, Theme.AppName, buttons: 2);
-            var copy = (RectTransform)detail.transform.parent;
-            var chats = Pressable(copy, HitArea(copy), 0.6f);
-            var more = Icon("Chevron", copy, Icons.ExpandMore, 18f, Theme.SecondaryLabel);
-            more.rectTransform.sizeDelta = Vector2.one * 18f;
-            SerializedWiring.Set(more.gameObject.AddComponent<TextFollower>(), "text", detail);
-            more.GetComponent<LayoutElement>().ignoreLayout = true;
+            var (overview, homeStrip) = Overview(frames);
+            var (room, roomStrip) = Room(frames);
+            SerializedWiring.Set(screen, "overview", overview);
+            SerializedWiring.Set(screen, "roomPanel", room);
+            SerializedWiring.Set(screen, "vastuPanel", VastuBuilder.Panel(frames));
+            SerializedWiring.Set(screen, "findingPanel", VastuBuilder.FindingDetail(frames));
 
-            SerializedWiring.Set(panel, "newButton", start);
-            SerializedWiring.Set(panel, "chatsButton", chats);
-            SerializedWiring.Set(panel, "slidingPanel", body.GetChild(0) as RectTransform);
-            SerializedWiring.Set(panel, "slideFrom", new Vector2(0f, -36f));
-            SerializedWiring.Set(panel, "closeButton", close);
-            SerializedWiring.Set(panel, "versionsButton", versions);
-            SerializedWiring.Set(panel, "detailText", detail);
-            panel.gameObject.SetActive(false);
-            return (panel, log, body, backing);
+            var sunlight = screen.gameObject.AddComponent<SunView>();
+            SerializedWiring.Set(sunlight, "clock", clock);
+            SerializedWiring.Set(sunlight, "panel", SunBuilder.Panel(frames));
+            SerializedWiring.Set(sunlight, "roomPanel", SunBuilder.RoomDetail(frames));
+            SerializedWiring.Set(screen, "sun", sunlight);
+            SerializedWiring.Set(screen, "notePanel", Note(frames));
+
+            var photos = screen.GetComponent<PhotoView>();
+            SerializedWiring.Set(photos, "shutter", shutter);
+            SerializedWiring.Set(photos, "frame", photoFrame);
+            SerializedWiring.Set(photos, "panel", PhotoBuilder.Panel(frames));
+            SerializedWiring.Set(photos, "homeStrip", homeStrip);
+            SerializedWiring.Set(photos, "roomStrip", roomStrip);
+            SerializedWiring.Set(screen, "photos", photos);
+            SerializedWiring.Set(screen, "direction", VastuBuilder.Question(frames, screen, directionBar));
+
+            SerializedWiring.Set(screen, "header", HeaderBuilder.Plan(frames));
+            SerializedWiring.Set(sunlight, "choices", SunBuilder.Choices(frames));
+            SerializedWiring.Set(photos, "detailPanel", PhotoBuilder.Detail(frames));
         }
 
-        static (ChatsPanel panel, RectTransform body, RectTransform backing) BuildChats(Transform parent, DetailLayout layout)
+        static RectTransform BuildConversation(PanelFrames frames, PlanDetailScreen screen)
         {
-            var panel = Page<ChatsPanel>("Chats", parent);
-            var backing = Backing(panel.transform);
-            var (body, _, content) = Body(panel.transform);
-            var header = Header(panel.transform, layout);
-            var back = HeaderButton("BackButton", header, Icons.ChevronLeft, 26f, isLeft: true);
-            var start = HeaderButton("NewButton", header, Icons.AddComment, 21f, isLeft: false);
-            HeaderTitle(header, "Chats").text = "A new one starts afresh";
-            var empty = Label("Empty", content, "Nothing has been said about this plan yet.", TextStyle.Subhead, Theme.SecondaryLabel);
+            SerializedWiring.Set(screen, "versionsPanel", HistoryBuilder.Versions(frames));
+            var (chat, log) = HistoryBuilder.Chat(frames);
+            SerializedWiring.Set(screen, "chatPanel", chat);
+            SerializedWiring.Set(screen, "chatsPanel", HistoryBuilder.Chats(frames));
 
-            SerializedWiring.Set(panel, "backButton", back);
-            SerializedWiring.Set(panel, "newButton", start);
-            SerializedWiring.Set(panel, "rowTemplate", ChatBuilder.ChatItem(content));
-            SerializedWiring.Set(panel, "empty", empty.gameObject);
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
-        }
-
-        static (VersionsPanel panel, RectTransform body, RectTransform backing) BuildVersions(Transform parent, DetailLayout layout)
-        {
-            var panel = Page<VersionsPanel>("Versions", parent);
-            var backing = Backing(panel.transform);
-            var (body, _, content) = Body(panel.transform);
-            var header = Header(panel.transform, layout);
-            var back = HeaderButton("BackButton", header, Icons.ChevronLeft, 26f, isLeft: true);
-            HeaderTitle(header, "Versions").text = "Tap one to go to it";
-
-            SerializedWiring.Set(panel, "backButton", back);
-            SerializedWiring.Set(panel, "rowTemplate", ChatBuilder.VersionItem(content));
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
-        }
-
-        /// <param name="place">How many buttons it stands in from the edge.</param>
-        internal static Button HeaderButton(string name, Transform header, string glyph, float iconSize, bool isLeft, int place = 0)
-        {
-            var side = new Vector2(isLeft ? 0f : 1f, 0.5f);
-            var button = IconButton(name, header, glyph, 40f, iconSize, Theme.Accent, Theme.Background);
-            Place((RectTransform)button.transform, side, side, side, new Vector2((isLeft ? 1f : -1f) * (PanelSide + place * 48f), -4f), Vector2.one * 40f);
-            return button;
-        }
-
-        /// <summary>A panel's name between its header's buttons. Returns the line under it.</summary>
-        internal static TMP_Text HeaderTitle(Transform header, string title, int buttons = 1)
-        {
-            var copy = Stretch(Node("Copy", header), PanelSide + 52f, 0f, PanelSide + 4f + buttons * 48f, 8f);
-            Column(copy, Pad(0), 0f, TextAnchor.MiddleLeft);
-            Label("Title", copy, title, TextStyle.Headline, Theme.Label, wrap: false);
-            return Label("Detail", copy, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-        }
-
-        /// <summary>The message box at the foot of the panel, whatever the panel is showing, with a few ideas over it.</summary>
-        static (RectTransform dock, ChatComposer composer, GameObject ideas, ChatOption idea) Dock(Transform parent)
-        {
-            var dock = Place(Node("Dock", parent), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, Vector2.zero);
+            var dock = Place(Node("Dock", frames.Parent), Vector2.zero, Vector2.right, Bottom, Vector2.zero, Vector2.zero);
             OwnCanvas(dock);
             var back = Stretch(Node("Back", dock), bottom: -Overhang);
             back.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             Fill(back, Theme.Surface).raycastTarget = true;
-            Column(dock, Pad(14, 14, 8, 14), 10f);
+            Column(dock, Pad(16, 16, 8, 16), 0f);
             FitContent(dock, horizontal: false, vertical: true);
-            var (ideas, idea) = ChatBuilder.IdeasRow(dock);
-            return (dock, ChatBuilder.Composer(dock, ChatInk.OnPaper), ideas, idea);
+            var (composer, history) = ChatBuilder.Composer(dock, ChatInk.OnPaper);
+
+            var conversation = screen.gameObject.AddComponent<ChatView>();
+            SerializedWiring.Set(conversation, "log", log);
+            SerializedWiring.Set(conversation, "composer", composer);
+            SerializedWiring.Set(screen, "chat", conversation);
+            SerializedWiring.Set(screen, "chatsButton", history);
+            return dock;
         }
 
-        static CompareBar CompareBar(Transform parent)
-        {
-            var screen = Page<CompareBar>("CompareBar", parent);
-            var top = new Vector2(0.5f, 1f);
-            var pill = Place(Node("Pill", screen.transform), top, top, top, new Vector2(0f, -NavHeight - 12f), new Vector2(286f, 48f));
-            Fill(pill, Theme.Surface, 24f).raycastTarget = true;
-            DropShadow(pill, 14f, 0.16f);
-            Row(pill, Pad(10, 6, 0, 0), 8f, TextAnchor.MiddleCenter);
-            var sides = Segmented("Sides", pill, vertical: false, onGlass: false);
-            Size(sides, width: 0f, height: 34f, flexibleWidth: 1f);
-            var done = TextButton("DoneButton", pill, "Done", ButtonStyle.Tinted, height: 36f, radius: 18f);
-            Size(done, width: 76f, height: 36f);
-            done.GetComponentInChildren<TMP_Text>().fontSize = 15f;
-            SerializedWiring.Set(screen, "slidingPanel", pill);
-            SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, 30f));
-            SerializedWiring.Set(screen, "sides", sides);
-            SerializedWiring.Set(screen, "doneButton", done);
-            screen.gameObject.SetActive(false);
-            return screen;
-        }
-
-        static RectTransform[] BuildStage(RectTransform area, PlanDetailScreen screen, PlanStage stage, PageStack stack)
+        static void BuildPicture(RectTransform area, PlanDetailScreen screen, PlanStage stage, PageStack stack)
         {
             var outline = Stretch(Node("Outline", area), 64f, PlanDetailScreen.OutlineFoot, 64f, 64f).gameObject.AddComponent<PlanOutlineGraphic>();
             var outlineGroup = outline.gameObject.AddComponent<CanvasGroup>();
@@ -234,47 +149,141 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(preview, "stage", stage);
             SerializedWiring.Set(preview, "stack", stack);
             var original = Original(area);
-            var walkControls = HudBuilder.WalkControls(area, new Vector2(92f, 104f));
-            var (frame, photoBar) = PhotoBuilder.Frame(area);
-            var modes = PhotoBuilder.Picker("PhotoModes", area);
             var photos = screen.gameObject.AddComponent<PhotoView>();
-            SerializedWiring.Set(photos, "walkControls", walkControls);
-            SerializedWiring.Set(photos, "frame", frame);
-            SerializedWiring.Set(photos, "modePicker", modes);
+            SerializedWiring.Set(photos, "walkControls", HudBuilder.WalkControls(area, new Vector2(92f, 168f)));
 
-            var bar = Place(Node("NavBar", area), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, NavHeight));
-            OwnCanvas(bar);
-            var left = new Vector2(0f, 0.5f);
-            var right = new Vector2(1f, 0.5f);
-            var back = Floating("BackButton", bar, Icons.ChevronLeft, 28f, left, new Vector2(16f, 0f));
-            var more = Floating("MoreButton", bar, Icons.MoreHoriz, 22f, right, new Vector2(-16f, 0f));
-            var views = Segmented("Views", bar, vertical: false, onGlass: false);
-            Place((RectTransform)views.transform, Middle, Middle, Middle, Vector2.zero, new Vector2(228f, 34f));
-
-            var levels = Segmented("Levels", area, vertical: true, onGlass: false);
-            Place((RectTransform)levels.transform, left, left, left, new Vector2(16f, 0f), Vector2.zero);
-
-            SerializedWiring.Set(screen, "backButton", back);
-            SerializedWiring.Set(screen, "moreButton", more);
-            SerializedWiring.Set(screen, "viewPicker", views);
-            SerializedWiring.Set(screen, "levelPicker", levels);
+            SerializedWiring.Set(screen, "stageBar", Bar(area));
             SerializedWiring.Set(screen, "preview", preview);
-            var toolbar = Toolbar(area);
-            SerializedWiring.Set(screen, "toolbar", toolbar);
             SerializedWiring.Set(screen, "cover", cover);
             SerializedWiring.Set(screen, "outline", outline);
-            SerializedWiring.Set(screen, "wheel", VastuBuilder.Wheel(outline));
             SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
+            SerializedWiring.Set(screen, "wheel", VastuBuilder.Wheel(outline));
             SerializedWiring.Set(screen, "original", original);
-            SerializedWiring.Set(screen, "compareBar", CompareBar(area));
-            return new[] { (RectTransform)toolbar.transform, (RectTransform)levels.transform, photoBar };
+        }
+
+        static StageBar Bar(Transform area)
+        {
+            var rect = Place(Node("NavBar", area), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, NavHeight));
+            OwnCanvas(rect);
+            var right = new Vector2(1f, 0.5f);
+            var back = Floating("BackButton", rect, Icons.ChevronLeft, 40f, 28f, new Vector2(0f, 0.5f), new Vector2(16f, 0f));
+            var views = Segmented("Views", rect, vertical: false, onGlass: false);
+            Place((RectTransform)views.transform, Middle, Middle, Middle, Vector2.zero, new Vector2(222f, 34f));
+            var ar = TextButton("ArButton", rect, "View in AR", ButtonStyle.Filled, Icons.ViewInAr, 40f, 20f);
+            Place((RectTransform)ar.transform, right, right, right, new Vector2(-16f, 0f), new Vector2(136f, 40f));
+            var words = ar.GetComponentsInChildren<TMP_Text>()[1];
+            words.fontSize = 15f;
+            var layout = words.transform.parent.GetComponent<HorizontalLayoutGroup>();
+            (layout.padding, layout.spacing) = (Pad(8, 10, 0, 0), 6f);
+
+            var bar = rect.gameObject.AddComponent<StageBar>();
+            SerializedWiring.Set(bar, "backButton", back);
+            SerializedWiring.Set(bar, "viewPicker", views);
+            SerializedWiring.Set(bar, "arButton", ar);
+            SerializedWiring.Set(bar, "arText", words);
+            return bar;
+        }
+
+        /// <summary>The eye in the corner of the picture and the switches that come up over it.</summary>
+        static (ModelMenu menu, RectTransform eye) Menu(Transform area)
+        {
+            var corner = Vector2.right;
+            var menu = Page<ModelMenu>("ModelMenu", area);
+            var dismiss = Stretch(Node("Dismiss", menu.transform));
+            var dismissArea = Pressable(dismiss, HitArea(dismiss), 1f);
+            var card = Place(Node("Card", menu.transform), corner, corner, corner, new Vector2(-16f, FootHeight + 56f), new Vector2(232f, 0f));
+            Fill(card, Theme.Surface, 20f).raycastTarget = true;
+            DropShadow(card, 18f, 0.18f);
+            Column(card, Pad(18, 16, 4, 4), 0f);
+            FitContent(card, horizontal: false, vertical: true);
+
+            SerializedWiring.Set(menu, "furniture", Option(card, "Furniture"));
+            SerializedWiring.Set(menu, "roof", Option(card, "Roof"));
+            SerializedWiring.Set(menu, "labels", Option(card, "Room names"));
+            SerializedWiring.Set(menu, "spread", Option(card, "Spread the floors"));
+            var reset = Link("ResetButton", card, "Reset the view", TextStyle.Body, 48f);
+            reset.GetComponentInChildren<TMP_Text>().fontSize = 16f;
+
+            var eye = Floating("EyeButton", area, Icons.Visibility, 44f, 23f, corner, new Vector2(-16f, FootHeight));
+            SerializedWiring.Set(menu, "eyeButton", eye);
+            SerializedWiring.Set(menu, "dismissArea", dismissArea);
+            SerializedWiring.Set(menu, "resetButton", reset);
+            SerializedWiring.Set(menu, "slidingPanel", card);
+            SerializedWiring.Set(menu, "slideFrom", new Vector2(0f, -14f));
+            menu.gameObject.SetActive(false);
+            return (menu, (RectTransform)eye.transform);
+        }
+
+        static ToggleSwitch Option(Transform card, string name)
+        {
+            var row = Node(name, card);
+            Size(row, height: 50f);
+            Row(row, Pad(0), 8f);
+            var label = Label("Label", row, name, TextStyle.Body, Theme.Label, wrap: false);
+            label.fontSize = 16f;
+            Size(label, width: 0f, flexibleWidth: 1f);
+            BottomSeparator(row, 0f);
+            return Switch("Switch", row);
+        }
+
+        /// <summary>A white bar at the foot of the picture for what the open tab needs there.</summary>
+        internal static RectTransform FootBar(string name, Transform parent, float height, RectOffset padding, float spacing)
+        {
+            var bar = Place(Node(name, parent), Bottom, Bottom, Bottom, new Vector2(0f, FootHeight), new Vector2(0f, height));
+            OwnCanvas(bar);
+            Fill(bar, Theme.Surface, height / 2f).raycastTarget = true;
+            DropShadow(bar, 16f, 0.14f);
+            Row(bar, padding, spacing, TextAnchor.MiddleCenter);
+            FitContent(bar, horizontal: true, vertical: false);
+            return bar;
+        }
+
+        /// <summary>A filled button for a bar at the foot of the picture.</summary>
+        internal static Button FootButton(string name, Transform bar, string words, float width, string icon = null)
+        {
+            var button = TextButton(name, bar, words, ButtonStyle.Filled, icon, 42f, 21f);
+            Size(button, width: width, height: 42f);
+            button.GetComponentsInChildren<TMP_Text>()[^1].fontSize = 15f;
+            return button;
+        }
+
+        static CompareBar CompareBar(Transform parent)
+        {
+            var screen = Page<CompareBar>("CompareBar", parent);
+            var bar = FootBar("Bar", screen.transform, 56f, Pad(10, 20, 0, 0), 16f);
+            var sides = Segmented("Sides", bar, vertical: false, onGlass: false);
+            Size(sides, width: 168f, height: 36f, flexibleWidth: 0f);
+            var done = Link("DoneButton", bar, "Done", TextStyle.Body, 44f);
+            SerializedWiring.Set(screen, "slidingPanel", bar);
+            SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, -30f));
+            SerializedWiring.Set(screen, "sides", sides);
+            SerializedWiring.Set(screen, "doneButton", done);
+            screen.gameObject.SetActive(false);
+            return screen;
+        }
+
+        static VersionBar VersionBar(Transform parent)
+        {
+            var screen = Page<VersionBar>("VersionBar", parent);
+            var bar = FootBar("Bar", screen.transform, 60f, Pad(20, 9, 0, 0), 14f);
+            var name = Label("Name", bar, "", TextStyle.Subhead, Theme.Label, wrap: false);
+            name.fontWeight = FontWeight.SemiBold;
+            var back = Link("BackButton", bar, "Back to current", height: 44f);
+            var use = FootButton("UseButton", bar, "Use this version", 150f);
+            SerializedWiring.Set(screen, "slidingPanel", bar);
+            SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, -30f));
+            SerializedWiring.Set(screen, "nameText", name);
+            SerializedWiring.Set(screen, "backButton", back);
+            SerializedWiring.Set(screen, "useButton", use);
+            screen.gameObject.SetActive(false);
+            return screen;
         }
 
         /// <summary>A white disc with an icon, for a control that sits on the picture.</summary>
-        static Button Floating(string name, Transform parent, string glyph, float iconSize, Vector2 corner, Vector2 offset)
+        static Button Floating(string name, Transform parent, string glyph, float size, float iconSize, Vector2 corner, Vector2 offset)
         {
-            var button = IconButton(name, parent, glyph, 40f, iconSize, Theme.Accent, Theme.Surface);
-            var rect = Place((RectTransform)button.transform, corner, corner, corner, offset, Vector2.one * 40f);
+            var button = IconButton(name, parent, glyph, size, iconSize, Theme.Brand, Theme.Surface);
+            var rect = Place((RectTransform)button.transform, corner, corner, corner, offset, Vector2.one * size);
             DropShadow(rect, 10f, 0.12f);
             return button;
         }
@@ -292,74 +301,13 @@ namespace FloorPlanViz.Editor
             return bar;
         }
 
-        static ModelToolbar Toolbar(Transform parent)
+        static (OverviewPanel panel, PhotoStrip strip) Overview(PanelFrames frames)
         {
-            var bar = ToolbarBar("Toolbar", parent);
-            var toolbar = bar.gameObject.AddComponent<ModelToolbar>();
-            SerializedWiring.Set(toolbar, "roofButton", ToolbarItem(bar, "Roof", onGlass: false));
-            SerializedWiring.Set(toolbar, "furnitureButton", ToolbarItem(bar, "Furniture", onGlass: false));
-            SerializedWiring.Set(toolbar, "labelsButton", ToolbarItem(bar, "Labels", onGlass: false));
-            SerializedWiring.Set(toolbar, "spreadButton", ToolbarItem(bar, "Spread", onGlass: false));
-            SerializedWiring.Set(toolbar, "vastuButton", ToolbarItem(bar, "Vastu", onGlass: false));
-            SerializedWiring.Set(toolbar, "sunButton", ToolbarItem(bar, "Sunlight", onGlass: false));
-            SerializedWiring.Set(toolbar, "photoButton", ToolbarItem(bar, "Render", onGlass: false));
-            SerializedWiring.Set(toolbar, "resetButton", ToolbarItem(bar, "Reset", onGlass: false));
-            return toolbar;
-        }
-
-        /// <summary>The panel's white surface, on to the edges of the screen. Its rounded corners show only where it is a sheet.</summary>
-        internal static RectTransform Backing(Transform panel)
-        {
-            var back = Stretch(Node("Back", panel), bottom: -Overhang);
-            Fill(back, Theme.Surface, SheetRadius).raycastTarget = true;
-            return back;
-        }
-
-        static GameObject Grabber(Transform parent)
-        {
-            var top = new Vector2(0.5f, 1f);
-            var grabber = Place(Node("Grabber", parent), top, top, top, new Vector2(0f, -7f), new Vector2(36f, 5f));
-            Fill(grabber, Theme.TertiaryLabel, 2.5f);
-            return grabber.gameObject;
-        }
-
-        internal static RectTransform Header(Transform parent, DetailLayout layout)
-        {
-            var header = Place(Node("Header", parent), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, HeaderHeight));
-            HitArea(header);
-            SerializedWiring.Set(header.gameObject.AddComponent<SheetHandle>(), "layout", layout);
-            return header;
-        }
-
-        /// <summary>A scrolling column that is cut off at the panel's edges.</summary>
-        internal static (RectTransform body, MomentumScroll scroll, RectTransform content) Body(Transform parent)
-        {
-            var body = Stretch(Node("Body", parent), top: HeaderHeight);
-            var side = (int)PanelSide;
-            var (scroll, content) = Scroll("Scroll", body, Pad(side, side, 8, 32), 0f, FullWidth);
-            scroll.viewport.gameObject.AddComponent<RectMask2D>();
-            return (body, scroll, content);
-        }
-
-        static (OverviewPanel panel, RectTransform body, RectTransform actions) BuildOverview(Transform parent, DetailLayout layout)
-        {
-            var rect = Stretch(Node("Overview", parent));
+            var rect = Stretch(Node("Overview", frames.Parent));
             var panel = rect.gameObject.AddComponent<OverviewPanel>();
-            var (body, scroll, content) = Body(rect);
-            var header = Header(rect, layout);
-            var copy = Stretch(Node("Copy", header), PanelSide, 0f, PanelSide, 18f);
-            Column(copy, Pad(0), 2f);
-            var title = Label("Title", copy, "Plan", TextStyle.Title1, Theme.Label, wrap: false);
-            title.fontSize = 26f;
-            var summary = Label("Summary", copy, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
-            var slot = Place(Node("Actions", rect), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), new Vector2(0f, -HeaderHeight), new Vector2(0f, 62f));
+            var (scroll, content) = frames.Body(rect, HeaderBuilder.Height);
 
-            var bar = Card("AreaBar", content, 5f, Theme.Fill, clip: true);
-            Size(bar, height: 10f);
-            var areas = Stretch(Node("Areas", bar)).gameObject.AddComponent<AreaBar>();
-            areas.raycastTarget = false;
-
-            PhotoBuilder.Strip(content);
+            var strip = PhotoBuilder.Strip(content, "Renders", limit: 2);
             var count = Heading(content, "Rooms");
             var rooms = Node("Rooms", content);
             Column(rooms, Pad(0), 0f);
@@ -379,9 +327,6 @@ namespace FloorPlanViz.Editor
             Spacer(content, 14f);
             var notes = Notes(content);
 
-            SerializedWiring.Set(panel, "titleText", title);
-            SerializedWiring.Set(panel, "summaryText", summary);
-            SerializedWiring.Set(panel, "areaBar", areas);
             SerializedWiring.Set(panel, "roomCount", count);
             SerializedWiring.Set(panel, "roomTemplate", room);
             SerializedWiring.Set(panel, "furnitureText", status);
@@ -389,46 +334,16 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(panel, "furnitureMenuButton", furnitureMenu);
             SerializedWiring.Set(panel, "notes", notes);
             SerializedWiring.Set(panel, "scroll", scroll);
-            return (panel, body, slot);
+            return (panel, strip);
         }
 
-        static (RoomPanel panel, RectTransform body, RectTransform backing) BuildRoom(Transform parent, DetailLayout layout)
+        static (RoomPanel panel, PhotoStrip strip) Room(PanelFrames frames)
         {
-            var panel = Page<RoomPanel>("Room", parent);
-            var backing = Backing(panel.transform);
-            var (body, scroll, content) = Body(panel.transform);
-            var header = Header(panel.transform, layout);
-            var left = new Vector2(0f, 0.5f);
-            var right = new Vector2(1f, 0.5f);
-            var back = TextButton("BackButton", header, "All rooms", ButtonStyle.Plain, Icons.ChevronLeft, 44f, 0f);
-            back.GetComponent<Image>().color = Color.clear;
-            back.gameObject.AddComponent<PressFeedback>();
-            Place((RectTransform)back.transform, left, left, left, new Vector2(0f, -4f), new Vector2(140f, 44f));
-            var next = IconButton("NextButton", header, Icons.ChevronRight, 40f, 26f, Theme.Accent, Theme.AccentTint);
-            Place((RectTransform)next.transform, right, right, right, new Vector2(-PanelSide, -4f), Vector2.one * 40f);
-            var previous = IconButton("PreviousButton", header, Icons.ChevronLeft, 40f, 26f, Theme.Accent, Theme.AccentTint);
-            Place((RectTransform)previous.transform, right, right, right, new Vector2(-PanelSide - 48f, -4f), Vector2.one * 40f);
-
-            var title = Node("Title", content);
-            Row(title, Pad(0, 0, 0, 16), 14f);
-            var (badge, icon) = RoomBadge(title, 52f, 28f, 14f);
-            var copy = Node("Copy", title);
-            Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 1f, TextAnchor.MiddleLeft);
-            var name = Label("Name", copy, "Room", TextStyle.Title1, Theme.Label, wrap: false);
-            name.fontSize = 24f;
-            var type = Label("Type", copy, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
-
-            var first = StatRow(content);
-            var area = Stat(first, "Area");
-            var size = Stat(first, "Size");
-            Spacer(content, 10f);
-            var second = StatRow(content);
-            var windows = Stat(second, "Windows");
-            var doors = Stat(second, "Doors");
-            var share = Label("Share", content, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-            share.margin = new Vector4(2f, 12f, 0f, 0f);
-            share.GetComponent<LayoutElement>().minHeight = 30f;
+            var (panel, content, scroll) = frames.Tab<RoomPanel>("Room");
+            Spacer(content, 6f);
+            var sun = Fact(content, "Sunlight", Icons.Sun, Theme.Hex(0xFFE3A8));
+            var vastu = Fact(content, "Vastu", Icons.Explore, Theme.Hex(0xD9CCF0));
+            var strip = PhotoBuilder.Strip(content, "Renders", limit: 1, link: "New render");
 
             var suggested = Heading(content, "Furniture");
             var furniture = Node("FurnitureList", content);
@@ -436,98 +351,101 @@ namespace FloorPlanViz.Editor
             var piece = FurnitureItem(furniture);
             var empty = Label("Empty", content, "Nothing in this room yet.", TextStyle.Subhead, Theme.SecondaryLabel);
 
-            SerializedWiring.Set(panel, "slidingPanel", content.parent as RectTransform);
-            SerializedWiring.Set(panel, "slideFrom", new Vector2(36f, 0f));
-            SerializedWiring.Set(panel, "backButton", back);
-            SerializedWiring.Set(panel, "previousButton", previous);
-            SerializedWiring.Set(panel, "nextButton", next);
-            SerializedWiring.Set(panel, "iconBackground", badge);
-            SerializedWiring.Set(panel, "iconText", icon);
-            SerializedWiring.Set(panel, "nameText", name);
-            SerializedWiring.Set(panel, "typeText", type);
-            SerializedWiring.Set(panel, "areaValue", area);
-            SerializedWiring.Set(panel, "sizeValue", size);
-            SerializedWiring.Set(panel, "windowsValue", windows);
-            SerializedWiring.Set(panel, "doorsValue", doors);
-            SerializedWiring.Set(panel, "shareText", share);
+            SerializedWiring.Set(panel, "sunRow", sun);
+            SerializedWiring.Set(panel, "vastuRow", vastu);
             SerializedWiring.Set(panel, "furnitureCard", furniture.gameObject);
             SerializedWiring.Set(panel, "furnitureTemplate", piece);
             SerializedWiring.Set(panel, "suggestedText", suggested);
             SerializedWiring.Set(panel, "emptyText", empty);
             SerializedWiring.Set(panel, "scroll", scroll);
-            panel.gameObject.SetActive(false);
-            return (panel, body, backing);
+            return (panel, strip);
         }
 
-        static Button ViewButton(Transform parent)
+        static NotePanel Note(PanelFrames frames)
         {
-            var view = TextButton("ViewButton", parent, "View in AR", ButtonStyle.Filled, Icons.ViewInAr, 48f);
-            Place((RectTransform)view.transform, new Vector2(0f, 0.5f), new Vector2(1f, 0.5f), Middle, Vector2.zero, new Vector2(-2f * PanelSide, 48f));
-            return view;
+            var (panel, content, _) = frames.Tab<NotePanel>("Note");
+            var (title, note) = Summary(content);
+            SerializedWiring.Set(panel, "titleText", title);
+            SerializedWiring.Set(panel, "noteText", note);
+            return panel;
         }
 
-        /// <summary>A section's title, with room for a number at the end of the line.</summary>
+        /// <summary>A line that says the main thing, with a quieter one under it.</summary>
+        internal static (TMP_Text headline, TMP_Text detail) Summary(Transform content)
+        {
+            Spacer(content, 16f);
+            var headline = Label("Headline", content, "", TextStyle.Headline, Theme.Label);
+            Spacer(content, 3f);
+            var detail = Label("Detail", content, "", TextStyle.Subhead, Theme.SecondaryLabel);
+            detail.fontSize = 14f;
+            return (headline, detail);
+        }
+
+        /// <summary>A quiet title over a part of a panel, with room for something at the end of the line.</summary>
         internal static TMP_Text Heading(Transform parent, string title)
         {
             var row = Node(title + "Heading", parent);
-            Row(row, Pad(0, 0, 24, 8), 8f);
-            var label = Label("Title", row, title, TextStyle.Title3, Theme.Label, wrap: false);
+            Row(row, Pad(0, 0, 18, 6), 8f);
+            var label = Label("Title", row, title, TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
+            label.fontSize = 14f;
             Size(label, width: 0f, flexibleWidth: 1f);
-            return Label("Count", row, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
+            var end = Label("Count", row, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
+            end.fontSize = 14f;
+            return end;
         }
 
         static RectTransform Tile(string name, Transform parent) => Card(name, parent, 14f, Theme.Background);
 
-        static RectTransform StatRow(Transform parent)
+        /// <summary>One line of a list: a tinted icon and a name, with whatever is added to it at the end.</summary>
+        internal static (RectTransform rect, Button button, Image badge, TMP_Text icon, TMP_Text name, GameObject separator) ListItem(string name, Transform parent)
         {
-            var row = Node("Stats", parent);
-            Row(row, Pad(0), 10f, TextAnchor.MiddleLeft, expand: true);
-            return row;
+            var rect = Node(name, parent);
+            Size(rect, height: RowHeight);
+            var button = Pressable(rect, Fill(rect, Theme.Surface), 0.94f);
+            Row(rect, Pad(0), 12f);
+            var (badge, icon) = HeaderBuilder.Badge(rect, 34f, 20f, 10f);
+            var label = Label("Name", rect, "", TextStyle.Body, Theme.Label, wrap: false);
+            label.fontSize = 16f;
+            Size(label, width: 0f, flexibleWidth: 1f);
+            return (rect, button, badge, icon, label, BottomSeparator(rect, 46f));
         }
 
-        static TMP_Text Stat(Transform parent, string caption)
+        /// <summary>The quiet words at the end of a line of a list.</summary>
+        internal static TMP_Text Ending(string name, Transform row)
         {
-            var tile = Tile(caption, parent);
-            Size(tile, width: 0f, flexibleWidth: 1f);
-            Column(tile, Pad(14, 10, 12, 12), 2f);
-            var value = Label("Value", tile, "–", TextStyle.Title3, Theme.Label, wrap: false);
-            Label("Caption", tile, caption, TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-            return value;
-        }
-
-        internal static (Image badge, TMP_Text icon) RoomBadge(Transform parent, float size, float iconSize, float radius)
-        {
-            var badge = Node("Badge", parent);
-            Size(badge, width: size, height: size);
-            var fill = Fill(badge, Theme.Fill, radius);
-            var icon = Icon("Icon", badge, Icons.Category, iconSize, new Color(0f, 0f, 0f, 0.6f));
-            Stretch(icon.rectTransform);
-            return (fill, icon);
+            var text = Label(name, row, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Right, wrap: false);
+            text.fontSize = 14.5f;
+            return text;
         }
 
         static RoomRow RoomItem(Transform parent)
         {
-            var rect = Node("RoomRow", parent);
-            Size(rect, height: 58f);
-            var button = Pressable(rect, Fill(rect, Theme.Surface), 0.94f);
-            Row(rect, Pad(0), 12f);
-            var (badge, icon) = RoomBadge(rect, 36f, 20f, 10f);
-            var copy = Node("Copy", rect);
-            Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 0f, TextAnchor.MiddleLeft);
-            var name = Label("Name", copy, "Room", TextStyle.Body, Theme.Label, wrap: false);
-            var type = Label("Type", copy, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-            var area = Label("Area", rect, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Right, wrap: false);
+            var (rect, button, badge, icon, name, separator) = ListItem("RoomRow", parent);
+            var area = Ending("Area", rect);
             Icon("Chevron", rect, Icons.ChevronRight, 20f, Theme.TertiaryLabel);
-
             var row = rect.gameObject.AddComponent<RoomRow>();
             SerializedWiring.Set(row, "button", button);
             SerializedWiring.Set(row, "iconBackground", badge);
             SerializedWiring.Set(row, "iconText", icon);
             SerializedWiring.Set(row, "nameText", name);
-            SerializedWiring.Set(row, "typeText", type);
             SerializedWiring.Set(row, "areaText", area);
-            SerializedWiring.Set(row, "separator", BottomSeparator(rect, 48f));
+            SerializedWiring.Set(row, "separator", separator);
+            return row;
+        }
+
+        static FactRow Fact(Transform parent, string title, string glyph, Color colour)
+        {
+            var (rect, button, badge, icon, name, _) = ListItem(title, parent);
+            (badge.color, icon.text, name.text) = (colour, glyph, title);
+            Size(name, width: 0f, flexibleWidth: 0.6f);
+            var value = Ending("Value", rect);
+            Size(value, width: 0f, flexibleWidth: 1f);
+            var mark = Icon("Mark", rect, Icons.CheckCircle, 20f, Theme.Green);
+            Icon("Chevron", rect, Icons.ChevronRight, 20f, Theme.TertiaryLabel);
+            var row = rect.gameObject.AddComponent<FactRow>();
+            SerializedWiring.Set(row, "button", button);
+            SerializedWiring.Set(row, "valueText", value);
+            SerializedWiring.Set(row, "markText", mark);
             return row;
         }
 

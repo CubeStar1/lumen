@@ -5,6 +5,13 @@ using UnityEngine;
 
 namespace FloorPlanViz.Model
 {
+    /// <summary>What a label says instead of a room's name: some words after a dot, or only the dot.</summary>
+    public sealed class RoomNote
+    {
+        public Color Colour { get; set; }
+        public string Words { get; set; }
+    }
+
     /// <summary>A world-space room name on a rounded card that always faces the camera.</summary>
     [RequireComponent(typeof(TextMeshPro))]
     public sealed class RoomLabel : MonoBehaviour
@@ -14,6 +21,8 @@ namespace FloorPlanViz.Model
 
         /// <summary>Nearer than this, in the model's metres, a label would only be in the way.</summary>
         const float ClosestView = 1.9f;
+
+        const float DotSize = 0.5f;
 
         /// <summary>The camera to face, or null for the main one.</summary>
         public Camera Viewer { private get; set; }
@@ -37,13 +46,31 @@ namespace FloorPlanViz.Model
             Write(null);
         }
 
-        /// <summary>Puts other words on the card, or the room's name and area when there are none.</summary>
-        public void Write(string words)
+        /// <summary>Puts a note on the card, or the room's name and area when there is none.</summary>
+        public void Write(RoomNote note)
         {
-            text.text = words ?? $"{TitleCase(Room.Name)}\n<size=70%><color=#6E6E73>{Room.Area:0.#} m²</color></size>";
+            var isDot = note != null && note.Words == null;
+            text.text = note == null ? $"{TitleCase(Room.Name)}\n<size=70%><color=#6E6E73>{Room.Area:0.#} m²</color></size>"
+                : isDot ? "" : $"<size=165%><size=240%><voffset=-0.09em><color=#{ColorUtility.ToHtmlStringRGB(note.Colour)}>•</color></voffset></size> {note.Words}</size>";
+            background.color = isDot ? note.Colour : Color.white;
+            background.transform.localScale = Vector3.one;
+            if (isDot)
+            {
+                ShrinkToDot();
+                return;
+            }
             text.ForceMeshUpdate();
             background.size = (Vector2)text.textBounds.size + padding;
             background.transform.localPosition = new Vector3(text.textBounds.center.x, text.textBounds.center.y, 0.01f);
+        }
+
+        /// <summary>Two corners of the card make a circle, which is brought to the size of a dot.</summary>
+        void ShrinkToDot()
+        {
+            var circle = 2f * background.sprite.border.x / background.sprite.pixelsPerUnit;
+            background.size = Vector2.one * circle;
+            background.transform.localScale = Vector3.one * (DotSize / circle);
+            background.transform.localPosition = Vector3.forward * 0.01f;
         }
 
         public static string TitleCase(string value) =>

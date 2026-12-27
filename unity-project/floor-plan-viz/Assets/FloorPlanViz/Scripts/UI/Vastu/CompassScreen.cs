@@ -10,8 +10,8 @@ using UnityEngine.UI;
 namespace FloorPlanViz.UI
 {
     /// <summary>
-    /// Asks which way a home lies: by pointing the device out of its main door, or away from home by turning the dial. The plan is drawn with
-    /// the main door at the top, so one bearing settles every room's.
+    /// Finds out which way a home lies by the device's compass: it is pointed out of the main door. The plan is drawn with that door at the
+    /// top, so one bearing settles every room's.
     /// </summary>
     public sealed class CompassScreen : AppScreen
     {
@@ -34,20 +34,17 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text hintText;
         [SerializeField] CompassDial dial;
         [SerializeField] PlanSketch sketch;
-        [SerializeField] TurnPad pad;
         [SerializeField] TMP_Text bearingText;
         [SerializeField] TMP_Text signalText;
         [SerializeField] Button doorButton;
         [SerializeField] TMP_Text doorText;
         [SerializeField] Button setButton;
-        [SerializeField] Button modeButton;
-        [SerializeField] TMP_Text modeText;
+        [SerializeField] Button byHandButton;
 
         VastuReport report;
         BuildingGeometry geometry;
         VastuEntrance door;
         float heading;
-        bool isLive;
         bool hasReading;
         Vector2 size;
 
@@ -63,62 +60,35 @@ namespace FloorPlanViz.UI
         {
             closeButton.onClick.AddListener(() => SetVisible(false));
             setButton.onClick.AddListener(Choose);
-            modeButton.onClick.AddListener(() => Listen(!isLive));
+            byHandButton.onClick.AddListener(() => SetVisible(false));
             doorButton.onClick.AddListener(() => DoorMenuRequested?.Invoke((RectTransform)doorButton.transform));
-            pad.Turned += Turn;
         }
 
         void OnDisable() => CompassSensor.Stop();
 
-        public void Open(VastuReport shown, BuildingGeometry plan)
+        public void Open(VastuReport shown, BuildingGeometry plan, VastuEntrance entrance)
         {
             (report, geometry) = (shown, plan);
-            GoBy(report.Entrance);
-            heading = Bearing.Normal((report.Top ?? 0f) + Facing);
+            GoBy(entrance);
+            hasReading = false;
             SetVisible(true);
-            Listen(CompassSensor.IsAvailable);
+            CompassSensor.Start();
+            ShowHeading();
         }
 
         /// <summary>Takes this door for the main one, turning the plan to have it at the top.</summary>
         public void GoBy(VastuEntrance entrance)
         {
-            if (door != null && !isLive)
-                heading = Bearing.Normal(heading - door.Facing + (entrance?.Facing ?? 0f));
             door = entrance;
             var level = geometry.Levels.FirstOrDefault(l => l.Index == door?.Level) ?? geometry.Levels.OrderBy(l => Mathf.Abs(l.Elevation)).First();
             sketch.Show(level.Rooms.Where(r => !r.Outdoor).ToList(), door);
             sketch.rectTransform.localEulerAngles = Vector3.forward * Facing;
             doorButton.gameObject.SetActive(report.Entrances.Count > 1);
             doorText.text = door?.Name ?? "";
-            ShowHeading();
-        }
-
-        /// <summary>Follows the device's compass, or leaves the dial to the user's finger.</summary>
-        void Listen(bool live)
-        {
-            isLive = live;
-            hasReading = !live;
-            if (live)
-                CompassSensor.Start();
-            else
-                CompassSensor.Stop();
-            var hasDoor = door != null;
-            titleText.text = live ? (hasDoor ? "Stand at your main door" : "Stand in your home")
-                : hasDoor ? "Which way does your main door face?" : "Which way is the top of the drawing?";
-            hintText.text = live
-                ? (hasDoor ? "Face out, hold this device flat and point it straight ahead." : "Hold this device flat, pointing the way the top of the drawing lies.")
-                : "Turn the dial until it matches.";
-            modeText.text = live ? "Not at home? Turn it by hand" : "Use the compass";
-            modeButton.gameObject.SetActive(CompassSensor.IsAvailable);
-            signalText.gameObject.SetActive(live);
-            ShowHeading();
-        }
-
-        void Turn(float degrees)
-        {
-            if (isLive)
-                Listen(false);
-            heading = Bearing.Normal(heading - degrees);
+            titleText.text = door == null ? "Stand in your home" : "Stand at your main door";
+            hintText.text = door == null
+                ? "Hold this device flat, pointing the way the top of the drawing lies."
+                : "Face out, hold this device flat and point it straight ahead.";
             ShowHeading();
         }
 
@@ -133,7 +103,7 @@ namespace FloorPlanViz.UI
             base.Update();
             if (area.rect.size != size)
                 Arrange();
-            if (!isLive || !IsVisible)
+            if (!IsVisible)
                 return;
             if (CompassSensor.TryRead(out var measured, out var accuracy))
             {

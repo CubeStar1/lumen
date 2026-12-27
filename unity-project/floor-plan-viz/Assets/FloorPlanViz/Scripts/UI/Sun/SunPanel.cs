@@ -7,13 +7,12 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>When the sun comes into each room of a home, in place of the plan's details.</summary>
+    /// <summary>When the sun comes into each room of a home.</summary>
     public sealed class SunPanel : AppScreen
     {
-        [SerializeField] Button closeButton;
+        [SerializeField] TMP_Text headlineText;
+        [SerializeField] TMP_Text detailText;
         [SerializeField] Button cityButton;
-        [SerializeField] TMP_Text placeText;
-        [SerializeField] TMP_Text summaryText;
         [SerializeField] SunRow rowTemplate;
         [SerializeField] Button directionButton;
         [SerializeField] MomentumScroll scroll;
@@ -22,29 +21,25 @@ namespace FloorPlanViz.UI
         RowPool<SunRow> rows;
         SunReport report;
 
-        public event Action CloseRequested;
         public event Action CityRequested;
         public event Action DirectionRequested;
         public event Action<RoomSun> Picked;
 
         void Awake()
         {
-            closeButton.onClick.AddListener(() => CloseRequested?.Invoke());
             cityButton.onClick.AddListener(() => CityRequested?.Invoke());
             directionButton.onClick.AddListener(() => DirectionRequested?.Invoke());
         }
 
-        /// <param name="look">The icon and name to list a room under.</param>
-        public void Show(SunReport shown, Func<RoomSun, (string icon, string name)> look)
+        /// <param name="look">How to list a room.</param>
+        public void Show(SunReport shown, Func<RoomSun, PlaceLook> look)
         {
             report = shown;
-            placeText.text = $"{shown.City.Name} · {SunStyle.Date(shown.Day)}";
             rows ??= new RowPool<SunRow>(rowTemplate);
             shownRows.Clear();
-            rows.Show(shown.Rooms, (row, room, _) =>
+            rows.Show(shown.Rooms, (row, room, i) =>
             {
-                var (icon, name) = look(room);
-                row.Bind(room, shown, icon, name, () => Picked?.Invoke(room));
+                row.Bind(room, shown, look(room), i == shown.Rooms.Count - 1, () => Picked?.Invoke(room));
                 shownRows.Add(row);
             });
             if (IsVisible)
@@ -55,7 +50,9 @@ namespace FloorPlanViz.UI
 
         public void MoveTo(SunPoint now)
         {
-            summaryText.text = SunStyle.Now(report, now);
+            var (headline, detail) = SunStyle.Now(report, now);
+            headlineText.text = headline;
+            detailText.text = $"{SunStyle.Date(report.Day)} in <color=#{ColorUtility.ToHtmlStringRGB(Theme.Accent)}>{report.City.Name}</color>. {detail}";
             foreach (var row in shownRows)
                 row.MoveTo(now.Minute);
         }

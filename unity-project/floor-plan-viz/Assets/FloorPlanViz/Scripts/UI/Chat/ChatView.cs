@@ -21,6 +21,14 @@ namespace FloorPlanViz.UI
 
         public ChatComposer Composer => composer;
 
+        /// <summary>Pictures what the changes of a message did. Without it, none are shown.</summary>
+        public Func<ChatMessage, Awaitable<ChangePicture>> Illustrate { private get; set; }
+
+        /// <summary>Finds the room that some changes belong to, or null.</summary>
+        public Func<RoomChanges, RoomData> Find { private get; set; }
+
+        public bool HasPictures => Illustrate != null;
+
         void Awake()
         {
             composer.Sent += Say;
@@ -41,6 +49,10 @@ namespace FloorPlanViz.UI
         public void Compare(ChatMessage message) => CompareRequested?.Invoke(message);
 
         public void GoTo(int version) => VersionRequested?.Invoke(version);
+
+        public Awaitable<ChangePicture> PictureAsync(ChatMessage message) => Illustrate(message);
+
+        public PlaceLook Look(RoomChanges changes) => Find?.Invoke(changes) is { } room ? PlaceLook.Of(room) : PlaceLook.Home(changes.Title);
 
         public void Retry()
         {

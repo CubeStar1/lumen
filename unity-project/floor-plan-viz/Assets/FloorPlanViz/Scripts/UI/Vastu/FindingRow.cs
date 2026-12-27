@@ -10,17 +10,19 @@ namespace FloorPlanViz.UI
     public sealed class FindingRow : MonoBehaviour
     {
         [SerializeField] Button button;
+        [SerializeField] Image badge;
         [SerializeField] TMP_Text iconText;
         [SerializeField] TMP_Text nameText;
-        [SerializeField] TMP_Text detailText;
+        [SerializeField] TMP_Text zoneText;
         [SerializeField] TMP_Text markText;
         [SerializeField] GameObject separator;
 
-        public void Bind(VastuFinding finding, string icon, string name, bool last, Action onTap)
+        public void Bind(VastuFinding finding, PlaceLook look, bool last, Action onTap)
         {
-            iconText.text = icon;
-            nameText.text = name;
-            detailText.text = VastuStyle.Line(finding);
+            badge.color = look.Colour;
+            iconText.text = look.Icon;
+            nameText.text = look.Name;
+            zoneText.text = VastuStyle.Capital(finding.ZoneName);
             markText.text = VastuStyle.Icon(finding.Rating);
             markText.color = VastuStyle.Colour(finding.Rating);
             separator.SetActive(!last);

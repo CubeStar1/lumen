@@ -16,9 +16,11 @@ namespace FloorPlanViz.UI
         const float SpokeWidth = 1.2f;
         const float LetterShare = 0.44f;
 
-        static readonly Color Minor = Theme.Hex(0x2A3A54);
+        static readonly Color Major = Theme.Surface;
+        static readonly Color Minor = Theme.Hex(0xF6F6F8);
+        static readonly Color Ink = Theme.Brand.WithAlpha(0.7f);
         static readonly Color Spoke = Theme.Brand.WithAlpha(0.2f);
-        static readonly Color North = Theme.Hex(0xFF7A70);
+        static readonly Color North = Theme.Red;
 
         [SerializeField] PlanOutlineGraphic outline;
         [SerializeField] TMP_Text[] letters;
@@ -62,7 +64,7 @@ namespace FloorPlanViz.UI
             for (var i = 0; i < letters.Length; i++)
             {
                 letters[i].text = Bearing.Letter(i);
-                letters[i].color = i == 0 ? North : Color.white;
+                letters[i].color = i == 0 ? North : Ink;
                 letters[i].fontSize = (Outer - Inner) * LetterShare;
                 letters[i].rectTransform.anchoredPosition = Place(i * Bearing.Sector, (Inner + Outer) / 2f);
             }
@@ -81,7 +83,7 @@ namespace FloorPlanViz.UI
             {
                 var from = (i - 0.5f) * Bearing.Sector - top;
                 ArcShapes.AddLine(vh, middle, Place((i - 0.5f) * Bearing.Sector, Inner), SpokeWidth, Spoke);
-                ArcShapes.AddBand(vh, middle, Inner, Outer, from + Gap, from + Bearing.Sector - Gap, i % 2 == 0 ? Theme.Brand : Minor);
+                ArcShapes.AddBand(vh, middle, Inner, Outer, from + Gap, from + Bearing.Sector - Gap, i % 2 == 0 ? Major : Minor);
             }
             var foot = Outer * 1.015f;
             ArcShapes.AddTriangle(vh, Place(-3.2f, foot), Place(0f, Outer * (1f + ArrowShare)), Place(3.2f, foot), Theme.Red);

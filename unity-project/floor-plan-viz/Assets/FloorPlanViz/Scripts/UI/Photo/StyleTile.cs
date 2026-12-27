@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A style to pick for a photo, with a few of its colours.</summary>
+    /// <summary>A style to pick for a photo, with two of its colours.</summary>
     public sealed class StyleTile : MonoBehaviour
     {
         [SerializeField] PhotoStyle style;
@@ -20,7 +20,7 @@ namespace FloorPlanViz.UI
 
         public void Mark(PhotoStyle chosen)
         {
-            ring.color = chosen == style ? Theme.Accent : Theme.Background;
+            ring.color = chosen == style ? Theme.Accent : Theme.Separator;
             nameText.fontWeight = chosen == style ? FontWeight.SemiBold : FontWeight.Medium;
         }
     }

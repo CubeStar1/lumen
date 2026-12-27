@@ -6,38 +6,39 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>One room in the list of when each gets the sun.</summary>
+    /// <summary>One room in the list of when each gets the sun. A dot on its icon says it has it now.</summary>
     public sealed class SunRow : MonoBehaviour
     {
-        static readonly Color IdleInk = new(0f, 0f, 0f, 0.6f);
-
         [SerializeField] Button button;
-        [SerializeField] Image iconBackground;
+        [SerializeField] Image badge;
         [SerializeField] TMP_Text iconText;
+        [SerializeField] GameObject sunDot;
         [SerializeField] TMP_Text nameText;
-        [SerializeField] TMP_Text detailText;
-        [SerializeField] GameObject nowText;
+        [SerializeField] TMP_Text shadeText;
         [SerializeField] SpanBar bar;
+        [SerializeField] GameObject separator;
 
         RoomSun room;
 
-        public void Bind(RoomSun shown, SunReport report, string icon, string name, Action onTap)
+        public void Bind(RoomSun shown, SunReport report, PlaceLook look, bool last, Action onTap)
         {
             room = shown;
-            iconText.text = icon;
-            nameText.text = name;
-            detailText.text = SunStyle.When(shown, report);
+            badge.color = look.Colour;
+            iconText.text = look.Icon;
+            nameText.text = look.Name;
+            var isSunny = shown.Spans.Count > 0;
+            bar.gameObject.SetActive(isSunny);
+            shadeText.gameObject.SetActive(!isSunny);
+            shadeText.text = SunStyle.When(shown, report);
             bar.Show(shown, report);
+            separator.SetActive(!last);
             button.onClick.RemoveAllListeners();
             button.onClick.AddListener(() => onTap());
         }
 
         public void MoveTo(float minute)
         {
-            var isLit = room.IsSunlit(minute);
-            nowText.SetActive(isLit);
-            iconBackground.color = isLit ? SunStyle.Tint : Theme.Fill;
-            iconText.color = isLit ? SunStyle.Ink : IdleInk;
+            sunDot.SetActive(room.IsSunlit(minute));
             bar.MoveTo(minute);
         }
     }

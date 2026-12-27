@@ -102,13 +102,26 @@ namespace FloorPlanViz.Stage
 
         void Place() => Place(pivot, yaw, pitch, zoom);
 
+        /// <summary>Where <see cref="Glance"/> would have a point in a picture of some shape, as shares of its width and height from the bottom left.</summary>
+        public Vector2 Locate(Vector3 point, Vector3 at, float radius, float fromYaw, float fromPitch, float aspect)
+        {
+            var rotation = Quaternion.Euler(fromPitch, fromYaw, 0f);
+            var seen = Quaternion.Inverse(rotation) * (point - at) + Vector3.forward * Distance(radius / SubjectRadius, aspect);
+            var height = 2f * seen.z * Mathf.Tan(HalfAngle);
+            return new Vector2(0.5f + seen.x / (height * aspect), 0.5f + seen.y / height);
+        }
+
+        float HalfAngle => View.fieldOfView * 0.5f * Mathf.Deg2Rad;
+
+        /// <summary>How far away to stand for the subject to fit in, whichever way the picture is narrower.</summary>
+        float Distance(float reach, float aspect) =>
+            SubjectRadius / Mathf.Sin(Mathf.Min(HalfAngle, Mathf.Atan(Mathf.Tan(HalfAngle) * aspect))) * reach;
+
         void Place(Vector3 at, float turn, float tilt, float reach)
         {
-            var halfAngle = View.fieldOfView * 0.5f * Mathf.Deg2Rad;
-            var across = Mathf.Atan(Mathf.Tan(halfAngle) * View.aspect);
-            var distance = SubjectRadius / Mathf.Sin(Mathf.Min(halfAngle, across)) * reach;
+            var distance = Distance(reach, View.aspect);
             var rotation = Quaternion.Euler(tilt, turn, 0f);
-            var drop = rotation * Vector3.down * (distance * Mathf.Tan(halfAngle) * 2f * Raise);
+            var drop = rotation * Vector3.down * (distance * Mathf.Tan(HalfAngle) * 2f * Raise);
             transform.localPosition = at + rotation * Vector3.back * distance + drop;
             transform.localRotation = rotation;
         }

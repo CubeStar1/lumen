@@ -21,6 +21,7 @@ namespace FloorPlanViz.UI
         [SerializeField] float compactGap = 12f;
         [SerializeField] float captionHeight = 84f;
         [SerializeField] float compactCaptionHeight = 76f;
+        [SerializeField] float aspect = PictureAspect;
 
         sealed class Slot
         {
@@ -28,7 +29,7 @@ namespace FloorPlanViz.UI
             public Vector2 Speed;
         }
 
-        /// <summary>The picture's width for each unit of its height.</summary>
+        /// <summary>A picture's width for each unit of its height, unless a grid has its own.</summary>
         public const float PictureAspect = 4f / 3f;
 
         Dictionary<RectTransform, Slot> slots = new();
@@ -43,7 +44,7 @@ namespace FloorPlanViz.UI
             var columns = Columns(width, minCardWidth, gap);
             var space = CardWidth(width, columns, gap) < CompactWidth ? compactGap : gap;
             var card = CardWidth(width, columns, space);
-            return (columns, space, new Vector2(card, card / PictureAspect + (card < CompactWidth ? compactCaptionHeight : captionHeight)));
+            return (columns, space, new Vector2(card, card / aspect + (card < CompactWidth ? compactCaptionHeight : captionHeight)));
         }
 
         static float CardWidth(float width, int columns, float space) => (width - space * (columns - 1)) / columns;

@@ -25,8 +25,6 @@ namespace FloorPlanViz.UI
         const float ChatStage = 0.37f;
         const float SheetOverlap = 22f;
         const float RaisedTop = 58f;
-        const float HeaderHeight = 84f;
-        const float ActionsHeight = 62f;
         const float SheetResponse = 0.4f;
         const float FlickSpeed = 500f;
         const float PhoneControls = 0.84f;
@@ -37,7 +35,6 @@ namespace FloorPlanViz.UI
         [SerializeField] RectTransform stage;
         [SerializeField] RectTransform panel;
         [SerializeField] RectTransform[] bodies;
-        [SerializeField] RectTransform overviewBody;
         [SerializeField] RectTransform dock;
         [SerializeField] GameObject[] grabbers;
         [SerializeField] RectTransform[] backings;
@@ -144,7 +141,6 @@ namespace FloorPlanViz.UI
                     _ => Vector2.zero,
                 };
             }
-            overviewBody.offsetMax = new Vector2(0f, -HeaderHeight - ActionsHeight);
 
             if (shape == Shape.Side)
             {

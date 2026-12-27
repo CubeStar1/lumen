@@ -88,6 +88,11 @@ namespace FloorPlanViz.Tests
             Assert.AreEqual("Sun on and off, 6:50 am to 5:50 pm", When((409, 500), (900, 1069)));
             Assert.AreEqual("No direct sun", When());
             Assert.AreEqual("No outside window", SunStyle.When(Room(0f, 0f, new string[0]), report));
+
+            string Short(params (int, int)[] spans) => SunStyle.Short(Room(1f, 1f, new[] { "east" }, spans), report);
+            Assert.AreEqual("Until 11:30 am", Short((409, 689)));
+            Assert.AreEqual("6:50 am to 5:50 pm", Short((409, 500), (900, 1069)));
+            Assert.AreEqual("No direct sun", Short());
         }
 
         [Test]
@@ -107,9 +112,9 @@ namespace FloorPlanViz.Tests
         {
             var report = Read();
 
-            StringAssert.StartsWith("<b>1 room is in the sun now.</b>", SunStyle.Now(report, report.At(600f)));
-            StringAssert.StartsWith("<b>The sun isn't up yet.</b>", SunStyle.Now(report, report.At(370f)));
-            StringAssert.StartsWith("<b>The sun has set.</b>", SunStyle.Now(report, report.At(1109f)));
+            Assert.AreEqual("1 room is in the sun", SunStyle.Now(report, report.At(600f)).headline);
+            Assert.AreEqual("The sun isn't up yet", SunStyle.Now(report, report.At(370f)).headline);
+            Assert.AreEqual("The sun has set", SunStyle.Now(report, report.At(1109f)).headline);
         }
 
         [Test]

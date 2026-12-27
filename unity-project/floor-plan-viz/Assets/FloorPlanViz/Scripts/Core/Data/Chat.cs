@@ -48,6 +48,12 @@ namespace FloorPlanViz.Data
 
         public DateTime UpdatedAt { get; set; }
         public int MessageCount { get; set; }
+        public int QuestionCount { get; set; }
+        public int ChangeCount { get; set; }
+
+        /// <summary>The rooms it changed or was asked about.</summary>
+        public List<RoomRef> Rooms { get; set; } = new();
+
         public bool IsWorking { get; set; }
     }
 

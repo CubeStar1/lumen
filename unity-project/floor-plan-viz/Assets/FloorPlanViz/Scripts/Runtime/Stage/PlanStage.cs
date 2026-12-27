@@ -203,7 +203,7 @@ namespace FloorPlanViz.Stage
                 return;
             model.SetOccupant(null);
             model.BaseVisible = true;
-            Seat(ModelSize / model.Footprint);
+            Seat(ScaleOf(geometry));
             Physics.SyncTransforms();
         }
 
@@ -398,6 +398,99 @@ namespace FloorPlanViz.Stage
             }
         }
 
+        /// <summary>
+        /// Takes a still of a plan other than the one that is up, whose model comes back within the same frame. Without a view it shows the
+        /// whole plan. Returns null if the stage has been cleared by the time it could be taken.
+        /// </summary>
+        public async Awaitable<Texture2D> Depict(BuildingGeometry subject, StageView view, int width, int height, CancellationToken cancellation)
+        {
+            while (HasModel && model.Effects.IsRevealing)
+                await Awaitable.NextFrameAsync(cancellation);
+            if (!CanDepict)
+                return null;
+            var live = model;
+            var sitter = builder.Build(subject, scenery.transform);
+            sitter.gameObject.SetActive(false);
+            Reinstate(live);
+            var film = Film(width, height);
+            try
+            {
+                while (!sitter.Light.IsBaked)
+                    await Awaitable.NextFrameAsync(cancellation);
+                if (!CanDepict)
+                    return null;
+                Pose(sitter, view, film);
+                return await Develop(film, cancellation);
+            }
+            finally
+            {
+                Destroy(sitter.gameObject);
+                RenderTexture.ReleaseTemporary(film);
+            }
+        }
+
+        /// <summary>Where a point of a plan is in a still of it, as shares of the still's width and height from the bottom left.</summary>
+        /// <param name="aspect">The still's width for each unit of its height.</param>
+        public Vector2 Locate(BuildingGeometry subject, StageView view, Vector3 point, float aspect) =>
+            stageCamera.Locate(OnStage(subject, view.Level, point), OnStage(subject, view.Level, view.Centre), view.Radius * ScaleOf(subject), view.Yaw, view.Pitch, aspect);
+
+        static float ScaleOf(BuildingGeometry subject) => ModelSize / Mathf.Max(subject.Bounds.Size.x, subject.Bounds.Size.y);
+
+        /// <summary>A point above a level's floor, where it is once the plan's model stands on the stage.</summary>
+        static Vector3 OnStage(BuildingGeometry subject, int level, Vector3 point)
+        {
+            var floor = subject.Levels.OrderBy(l => l.Elevation).ElementAt(level).Elevation;
+            return Seat(subject, ScaleOf(subject)) + (point + Vector3.up * floor) * ScaleOf(subject);
+        }
+
+        bool CanDepict => scenery.activeSelf && model != null && !IsInside && !grid.activeSelf;
+
+        /// <summary>Draws a model in place of the one that is up, in plain light and with nothing around it.</summary>
+        void Pose(FloorPlanModel sitter, StageView view, RenderTexture film)
+        {
+            var live = model;
+            var around = new[] { compass.gameObject, sunPath.gameObject }.Where(o => o.activeSelf).ToList();
+            var camera = stageCamera.View;
+            var (screen, paper) = (camera.targetTexture, camera.backgroundColor);
+            around.ForEach(o => o.SetActive(false));
+            live.gameObject.SetActive(false);
+            if (sunlight != null)
+                surroundings.ShowStudio();
+            try
+            {
+                var subject = sitter.Geometry;
+                Seat(sitter, ScaleOf(subject));
+                sitter.LabelsVisible = false;
+                sitter.VisibleUpTo = view?.Level ?? sitter.Levels.Count - 1;
+                sitter.gameObject.SetActive(true);
+                sitter.Light.Finish();
+                camera.targetTexture = film;
+                SetPaper(Paper);
+                if (view == null)
+                    stageCamera.Glance(Vector3.zero, PreviewZoom * StageCamera.SubjectRadius, PreviewYaw, PreviewPitch);
+                else
+                    stageCamera.Glance(OnStage(subject, view.Level, view.Centre), view.Radius * ScaleOf(subject), view.Yaw, view.Pitch);
+                RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
+            }
+            finally
+            {
+                sitter.gameObject.SetActive(false);
+                camera.targetTexture = screen;
+                SetPaper(paper);
+                Reinstate(live);
+                around.ForEach(o => o.SetActive(true));
+                if (sunlight != null)
+                    MoveSun(sun);
+            }
+        }
+
+        /// <summary>Puts a model up again, which has the shaders take their light from it.</summary>
+        static void Reinstate(FloorPlanModel live)
+        {
+            live.gameObject.SetActive(false);
+            live.gameObject.SetActive(true);
+        }
+
         static RenderTexture Film(int width, int height) =>
             RenderTexture.GetTemporary(new RenderTextureDescriptor(width, height, RenderTextureFormat.ARGB32, 24) { msaaSamples = 4, sRGB = true });
 
@@ -472,18 +565,26 @@ namespace FloorPlanViz.Stage
             model = builder.Build(wanted, scenery.transform);
             model.LabelsVisible = false;
             model.LabelViewer = stageCamera.View;
-            Seat(ModelSize / model.Footprint);
+            Seat(ScaleOf(geometry));
             if (waitForLight)
                 model.Light.Finish();
             return true;
         }
 
         /// <summary>Stands the model in the middle of the stage at this scale.</summary>
-        void Seat(float scale)
+        void Seat(float scale) => Seat(model, scale);
+
+        static void Seat(FloorPlanModel seated, float scale)
         {
-            var centre = (geometry.Bounds.Min.ToVector2() + geometry.Bounds.Max.ToVector2()) / 2f;
-            model.transform.localScale = Vector3.one * scale;
-            model.transform.localPosition = new Vector3(-centre.x, model.BaseThickness, -centre.y) * scale;
+            seated.transform.localScale = Vector3.one * scale;
+            seated.transform.localPosition = Seat(seated.Geometry, scale);
+        }
+
+        /// <summary>Where a plan's own origin comes to be when the middle of it is the middle of the stage.</summary>
+        static Vector3 Seat(BuildingGeometry seated, float scale)
+        {
+            var centre = (seated.Bounds.Min.ToVector2() + seated.Bounds.Max.ToVector2()) / 2f;
+            return new Vector3(-centre.x, FloorPlanBuilder.BaseThickness, -centre.y) * scale;
         }
 
         /// <summary>Switches the old model off at once, as destroying it only takes effect at the end of the frame.</summary>

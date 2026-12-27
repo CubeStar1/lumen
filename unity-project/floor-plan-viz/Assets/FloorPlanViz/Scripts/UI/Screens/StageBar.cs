@@ -11,7 +11,9 @@ namespace FloorPlanViz.UI
         const float Narrow = 480f;
         const float WideButton = 136f;
         const float NarrowButton = 76f;
-        const float BackButton = 40f;
+        const float BackButton = 44f;
+        const float Picker = 234f;
+        const float NarrowPicker = 218f;
 
         [SerializeField] Button backButton;
         [SerializeField] SegmentedControl viewPicker;
@@ -42,6 +44,7 @@ namespace FloorPlanViz.UI
             var button = isNarrow ? NarrowButton : WideButton;
             arText.text = isNarrow ? "AR" : "View in AR";
             ((RectTransform)arButton.transform).sizeDelta = new Vector2(button, BackButton);
+            ((RectTransform)viewPicker.transform).sizeDelta = new Vector2(isNarrow ? NarrowPicker : Picker, BackButton);
             ((RectTransform)viewPicker.transform).anchoredPosition = new Vector2(isNarrow ? (BackButton - button) / 2f : 0f, 0f);
         }
     }

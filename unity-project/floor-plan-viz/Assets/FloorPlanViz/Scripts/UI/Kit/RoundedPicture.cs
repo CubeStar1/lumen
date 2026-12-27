@@ -51,6 +51,15 @@ namespace FloorPlanViz.UI
             return rect.center + Vector2.Scale(part, rect.size);
         }
 
+        /// <summary>The spot of the picture that shows at a point of the frame, the other way round from <see cref="Locate"/>.</summary>
+        public Vector2 SpotAt(Vector2 point)
+        {
+            var rect = rectTransform.rect;
+            var aspect = picture == null ? 1f : (float)picture.width / picture.height;
+            var part = (point - rect.center) / Vector2.Max(rect.size, Vector2.one);
+            return Vector2.one * 0.5f + Vector2.Scale(part, Crop(rect.width / Mathf.Max(rect.height, 1f), aspect));
+        }
+
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();

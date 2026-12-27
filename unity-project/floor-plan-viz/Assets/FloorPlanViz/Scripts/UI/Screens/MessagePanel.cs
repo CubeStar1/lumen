@@ -27,8 +27,6 @@ namespace FloorPlanViz.UI
             secondaryButton.onClick.AddListener(() => secondary());
         }
 
-        public RectTransform PrimaryButton => (RectTransform)primaryButton.transform;
-
         public void Show(string icon, string title, string detail, (string label, Action run) first, (string label, Action run) second)
         {
             iconText.text = icon;

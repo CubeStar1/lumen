@@ -17,6 +17,7 @@ namespace FloorPlanViz.Editor
         public Sprite Rounded;
         public Sprite Shadow;
         public Sprite Spinner;
+        public Material Glass;
         public TMP_FontAsset Font;
         public TMP_FontAsset IconFont;
         public TMP_FontAsset BrandFont;
@@ -46,6 +47,7 @@ namespace FloorPlanViz.Editor
             Rounded = LoadOr("Rounded", () => TextureFactory.Sprite("Rounded", 128, (x, y, s) => Rounded(x, y, s, UiAssets.RoundedBorder), UiAssets.RoundedBorder)),
             Shadow = LoadOr("Shadow", () => TextureFactory.Sprite("Shadow", 128, (x, y, s) => Shadow(x, y, s, 40f, 16f, 36f), 60f)),
             Spinner = LoadOr("Spinner", () => TextureFactory.Sprite("Spinner", 128, (x, y, s) => SpinnerRing(x, y, s, 12f))),
+            Glass = MaterialFactory.GlassPanel("GlassPanel"),
             Font = FontFactory.Text(),
             IconFont = FontFactory.Icons(),
             BrandFont = FontFactory.Brand(FontFactory.Text()),

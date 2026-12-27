@@ -42,7 +42,10 @@ namespace FloorPlanViz.UI
         /// <summary>How far below the top the content comes to rest, to leave room for something above it.</summary>
         public float TopInset { get; set; }
 
-        float Limit => Mathf.Max(0f, content.rect.height - viewport.rect.height);
+        /// <summary>How much of the view, from the bottom, has something in front of it that the end of the content has to clear.</summary>
+        public float EndInset { get; set; }
+
+        float Limit => Mathf.Max(0f, content.rect.height + EndInset - viewport.rect.height);
 
         float Within(float place) => Mathf.Clamp(place, -TopInset, Limit);
 

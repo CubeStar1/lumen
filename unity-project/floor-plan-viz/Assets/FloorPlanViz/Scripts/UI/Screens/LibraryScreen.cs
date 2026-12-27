@@ -8,12 +8,15 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>Home page: every saved plan as a card with a picture of its model, with the way to start a new one always in reach.</summary>
+    /// <summary>Home page: the plan worked on last, then every saved plan as a card with a picture of its model, with the way to start a new one always in reach.</summary>
     public sealed class LibraryScreen : AppScreen
     {
         const string ViewKey = "FloorPlanViz.CardView";
 
         [SerializeField] LibraryLayout layout;
+        [SerializeField] LibraryHero hero;
+        [SerializeField] WelcomePanel welcome;
+        [SerializeField] TMP_Text countText;
         [SerializeField] Button settingsButton;
         [SerializeField] Button[] newPlanButtons;
         [SerializeField] SegmentedControl viewSwitch;
@@ -36,6 +39,21 @@ namespace FloorPlanViz.UI
         public event Action<PlanSummary> PlanSelected;
         public event Action<PlanSummary, RectTransform> PlanMenuRequested;
 
+        public event Action<PlanSummary> ArRequested;
+
+        /// <summary>The plan at the top of the page, or null.</summary>
+        public PlanSummary Latest { get; private set; }
+
+        public Texture HeroPicture
+        {
+            set => hero.Picture = value;
+        }
+
+        public Texture WelcomePicture
+        {
+            set => welcome.Picture = value;
+        }
+
         /// <summary>Whether nothing on the page is moving, so there is time for slower work.</summary>
         public bool IsAtRest => IsVisible && !scroll.IsMoving;
 
@@ -47,6 +65,11 @@ namespace FloorPlanViz.UI
             bannerButton.onClick.AddListener(() => SettingsRequested?.Invoke());
             foreach (var button in newPlanButtons)
                 button.onClick.AddListener(() => NewPlanRequested?.Invoke((RectTransform)button.transform));
+            hero.Opened += plan => PlanSelected?.Invoke(plan);
+            hero.ArRequested += plan => ArRequested?.Invoke(plan);
+            hero.Show(null);
+            welcome.NewPlanRequested += button => NewPlanRequested?.Invoke(button);
+            welcome.SampleRequested += () => SampleRequested?.Invoke();
             pull.Requested += () => RefreshRequested?.Invoke();
             viewSwitch.SetSegments(new[] { "3D", "Drawing" }, PlayerPrefs.GetInt(ViewKey, 0));
             viewSwitch.Changed += ChangeView;
@@ -60,7 +83,7 @@ namespace FloorPlanViz.UI
                 card.View = View;
         }
 
-        public void ShowLoading() => placeholders.SetActive(cards.Count == 0 && !message.IsShown);
+        public void ShowLoading() => placeholders.SetActive(cards.Count == 0 && !message.IsShown && !welcome.IsShown);
 
         /// <summary>Brings the cards up to date, keeping those already there so that nothing flickers and moved cards slide.</summary>
         public void ShowPlans(IReadOnlyList<PlanSummary> plans)
@@ -76,12 +99,15 @@ namespace FloorPlanViz.UI
                 card.Show(plans[i]);
                 card.transform.SetSiblingIndex(i);
             }
+            message.Hide();
             layout.HasPlans = plans.Count > 0;
-            if (plans.Count > 0)
-                message.Hide();
+            countText.text = plans.Count.ToString();
+            Latest = plans.OrderByDescending(p => p.UpdatedAt).FirstOrDefault();
+            hero.Show(Latest);
+            if (Latest == null)
+                welcome.Show();
             else
-                message.Show(Icons.ViewInAr, $"Welcome to {Theme.AppName}", "Choose a photo or scan of a floor plan, then walk around it in 3D.",
-                    ("New plan", () => NewPlanRequested?.Invoke(message.PrimaryButton)), ("Try the sample plan", () => SampleRequested?.Invoke()));
+                welcome.Hide();
         }
 
         /// <summary>The server can't be reached. Cards already on the page stay, under a banner that says so.</summary>
@@ -93,6 +119,8 @@ namespace FloorPlanViz.UI
             layout.HasPlans = cards.Count > 0;
             if (cards.Count > 0)
                 return;
+            welcome.Hide();
+            hero.Show(null);
             message.Show(Icons.CloudOff, "Can't load your plans", detail, ("Try again", TryAgain), ("Server settings", () => SettingsRequested?.Invoke()));
         }
 
@@ -107,6 +135,9 @@ namespace FloorPlanViz.UI
             foreach (var id in cards.Keys.ToList())
                 Remove(id);
             message.Hide();
+            welcome.Hide();
+            hero.Show(null);
+            layout.HasPlans = false;
             banner.SetActive(false);
         }
 

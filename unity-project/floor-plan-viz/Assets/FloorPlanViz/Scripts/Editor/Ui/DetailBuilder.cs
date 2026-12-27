@@ -10,7 +10,8 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds a plan's page. <see cref="DetailLayout"/> arranges its two parts, the picture and the panel, to suit the screen.</summary>
     static class DetailBuilder
     {
-        internal const float NavHeight = 54f;
+        internal const float NavHeight = 60f;
+        internal const float ControlHeight = 44f;
         internal const float FootHeight = 34f;
         internal const float RowHeight = 50f;
         const float PanelSide = PanelFrames.Side;
@@ -45,7 +46,7 @@ namespace FloorPlanViz.Editor
             var directionBar = VastuBuilder.DirectionBar(area);
             var clock = SunBuilder.Clock(area);
             var shutter = PhotoBuilder.Shutter(area);
-            var levels = Segmented("Levels", area, vertical: true, onGlass: false);
+            var levels = Segmented("Levels", area, Track.Glass, vertical: true);
             var left = new Vector2(0f, 0.5f);
             Place((RectTransform)levels.transform, left, left, left, new Vector2(16f, 0f), Vector2.zero);
             var (menu, eye) = Menu(area);
@@ -116,9 +117,12 @@ namespace FloorPlanViz.Editor
 
             var dock = Place(Node("Dock", frames.Parent), Vector2.zero, Vector2.right, Bottom, Vector2.zero, Vector2.zero);
             OwnCanvas(dock);
-            var back = Stretch(Node("Back", dock), bottom: -Overhang);
+            var shade = Stretch(Node("Shade", dock), top: -10f);
+            shade.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Fade(shade, Theme.Surface);
+            var back = Place(Node("Back", dock), Vector2.zero, Vector2.right, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, Overhang));
             back.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Fill(back, Theme.Surface).raycastTarget = true;
+            Fill(back, Theme.Surface);
             Column(dock, Pad(16, 16, 8, 16), 0f);
             FitContent(dock, horizontal: false, vertical: true);
             var (composer, history) = ChatBuilder.Composer(dock, ChatInk.OnPaper);
@@ -145,6 +149,7 @@ namespace FloorPlanViz.Editor
             var cover = Picture("Cover", area, PictureFit.Height, radius: 0f);
             var picture = Stretch(Node("Preview", area)).gameObject.AddComponent<RawImage>();
             picture.enabled = false;
+            picture.gameObject.AddComponent<GlassBackdrop>();
             var preview = picture.gameObject.AddComponent<PlanPreview>();
             SerializedWiring.Set(preview, "stage", stage);
             SerializedWiring.Set(preview, "stack", stack);
@@ -166,11 +171,11 @@ namespace FloorPlanViz.Editor
             var rect = Place(Node("NavBar", area), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, NavHeight));
             OwnCanvas(rect);
             var right = new Vector2(1f, 0.5f);
-            var back = Floating("BackButton", rect, Icons.ChevronLeft, 40f, 28f, new Vector2(0f, 0.5f), new Vector2(16f, 0f));
-            var views = Segmented("Views", rect, vertical: false, onGlass: false);
-            Place((RectTransform)views.transform, Middle, Middle, Middle, Vector2.zero, new Vector2(222f, 34f));
-            var ar = TextButton("ArButton", rect, "View in AR", ButtonStyle.Filled, Icons.ViewInAr, 40f, 20f);
-            Place((RectTransform)ar.transform, right, right, right, new Vector2(-16f, 0f), new Vector2(136f, 40f));
+            var back = Floating("BackButton", rect, Icons.ChevronLeft, ControlHeight, 28f, new Vector2(0f, 0.5f), new Vector2(16f, 0f));
+            var views = Segmented("Views", rect, Track.Glass);
+            Place((RectTransform)views.transform, Middle, Middle, Middle, Vector2.zero, new Vector2(234f, ControlHeight));
+            var ar = TextButton("ArButton", rect, "View in AR", ButtonStyle.GlassAccent, Icons.ViewInAr, ControlHeight, Round);
+            Place((RectTransform)ar.transform, right, right, right, new Vector2(-16f, 0f), new Vector2(136f, ControlHeight));
             var words = ar.GetComponentsInChildren<TMP_Text>()[1];
             words.fontSize = 15f;
             var layout = words.transform.parent.GetComponent<HorizontalLayoutGroup>();
@@ -226,13 +231,12 @@ namespace FloorPlanViz.Editor
             return Switch("Switch", row);
         }
 
-        /// <summary>A white bar at the foot of the picture for what the open tab needs there.</summary>
+        /// <summary>A bar of glass at the foot of the picture for what the open tab needs there.</summary>
         internal static RectTransform FootBar(string name, Transform parent, float height, RectOffset padding, float spacing)
         {
             var bar = Place(Node(name, parent), Bottom, Bottom, Bottom, new Vector2(0f, FootHeight), new Vector2(0f, height));
             OwnCanvas(bar);
-            Fill(bar, Theme.Surface, height / 2f).raycastTarget = true;
-            DropShadow(bar, 16f, 0.14f);
+            Glass(bar, GlassLook.Bar, Round).raycastTarget = true;
             Row(bar, padding, spacing, TextAnchor.MiddleCenter);
             FitContent(bar, horizontal: true, vertical: false);
             return bar;
@@ -241,8 +245,8 @@ namespace FloorPlanViz.Editor
         /// <summary>A filled button for a bar at the foot of the picture.</summary>
         internal static Button FootButton(string name, Transform bar, string words, float width, string icon = null)
         {
-            var button = TextButton(name, bar, words, ButtonStyle.Filled, icon, 42f, 21f);
-            Size(button, width: width, height: 42f);
+            var button = TextButton(name, bar, words, ButtonStyle.GlassAccent, icon, 48f, Round);
+            Size(button, width: width, height: 48f);
             button.GetComponentsInChildren<TMP_Text>()[^1].fontSize = 15f;
             return button;
         }
@@ -250,9 +254,9 @@ namespace FloorPlanViz.Editor
         static CompareBar CompareBar(Transform parent)
         {
             var screen = Page<CompareBar>("CompareBar", parent);
-            var bar = FootBar("Bar", screen.transform, 56f, Pad(10, 20, 0, 0), 16f);
-            var sides = Segmented("Sides", bar, vertical: false, onGlass: false);
-            Size(sides, width: 168f, height: 36f, flexibleWidth: 0f);
+            var bar = FootBar("Bar", screen.transform, 56f, Pad(2, 20, 0, 0), 16f);
+            var sides = Segmented("Sides", bar, Track.Bar);
+            Size(sides, width: 176f, height: 52f, flexibleWidth: 0f);
             var done = Link("DoneButton", bar, "Done", TextStyle.Body, 44f);
             SerializedWiring.Set(screen, "slidingPanel", bar);
             SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, -30f));
@@ -265,7 +269,7 @@ namespace FloorPlanViz.Editor
         static VersionBar VersionBar(Transform parent)
         {
             var screen = Page<VersionBar>("VersionBar", parent);
-            var bar = FootBar("Bar", screen.transform, 60f, Pad(20, 9, 0, 0), 14f);
+            var bar = FootBar("Bar", screen.transform, 60f, Pad(22, 6, 0, 0), 14f);
             var name = Label("Name", bar, "", TextStyle.Subhead, Theme.Label, wrap: false);
             name.fontWeight = FontWeight.SemiBold;
             var back = Link("BackButton", bar, "Back to current", height: 44f);
@@ -279,23 +283,21 @@ namespace FloorPlanViz.Editor
             return screen;
         }
 
-        /// <summary>A white disc with an icon, for a control that sits on the picture.</summary>
+        /// <summary>A glass disc with an icon, for a control that sits on the picture.</summary>
         static Button Floating(string name, Transform parent, string glyph, float size, float iconSize, Vector2 corner, Vector2 offset)
         {
-            var button = IconButton(name, parent, glyph, size, iconSize, Theme.Brand, Theme.Surface);
-            var rect = Place((RectTransform)button.transform, corner, corner, corner, offset, Vector2.one * size);
-            DropShadow(rect, 10f, 0.12f);
+            var button = GlassButton(name, parent, glyph, size, iconSize);
+            Place((RectTransform)button.transform, corner, corner, corner, offset, Vector2.one * size);
             return button;
         }
 
-        /// <summary>The white bar at the foot of the picture that round buttons sit in.</summary>
+        /// <summary>The bar of glass at the foot of the picture that round buttons sit in.</summary>
         internal static RectTransform ToolbarBar(string name, Transform parent)
         {
             var bottom = new Vector2(0.5f, 0f);
             var bar = Place(Node(name, parent), bottom, bottom, bottom, new Vector2(0f, 34f), Vector2.zero);
             OwnCanvas(bar);
-            Fill(bar, Theme.Surface, 30f).raycastTarget = true;
-            DropShadow(bar, 16f, 0.14f);
+            Glass(bar, GlassLook.Bar, 30f).raycastTarget = true;
             Row(bar, Pad(12, 12, 9, 7), 4f, TextAnchor.MiddleCenter);
             FitContent(bar, horizontal: true, vertical: true);
             return bar;

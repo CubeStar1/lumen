@@ -61,7 +61,7 @@ namespace FloorPlanViz.Editor
             Size(row, height: RowHeight);
             Row(row, Pad(0), 10f);
             SettingName(row, name);
-            var picker = Segmented("Picker", row, vertical: false, onGlass: false);
+            var picker = Segmented("Picker", row);
             Size(picker, width: 176f, height: 34f, flexibleWidth: 0f);
             BottomSeparator(row, 0f);
             return picker;
@@ -78,10 +78,10 @@ namespace FloorPlanViz.Editor
         /// <summary>Where to look from and the button that renders it, at the foot of the picture.</summary>
         public static Shutter Shutter(Transform area)
         {
-            var bar = FootBar("Shutter", area, 60f, Pad(11, 9, 0, 0), 12f);
-            var modes = Segmented("Modes", bar, vertical: false, onGlass: false);
-            Size(modes, width: 214f, height: 38f);
-            var render = FootButton("RenderButton", bar, "Render", 116f, Icons.Camera);
+            var bar = FootBar("Shutter", area, 60f, Pad(2, 6, 0, 0), 8f);
+            var modes = Segmented("Modes", bar, Track.Bar);
+            Size(modes, width: 246f, height: 56f);
+            var render = FootButton("RenderButton", bar, "Render", 124f, Icons.Camera);
             var (progress, mark, status) = Progress(bar);
             var shutter = bar.gameObject.AddComponent<Shutter>();
             SerializedWiring.Set(shutter, "modePicker", modes);
@@ -142,8 +142,8 @@ namespace FloorPlanViz.Editor
         public static SegmentedControl Picker(string name, Transform parent)
         {
             var top = new Vector2(0.5f, 1f);
-            var picker = Segmented(name, parent, vertical: false, onGlass: false);
-            Place((RectTransform)picker.transform, top, top, top, new Vector2(0f, -(NavHeight - 34f) / 2f), new Vector2(228f, 34f));
+            var picker = Segmented(name, parent, Track.Glass);
+            Place((RectTransform)picker.transform, top, top, top, new Vector2(0f, -(NavHeight - ControlHeight) / 2f), new Vector2(234f, ControlHeight));
             return picker;
         }
 

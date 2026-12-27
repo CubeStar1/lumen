@@ -3,6 +3,18 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V19: Glass and the home page (2026-12-27)
+
+Controls that float over a picture are glass; anything to read stays on plain white.
+
+- **One component.** `UI/Kit/GlassPanel` draws a sheet of glass, `GlassLook` says what it is for (control, bar, accent, field, tag, thumb, lens)
+  and `GlassRecipe` holds the numbers, so the look of the whole app changes in one place. Builders ask for it with `UiKit.Glass`,
+  `ButtonStyle.Glass`, `ButtonStyle.GlassAccent` or `Track.Glass`.
+- **What is behind.** `GlassBackdrop` sits on the picture and keeps one softened copy with mip levels for all the glass over it. The live model is
+  softened once a frame, a still once. Shape and look travel in the vertices, so sheets over one picture share a material (`Shaders/Ui/GlassPanel`).
+- **Without a picture** behind it, glass is a nearly solid sheet with the same rim. The message box is one, as the list under it isn't a picture.
+- **Home page.** `LibraryHero` shows the plan that changed last in warm sunlight (`PlanStage.Photograph` as a portrait, kept by `PortraitStore`). Cards are pictures with their name on a strip of glass. `WelcomePanel` greets someone without plans.
+
 ## V17: Photos (2026-12-26)
 
 **Render** under the model makes a photorealistic picture of what the model shows. Nothing is rendered until the user taps the button.

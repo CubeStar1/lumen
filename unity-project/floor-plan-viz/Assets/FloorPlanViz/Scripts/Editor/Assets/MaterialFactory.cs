@@ -133,6 +133,9 @@ namespace FloorPlanViz.Editor
             return Save(material);
         }
 
+        /// <summary>The glass that controls are made of. How each looks is up to the control.</summary>
+        public static Material GlassPanel(string name) => Save(Load(name, "FloorPlanViz/UI/GlassPanel"));
+
         static Material Load(string name, string shaderName)
         {
             var shader = Shader.Find(shaderName) ?? throw new System.InvalidOperationException($"Shader '{shaderName}' not found.");

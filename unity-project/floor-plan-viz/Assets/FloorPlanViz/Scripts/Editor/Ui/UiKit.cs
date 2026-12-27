@@ -24,12 +24,30 @@ namespace FloorPlanViz.Editor
         Gray,
         Plain,
         Light,
+        Glass,
+        GlassAccent,
+    }
+
+    /// <summary>What a segmented control lies on.</summary>
+    enum Track
+    {
+        Paper,
+        DarkGlass,
+
+        /// <summary>A sheet of glass of its own.</summary>
+        Glass,
+
+        /// <summary>The glass of the bar it is part of.</summary>
+        Bar,
     }
 
     /// <summary>Builds uGUI elements in iOS style. Sizes are in points; the canvas scales them per device.</summary>
     static class UiKit
     {
         public const float Hairline = 0.66f;
+
+        /// <summary>A corner radius for glass whose ends are to be half circles, whatever its height.</summary>
+        public const float Round = 1000f;
 
         /// <summary>Inter's line height as a multiple of font size. Ellipsis text renders nothing if its box is shorter.</summary>
         const float LineHeight = 1.22f;
@@ -139,6 +157,55 @@ namespace FloorPlanViz.Editor
                 image.pixelsPerUnitMultiplier = UiAssets.RoundedBorder / radius;
             }
             return image;
+        }
+
+        /// <summary>A background of glass, with its own rim and shadow, over the nearest picture that has been laid out for it.</summary>
+        public static GlassPanel Glass(Component target, GlassLook look, float radius)
+        {
+            var sheet = target.gameObject.AddComponent<GlassPanel>();
+            sheet.material = assets.Glass;
+            sheet.raycastTarget = false;
+            SerializedWiring.Set(sheet, "look", (int)look);
+            SerializedWiring.Set(sheet, "radius", radius);
+            if (Behind(target.transform) is { } backdrop)
+                SerializedWiring.Set(sheet, "backdrop", backdrop);
+            return sheet;
+        }
+
+        /// <summary>The picture that a control lies over: the closest one beside it, or beside what it is in.</summary>
+        static GlassBackdrop Behind(Transform control)
+        {
+            for (var level = control.parent; level != null; level = level.parent)
+                foreach (Transform sibling in level)
+                    if (sibling.TryGetComponent<GlassBackdrop>(out var backdrop))
+                        return backdrop;
+            return null;
+        }
+
+        /// <summary>Has the glass that is laid over a picture show it.</summary>
+        /// <param name="extent">A larger area that the picture's edges run on into, if it stands on plain colour.</param>
+        public static RoundedPicture UnderGlass(RoundedPicture picture, RectTransform extent = null)
+        {
+            var backdrop = picture.gameObject.AddComponent<GlassBackdrop>();
+            SerializedWiring.Set(backdrop, "picture", picture);
+            SerializedWiring.Set(backdrop, "extent", extent);
+            return picture;
+        }
+
+        /// <summary>Lays controls over a picture that isn't beside them.</summary>
+        public static void LayOver(Component controls, RoundedPicture picture)
+        {
+            foreach (var sheet in controls.GetComponentsInChildren<GlassPanel>(true))
+                SerializedWiring.Set(sheet, "backdrop", picture.GetComponent<GlassBackdrop>());
+        }
+
+        public static VerticalFade Fade(RectTransform target, Color colour, float solidFrom = 1f)
+        {
+            var fade = target.gameObject.AddComponent<VerticalFade>();
+            fade.color = colour;
+            fade.raycastTarget = false;
+            SerializedWiring.Set(fade, "solidFrom", solidFrom);
+            return fade;
         }
 
         public static RectTransform Card(string name, Transform parent, float radius = 14f, Color? colour = null, bool clip = false)
@@ -327,12 +394,19 @@ namespace FloorPlanViz.Editor
                 ButtonStyle.Tinted => (Theme.AccentTint, Theme.Accent, FontWeight.SemiBold),
                 ButtonStyle.Gray => (Theme.Fill, Theme.Label, FontWeight.SemiBold),
                 ButtonStyle.Light => (Theme.GlassActive, Theme.Label, FontWeight.SemiBold),
+                ButtonStyle.Glass => (Color.white, Theme.Brand, FontWeight.SemiBold),
+                ButtonStyle.GlassAccent => (Theme.Accent, Color.white, FontWeight.SemiBold),
                 _ => (Color.clear, Theme.Accent, FontWeight.Regular),
             };
-            var image = Fill(rect, background, radius);
-            var button = Pressable(rect, image, 0.85f);
+            Graphic shape = style switch
+            {
+                ButtonStyle.Glass => Glass(rect, GlassLook.Control, radius),
+                ButtonStyle.GlassAccent => Glass(rect, GlassLook.Accent, radius),
+                _ => Fill(rect, background, radius),
+            };
+            var button = Pressable(rect, shape, 0.85f);
             if (style == ButtonStyle.Plain)
-                HighlightOnPress(button, image);
+                HighlightOnPress(button, shape);
             else
                 rect.gameObject.AddComponent<PressFeedback>();
 
@@ -347,7 +421,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>An invisible background that shows a light grey wash while pressed, like a table cell.</summary>
-        static void HighlightOnPress(Button button, Image background)
+        static void HighlightOnPress(Button button, Graphic background)
         {
             background.color = new Color(0f, 0f, 0f, 0.08f);
             var colours = button.colors;
@@ -359,10 +433,21 @@ namespace FloorPlanViz.Editor
         public static Button IconButton(string name, Transform parent, string glyph, float size, float iconSize, Color iconColour, Color background)
         {
             var rect = Node(name, parent);
+            return IconButton(rect, Fill(rect, background, size / 2f), glyph, size, iconSize, iconColour, 0.6f);
+        }
+
+        /// <summary>A round glass button for a control that floats on a picture.</summary>
+        public static Button GlassButton(string name, Transform parent, string glyph, float size, float iconSize)
+        {
+            var rect = Node(name, parent);
+            return IconButton(rect, Glass(rect, GlassLook.Control, size / 2f), glyph, size, iconSize, Theme.Brand, 0.85f);
+        }
+
+        static Button IconButton(RectTransform rect, Graphic shape, string glyph, float size, float iconSize, Color iconColour, float pressed)
+        {
             Size(rect, width: size, height: size);
             rect.sizeDelta = Vector2.one * size;
-            var image = Fill(rect, background, size / 2f);
-            var button = Pressable(rect, image, 0.6f);
+            var button = Pressable(rect, shape, pressed);
             rect.gameObject.AddComponent<PressFeedback>();
             var icon = Icon("Icon", rect, glyph, iconSize, iconColour);
             Stretch(icon.rectTransform);
@@ -454,29 +539,6 @@ namespace FloorPlanViz.Editor
             return image;
         }
 
-        /// <summary>A bar across the top of a page that runs up behind the status bar, with a title that fades in as the page scrolls.</summary>
-        public static (RectTransform bar, TMP_Text title) NavigationBar(Transform page, MomentumScroll scroll, float height, float fadeAfter)
-        {
-            const float statusBar = 120f;
-            var bar = Place(Node("NavBar", page), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, height));
-            OwnCanvas(bar);
-            var back = Stretch(Node("Back", bar), top: -statusBar);
-            Fill(back, Theme.Background).raycastTarget = true;
-
-            var fading = Stretch(Node("Fading", bar));
-            var group = fading.gameObject.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            var title = Label("Title", fading, "", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center, wrap: false);
-            Stretch(title.rectTransform, 120f, 0f, 120f, 0f);
-            BottomSeparator(fading, 0f);
-
-            var fade = bar.gameObject.AddComponent<ScrollFadeIn>();
-            SerializedWiring.Set(fade, "scroll", scroll);
-            SerializedWiring.Set(fade, "target", group);
-            SerializedWiring.Set(fade, "threshold", fadeAfter);
-            return (bar, title);
-        }
-
         public static void Responsive(Component layoutHost, float maxWidth, int minSide, int tabletSide = 0)
         {
             var padding = layoutHost.gameObject.AddComponent<ResponsivePadding>();
@@ -494,10 +556,15 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A segmented control whose segments are made at runtime from a hidden template.</summary>
-        public static SegmentedControl Segmented(string name, Transform parent, bool vertical, bool onGlass)
+        public static SegmentedControl Segmented(string name, Transform parent, Track track = Track.Paper, bool vertical = false)
         {
+            var isGlass = track is Track.Glass or Track.Bar;
+            var onDark = track == Track.DarkGlass;
             var rect = Node(name, parent);
-            Fill(rect, onGlass ? Theme.Glass : Theme.Fill, vertical ? 24f : 9f).raycastTarget = true;
+            if (track == Track.Glass)
+                Glass(rect, GlassLook.Control, vertical ? 24f : Round).raycastTarget = true;
+            else if (track != Track.Bar)
+                Fill(rect, onDark ? Theme.Glass : Theme.Fill, vertical ? 24f : 9f).raycastTarget = true;
             if (vertical)
             {
                 Column(rect, Pad(4), 2f, TextAnchor.UpperCenter);
@@ -505,13 +572,16 @@ namespace FloorPlanViz.Editor
             }
             else
             {
-                Row(rect, Pad(2), 2f, TextAnchor.MiddleCenter, expand: true);
-                Size(rect, height: 34f);
+                Row(rect, Pad(isGlass ? 4 : 2), isGlass ? 0f : 2f, TextAnchor.MiddleCenter, expand: true).childForceExpandHeight = isGlass;
+                Size(rect, height: isGlass ? 44f : 34f, flexibleHeight: 0f);
             }
 
             var thumb = Place(Node("Thumb", rect), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
             thumb.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Fill(thumb, onGlass ? Theme.GlassActive : Theme.Surface, vertical ? 20f : 7f);
+            if (isGlass)
+                Glass(thumb, GlassLook.Thumb, Round);
+            else
+                Fill(thumb, onDark ? Theme.GlassActive : Theme.Surface, vertical ? 20f : 7f);
 
             var segment = Node("Segment", rect);
             Size(segment, width: vertical ? 76f : 0f, height: vertical ? 40f : 30f, flexibleWidth: vertical ? 0f : 1f);
@@ -525,7 +595,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(control, "track", rect);
             SerializedWiring.Set(control, "segmentTemplate", button);
             SerializedWiring.Set(control, "thumb", thumb);
-            SerializedWiring.Set(control, "idleInk", onGlass ? Theme.OnGlass : Theme.Label);
+            SerializedWiring.Set(control, "idleInk", onDark ? Theme.OnGlass : Theme.Label);
             return control;
         }
 

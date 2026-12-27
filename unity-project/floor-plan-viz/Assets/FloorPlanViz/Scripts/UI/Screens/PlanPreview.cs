@@ -15,7 +15,7 @@ namespace FloorPlanViz.UI
     /// The live 3D model on a plan's page. One finger turns and tilts it, two fingers move closer or away, a tap picks a room and a double tap
     /// goes back to the whole model.
     /// </summary>
-    [RequireComponent(typeof(RawImage), typeof(CanvasGroup))]
+    [RequireComponent(typeof(RawImage), typeof(CanvasGroup), typeof(GlassBackdrop))]
     public sealed class PlanPreview : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IInitializePotentialDragHandler, IDragHandler, IScrollHandler
     {
         const float DegreesPerPoint = 0.42f;
@@ -31,6 +31,7 @@ namespace FloorPlanViz.UI
 
         readonly Dictionary<int, Vector2> fingers = new();
         RawImage image;
+        GlassBackdrop glass;
         CanvasGroup group;
         Canvas canvas;
         BuildingGeometry wanted;
@@ -104,6 +105,7 @@ namespace FloorPlanViz.UI
         void Awake()
         {
             image = GetComponent<RawImage>();
+            glass = GetComponent<GlassBackdrop>();
             group = GetComponent<CanvasGroup>();
             canvas = GetComponentInParent<Canvas>().rootCanvas;
         }
@@ -123,6 +125,7 @@ namespace FloorPlanViz.UI
             (rises, keepsView) = (makesEntrance, false);
             wanted = geometry;
             image.enabled = false;
+            glass.Source = null;
             group.alpha = 0f;
         }
 
@@ -152,12 +155,14 @@ namespace FloorPlanViz.UI
             if (!image.enabled)
                 return;
             group.alpha = Mathf.MoveTowards(group.alpha, 1f, Time.unscaledDeltaTime / FadeSeconds);
-            stage.IsPaused = stack.IsMoving || IsCovered;
+            var isPaused = stack.IsMoving || IsCovered;
+            stage.IsPaused = isPaused;
+            glass.IsLive = !isPaused;
             if (Area.rect.size != drawnSize)
             {
                 var (width, height) = Pixels();
                 stage.SizePreview(width, height);
-                image.texture = stage.Preview;
+                Take();
             }
             if (tapWaitsUntil < Time.unscaledTime)
             {
@@ -170,12 +175,14 @@ namespace FloorPlanViz.UI
         {
             var (width, height) = Pixels();
             stage.ShowPreview(wanted, width, height, rises, keepsView);
-            image.texture = stage.Preview;
+            Take();
             image.enabled = true;
             wanted = null;
             HasRoom = false;
             Built?.Invoke();
         }
+
+        void Take() => image.texture = glass.Source = stage.Preview;
 
         (int width, int height) Pixels()
         {

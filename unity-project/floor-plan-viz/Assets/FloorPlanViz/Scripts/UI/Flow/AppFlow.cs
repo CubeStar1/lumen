@@ -42,6 +42,7 @@ namespace FloorPlanViz.UI
         PlanApiClient api;
         DrawingCache drawings;
         CoverStore covers;
+        PortraitStore portraits;
         ChangePictures changePictures;
         LibraryArt art;
         AssistantFlow assistant;
@@ -61,7 +62,8 @@ namespace FloorPlanViz.UI
             api = new PlanApiClient(apiSettings);
             drawings = new DrawingCache(api);
             covers = new CoverStore(api, stage);
-            art = new LibraryArt(library, pages, covers, drawings);
+            portraits = new PortraitStore(stage);
+            art = new LibraryArt(library, pages, covers, drawings, api, portraits, () => Sample().Geometry);
             changePictures = new ChangePictures(api, stage);
             assistant = new AssistantFlow(api, requests, detail, ar, stage, changePictures, promptDialog, toast);
             direction = new DirectionFlow(api, requests, detail, compass, menu);
@@ -75,6 +77,7 @@ namespace FloorPlanViz.UI
             library.RefreshRequested += RefreshLibrary;
             library.PlanSelected += OpenSaved;
             library.PlanMenuRequested += ShowCardMenu;
+            library.ArRequested += plan => ViewSavedInAr(plan.Id);
 
             detail.BackRequested += ShowLibrary;
             pages.Popped += LeavePlan;
@@ -112,6 +115,7 @@ namespace FloorPlanViz.UI
             assistant.Close();
             drawings.Clear();
             covers.Clear();
+            portraits.Clear();
         }
 
         void ShowPages(bool visible)
@@ -189,7 +193,9 @@ namespace FloorPlanViz.UI
                 new MenuAction("Building, a photo per floor", Icons.ImageSet, () => PickAndParse(ParseKind.Photos)),
                 new MenuAction("Try the sample plan", Icons.Science, OpenSample));
 
-        void OpenSample() => OpenDetail(PlanDocument.Sample(PlanJson.Deserialize<PlanResponse>(samplePlan.text)));
+        void OpenSample() => OpenDetail(PlanDocument.Sample(Sample()));
+
+        PlanResponse Sample() => PlanJson.Deserialize<PlanResponse>(samplePlan.text);
 
         async void PickAndParse(ParseKind kind)
         {

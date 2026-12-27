@@ -157,7 +157,7 @@ namespace FloorPlanViz.Editor
             var pad = Stretch(Node("TurnPad", area), 0f, 0f, 0f, NavHeight);
             HitArea(pad);
             pad.gameObject.AddComponent<TurnPad>();
-            var bar = FootBar("DirectionBar", area, 60f, Pad(24, 9, 0, 0), 18f);
+            var bar = FootBar("DirectionBar", area, 60f, Pad(24, 6, 0, 0), 18f);
             var bearing = Label("Bearing", bar, "", TextStyle.Headline, Theme.Label, wrap: false);
             bearing.fontWeight = FontWeight.Regular;
             Size(bearing, width: 140f);

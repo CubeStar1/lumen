@@ -28,6 +28,7 @@ namespace FloorPlanViz.UI
         [SerializeField] Button monthsButton;
         [SerializeField] DayTrack track;
         [SerializeField] RectTransform knob;
+        [SerializeField] GlassPanel lens;
         [SerializeField] GameObject ends;
         [SerializeField] TMP_Text sunriseText;
         [SerializeField] TMP_Text sunsetText;
@@ -127,6 +128,7 @@ namespace FloorPlanViz.UI
             timeText.text = $"{SunStyle.Digits(Minute)} <size=60%><color=#8A8A8E>{SunStyle.Half(Minute)}</color></size>";
             var share = Mathf.InverseLerp(report.First, report.Last, Minute);
             knob.anchorMin = knob.anchorMax = new Vector2(share, 0.5f);
+            lens.Tint = SunStyle.SkyAt(report.At(Minute).Altitude);
         }
 
         void Update()

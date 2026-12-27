@@ -239,12 +239,12 @@ namespace FloorPlanViz.Editor
         static CompareSlider Slider(Transform card)
         {
             const float height = 186f;
-            const float grip = 32f;
+            const float grip = 36f;
             var rect = Node("Slider", card);
             Size(rect, height: height);
             HitArea(rect);
             Fill(Stretch(Node("Empty", rect), 1f, 0f, 1f, 1f), Theme.Background, CardRadius - 1f);
-            var after = Shot(Stretch(Node("After", rect), 1f, 0f, 1f, 1f));
+            var after = UnderGlass(Shot(Stretch(Node("After", rect), 1f, 0f, 1f, 1f)));
             var window = Place(Node("Window", rect), Vector2.zero, new Vector2(0.33f, 1f), Vector2.zero, Vector2.zero, Vector2.zero);
             window.gameObject.AddComponent<RectMask2D>();
             var before = Shot(Place(Node("Before", window), Vector2.zero, Vector2.up, Vector2.zero, Vector2.zero, Vector2.zero));
@@ -262,8 +262,7 @@ namespace FloorPlanViz.Editor
             var handle = Place(Node("Handle", controls), new Vector2(0.33f, 0f), new Vector2(0.33f, 1f), middle, Vector2.zero, new Vector2(2.5f, 0f));
             Fill(handle, Color.white);
             var disc = Place(Node("Grip", handle), middle, middle, middle, Vector2.zero, Vector2.one * grip);
-            Fill(disc, Color.white, grip / 2f);
-            DropShadow(disc, 6f, 0.22f);
+            Glass(disc, GlassLook.Lens, Round);
             var arrows = Icon("Icon", disc, Icons.UnfoldMore, 20f, Theme.Brand);
             Stretch(arrows.rectTransform);
             arrows.rectTransform.localEulerAngles = Vector3.forward * 90f;
@@ -371,7 +370,8 @@ namespace FloorPlanViz.Editor
         public static (ChatComposer composer, Button history) Composer(Transform parent, ChatInk ink)
         {
             var box = Node("Composer", parent);
-            Fill(box, ink.IsGlass ? ink.Box : ink.Tile, BoxRadius).raycastTarget = true;
+            Graphic shape = ink.IsGlass ? Fill(box, ink.Box, BoxRadius) : Glass(box, GlassLook.Field, BoxRadius);
+            shape.raycastTarget = true;
             Row(box, Pad(ink.IsGlass ? 18 : 8, 6, 6, 6), ink.IsGlass ? 8f : 4f);
             var history = ink.IsGlass ? null : IconButton("ChatsButton", box, Icons.History, 36f, 22f, Theme.SecondaryLabel, Color.clear);
             if (!ink.IsGlass)

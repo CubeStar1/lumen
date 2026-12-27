@@ -42,7 +42,7 @@ namespace FloorPlanViz.Editor
             var explode = ToolbarItem(toolbar, "Explode");
             var edit = ToolbarItem(toolbar, "Edit");
 
-            var levels = Segmented("Levels", rect, vertical: true, onGlass: true);
+            var levels = Segmented("Levels", rect, Track.DarkGlass, vertical: true);
             Place((RectTransform)levels.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 40f), Vector2.zero);
 
             SerializedWiring.Set(hud, "chat", ChatBuilder.InAr(rect));

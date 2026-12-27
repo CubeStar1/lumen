@@ -22,25 +22,24 @@ namespace FloorPlanViz.Editor
             var bottom = new Vector2(0.5f, 0f);
             var card = Place(Node("SunClock", parent), bottom, bottom, bottom, new Vector2(0f, 34f), new Vector2(400f, 132f));
             OwnCanvas(card);
-            Fill(card, Theme.Surface, 26f).raycastTarget = true;
-            DropShadow(card, 16f, 0.14f);
-            Column(card, Pad(14, 14, 12, 12), 10f, TextAnchor.MiddleCenter);
+            Glass(card, GlassLook.Bar, 28f).raycastTarget = true;
+            Column(card, Pad(16, 16, 12, 12), 10f, TextAnchor.MiddleCenter);
 
             var top = Node("Top", card);
             Row(top, Pad(0), 8f);
             Size(top, height: 40f);
-            var play = IconButton("PlayButton", top, Icons.PlayArrow, 40f, 26f, Color.white, Theme.Brand);
+            var play = IconButton("PlayButton", top, Icons.PlayArrow, 36f, 32f, Theme.Brand, Color.clear);
             var time = Label("Time", top, "", TextStyle.Title3, Theme.Label, wrap: false);
             time.fontSize = 21f;
             Size(time, width: 0f, flexibleWidth: 1f);
-            var days = Segmented("Days", top, vertical: false, onGlass: false);
-            Size(days, width: 146f, height: 34f, flexibleWidth: 0f);
+            var days = Segmented("Days", top, Track.Bar);
+            Size(days, width: 168f, height: 40f, flexibleWidth: 0f);
             foreach (var label in days.GetComponentsInChildren<TMP_Text>(true))
             {
                 label.fontSize = 13f;
                 Stretch(label.rectTransform, 1f, 0f, 1f, 0f);
             }
-            var months = IconButton("MonthsButton", top, Icons.Calendar, 34f, 19f, Theme.Accent, Theme.AccentTint);
+            var months = IconButton("MonthsButton", top, Icons.Calendar, 34f, 22f, Theme.Accent, Color.clear);
 
             var line = Node("Line", card);
             Size(line, height: KnobSize);
@@ -50,8 +49,7 @@ namespace FloorPlanViz.Editor
             HitArea(track).raycastPadding = new Vector4(-KnobSize / 2f, -6f, -KnobSize / 2f, -6f);
             var slider = track.gameObject.AddComponent<DayTrack>();
             var knob = Place(Node("Knob", track), Middle, Middle, Middle, Vector2.zero, Vector2.one * KnobSize);
-            Fill(knob, Color.white, KnobSize / 2f);
-            DropShadow(knob, 8f, 0.22f);
+            var lens = Glass(knob, GlassLook.Lens, Round);
             Stretch(Icon("Icon", knob, Icons.Sun, 24f, SunStyle.Bright).rectTransform);
 
             var ends = Node("Ends", card);
@@ -70,6 +68,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(clock, "monthsButton", months);
             SerializedWiring.Set(clock, "track", slider);
             SerializedWiring.Set(clock, "knob", knob);
+            SerializedWiring.Set(clock, "lens", lens);
             SerializedWiring.Set(clock, "ends", ends.gameObject);
             SerializedWiring.Set(clock, "sunriseText", sunrise);
             SerializedWiring.Set(clock, "sunsetText", sunset);

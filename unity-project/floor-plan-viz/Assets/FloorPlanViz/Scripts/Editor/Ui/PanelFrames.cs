@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using FloorPlanViz.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -86,7 +87,7 @@ namespace FloorPlanViz.Editor
             return (scroll, content);
         }
 
-        /// <summary>Has the layout keep an area of its own making clear of the message box.</summary>
+        /// <summary>Has the list in an area of its own making end clear of the message box.</summary>
         public void Add(RectTransform body) => bodies.Add(body);
 
         /// <summary>A panel's white surface, on to the edges of the screen. Its rounded corners show only where it is a sheet.</summary>
@@ -100,7 +101,7 @@ namespace FloorPlanViz.Editor
         public void Wire(RectTransform ownBacking)
         {
             backings.Add(ownBacking);
-            SerializedWiring.Set(layout, "bodies", bodies.ToArray());
+            SerializedWiring.Set(layout, "lists", bodies.Select(b => b.GetComponentInChildren<MomentumScroll>(true)).ToArray());
             SerializedWiring.Set(layout, "backings", backings.ToArray());
             SerializedWiring.Set(layout, "grabbers", grabbers.ToArray());
         }

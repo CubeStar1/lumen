@@ -50,9 +50,21 @@ namespace FloorPlanViz.Stage
         const float Reach = 30f;
         const int CaptureQuality = 92;
 
+        /// <summary>How a portrait is framed, closer than a preview, with more room for every storey.</summary>
+        const float PortraitPitch = 35f;
+        const float PortraitZoom = 0.86f;
+        const float PortraitZoomPerHeight = 0.5f;
+
+        /// <summary>Where the sun of a portrait stands: how high, and how far round to the viewer's right from straight behind them, in degrees.</summary>
+        const float PortraitSunAltitude = 16f;
+        const float PortraitSunSide = 52f;
+
         static readonly Color Night = new(0.006f, 0.012f, 0.032f);
         /// <summary>What a finished model stands on.</summary>
         public static readonly Color Paper = new(0.925f, 0.933f, 0.95f);
+
+        /// <summary>What a model stands before in a portrait: the sky of a warm day.</summary>
+        public static readonly Color PortraitSky = SunMood.At(PortraitSunAltitude).Paper;
 
         [SerializeField] FloorPlanBuilder builder;
         [SerializeField] GameObject scenery;
@@ -370,7 +382,8 @@ namespace FloorPlanViz.Stage
         /// Takes a still of a plan's model from where its preview starts, then clears the stage. The light is worked out in the background
         /// meanwhile. Returns null if the stage was needed for something else before the picture was taken.
         /// </summary>
-        public async Awaitable<Texture2D> Photograph(BuildingGeometry subject, int width, int height, CancellationToken cancellation)
+        /// <param name="isPortrait">Whether to take it from closer by in warm sunlight, rather than in the light of the studio.</param>
+        public async Awaitable<Texture2D> Photograph(BuildingGeometry subject, int width, int height, CancellationToken cancellation, bool isPortrait = false)
         {
             Hide();
             scenery.SetActive(true);
@@ -386,7 +399,7 @@ namespace FloorPlanViz.Stage
                     if (model != sitter)
                         return null;
                 }
-                Expose(film);
+                Expose(film, isPortrait);
                 Clear();
                 return await Develop(film, cancellation);
             }
@@ -506,14 +519,33 @@ namespace FloorPlanViz.Stage
         }
 
         /// <summary>Draws the stage once, now, without switching its camera on.</summary>
-        void Expose(RenderTexture film)
+        void Expose(RenderTexture film, bool isPortrait)
         {
             var view = stageCamera.View;
             view.targetTexture = film;
             stageCamera.Raise = 0f;
-            FramePreview(cut: true);
+            if (isPortrait)
+                PoseForPortrait();
+            else
+                FramePreview(cut: true);
             RenderPipeline.SubmitRenderRequest(view, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
             view.targetTexture = null;
+            if (!isPortrait)
+                return;
+            surroundings.ShowStudio();
+            SetPaper(Paper);
+        }
+
+        /// <summary>Moves in on the model and lights it by a low, warm sun.</summary>
+        void PoseForPortrait()
+        {
+            var sunFrom = (PreviewYaw + 180f - PortraitSunSide) * Mathf.Deg2Rad;
+            dust.Clear();
+            model.IsLidded = true;
+            surroundings.ShowDaylight(model.transform, new Vector2(Mathf.Sin(sunFrom), Mathf.Cos(sunFrom)), PortraitSunAltitude);
+            SetPaper(PortraitSky);
+            var top = Mathf.Max(0f, model.HeightsOf(model.Levels.Count - 1).x) * model.transform.localScale.x;
+            stageCamera.Frame(PreviewYaw, PortraitPitch, PortraitZoom + top * PortraitZoomPerHeight, cut: true, top * TallShare);
         }
 
         /// <summary>Clears the stage: nothing is drawn and the model is gone.</summary>

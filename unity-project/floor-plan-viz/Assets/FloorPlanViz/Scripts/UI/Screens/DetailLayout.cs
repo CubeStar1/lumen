@@ -34,7 +34,7 @@ namespace FloorPlanViz.UI
 
         [SerializeField] RectTransform stage;
         [SerializeField] RectTransform panel;
-        [SerializeField] RectTransform[] bodies;
+        [SerializeField] MomentumScroll[] lists;
         [SerializeField] RectTransform dock;
         [SerializeField] GameObject[] grabbers;
         [SerializeField] RectTransform[] backings;
@@ -158,14 +158,14 @@ namespace FloorPlanViz.UI
             Arranged?.Invoke();
         }
 
-        /// <summary>Ends the scrolling lists where the message box begins. It grows with what is typed.</summary>
+        /// <summary>Lets the scrolling lists end clear of the message box, which they run under. It grows with what is typed.</summary>
         void MakeRoomForDock()
         {
             if (Mathf.Approximately(dockHeight, dock.rect.height))
                 return;
             dockHeight = dock.rect.height;
-            foreach (var body in bodies)
-                body.offsetMin = new Vector2(0f, dockHeight);
+            foreach (var list in lists)
+                list.EndInset = dockHeight;
         }
 
         void PlaceSheet() => Divide(panel, 0f, Mathf.Lerp(LoweredTop, RaisedTop, raised), 0f, 0f);

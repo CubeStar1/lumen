@@ -1,3 +1,4 @@
+using FloorPlanViz.Stage;
 using FloorPlanViz.UI;
 using TMPro;
 using UnityEngine;
@@ -9,43 +10,56 @@ namespace FloorPlanViz.Editor
     static class LibraryBuilder
     {
         const float MaxWidth = 1500f;
-        const int PhoneSide = 20;
-        const int TabletSide = 32;
-        const float BarHeight = 76f;
-        const float CardRadius = 16f;
+        const int PhoneSide = (int)LibraryLayout.PhoneSide;
+        const int TabletSide = (int)LibraryLayout.TabletSide;
+        const float CardRadius = 24f;
+        const float StripInset = 7f;
+        const float StripHeight = 50f;
         const int PlaceholderCards = 8;
+        const float FadeBelow = 58f;
+        const float FaintInk = 0.8f;
+
+        /// <summary>How far colours run past the safe area, or past where the page can be pulled to.</summary>
+        const float Overhang = 600f;
+
+        static readonly Vector2 Middle = Vector2.one * 0.5f;
 
         public static LibraryScreen Build(Transform root)
         {
             var screen = Page<LibraryScreen>("Library", root);
-            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(PhoneSide, PhoneSide, 12, 104), 16f, MaxWidth, TabletSide);
+            var (scroll, content) = Scroll("Scroll", screen.transform, Pad(PhoneSide, PhoneSide, 0, 104), 16f, MaxWidth, TabletSide);
             var pull = AddPull(scroll);
 
+            var (hero, portrait) = Hero(content);
             var (banner, bannerText, bannerButton) = Banner(content);
-            var grid = Node("Plans", content);
-            grid.gameObject.AddComponent<CardGrid>();
+            var (heading, count) = Heading(content);
+            var grid = Grid("Plans", content);
             var card = BuildCard(grid);
             var placeholders = Placeholders(content);
+            var welcome = Welcome(screen.transform);
             var message = Message(screen.transform);
-            var floating = FloatingNewPlan(screen.transform);
 
-            var (bar, _) = NavigationBar(screen.transform, scroll, BarHeight, 0f);
-            var title = Wordmark(bar, 46f);
-            Place(title.rectTransform, Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, Vector2.zero);
-            var views = Segmented("Views", bar, vertical: false, onGlass: false);
-            var settings = IconButton("SettingsButton", bar, Icons.Settings, 44f, 24f, Theme.Accent, Color.clear);
-            var newPlan = TextButton("NewPlanButton", bar, "New plan", ButtonStyle.Filled, Icons.Add, 44f, 22f);
+            TopShade(screen.transform, scroll);
+            var (corner, settings, newPlan) = Corner(screen.transform, portrait);
+            var foot = Place(Node("Foot", screen.transform), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), new Vector2(0f, 14f), new Vector2(0f, 54f));
+            OwnCanvas(foot);
+            var floating = TextButton("NewPlanButton", foot, "New plan", ButtonStyle.GlassAccent, Icons.Add, 54f, Round);
+            var right = new Vector2(1f, 0.5f);
+            Place((RectTransform)floating.transform, right, right, right, Vector2.zero, new Vector2(148f, 54f));
+            var views = Segmented("Views", heading, Track.Glass);
+            views.GetComponent<LayoutElement>().ignoreLayout = true;
 
             var layout = screen.gameObject.AddComponent<LibraryLayout>();
-            SerializedWiring.Set(layout, "bar", bar);
-            SerializedWiring.Set(layout, "scroll", (RectTransform)scroll.transform);
-            SerializedWiring.Set(layout, "title", title);
+            SerializedWiring.Set(layout, "corner", corner);
+            SerializedWiring.Set(layout, "newPlan", newPlan.gameObject);
             SerializedWiring.Set(layout, "viewSwitch", (RectTransform)views.transform);
-            SerializedWiring.Set(layout, "settings", (RectTransform)settings.transform);
-            SerializedWiring.Set(layout, "newPlan", (RectTransform)newPlan.transform);
-            SerializedWiring.Set(layout, "floatingNewPlan", floating.gameObject);
+            SerializedWiring.Set(layout, "heading", heading);
+            SerializedWiring.Set(layout, "foot", foot);
 
             SerializedWiring.Set(screen, "layout", layout);
+            SerializedWiring.Set(screen, "hero", hero);
+            SerializedWiring.Set(screen, "welcome", welcome);
+            SerializedWiring.Set(screen, "countText", count);
             SerializedWiring.Set(screen, "settingsButton", settings);
             SerializedWiring.Set(screen, "newPlanButtons", new[] { newPlan, floating });
             SerializedWiring.Set(screen, "viewSwitch", views);
@@ -59,6 +73,135 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "bannerButton", bannerButton);
             SerializedWiring.Set(screen, "message", message);
             return screen;
+        }
+
+        /// <summary>The plan worked on last, across the whole width, and the room it takes up in the list below.</summary>
+        static (LibraryHero hero, RoundedPicture portrait) Hero(Transform content)
+        {
+            var top = new Vector2(0.5f, 1f);
+            var rect = Place(Node("Hero", content), Vector2.up, Vector2.one, top, Vector2.zero, new Vector2(0f, 460f));
+            rect.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var space = Size(Node("HeroSpace", content), height: 460f);
+
+            var sky = Fill(Stretch(Node("Sky", rect), bottom: -FadeBelow, top: -Overhang), Theme.Background);
+            var portrait = Portrait(rect, rect);
+            portrait.rectTransform.pivot = top;
+            // The model reaches down behind the list's title, so the page comes up over it from a little below.
+            var fade = Place(Node("Fade", rect), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), new Vector2(0f, -FadeBelow), new Vector2(0f, FadeBelow + 88f));
+            Fade(fade, Theme.Background, 0.9f);
+
+            var title = Wordmark(rect, 50f);
+            Place(title.rectTransform, Vector2.up, Vector2.up, Vector2.up, Vector2.zero, new Vector2(260f, 76f));
+            var copy = Node("Copy", rect);
+            Column(copy, Pad(0), 4f);
+            var name = Serif("Name", copy, 54f, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
+            var detail = Label("Detail", copy, "", TextStyle.Subhead, Theme.Brand.WithAlpha(FaintInk), wrap: false);
+            var open = TextButton("OpenButton", rect, "Open", ButtonStyle.GlassAccent, height: 48f, radius: Round);
+            var ar = TextButton("ArButton", rect, "View in AR", ButtonStyle.Glass, Icons.ViewInAr, 48f, Round);
+            foreach (var button in new[] { open, ar })
+                button.GetComponentsInChildren<TMP_Text>()[^1].fontSize = 15.5f;
+
+            var hero = rect.gameObject.AddComponent<LibraryHero>();
+            SerializedWiring.Set(hero, "sky", sky);
+            SerializedWiring.Set(hero, "picture", portrait.GetComponent<HomePicture>());
+            SerializedWiring.Set(hero, "fade", fade.gameObject);
+            SerializedWiring.Set(hero, "space", space);
+            SerializedWiring.Set(hero, "title", title);
+            SerializedWiring.Set(hero, "copy", copy);
+            SerializedWiring.Set(hero, "nameText", name);
+            SerializedWiring.Set(hero, "detailText", detail);
+            SerializedWiring.Set(hero, "openButton", open);
+            SerializedWiring.Set(hero, "openText", open.GetComponentInChildren<TMP_Text>());
+            SerializedWiring.Set(hero, "arButton", ar);
+            return (hero, portrait);
+        }
+
+        /// <summary>A model on plain sky, which runs on into the area around it.</summary>
+        static RoundedPicture Portrait(Transform parent, RectTransform extent)
+        {
+            var portrait = Picture("Portrait", parent, PictureFit.Fill, radius: 0f);
+            Place(portrait.rectTransform, Middle, Middle, Middle, Vector2.zero, Vector2.one * 100f);
+            portrait.gameObject.AddComponent<HomePicture>();
+            return UnderGlass(portrait, extent);
+        }
+
+        static (RectTransform row, TMP_Text count) Heading(Transform content)
+        {
+            var row = Node("Heading", content);
+            Size(row, height: 42f);
+            Row(row, Pad(0), 9f);
+            Label("Title", row, "All plans", TextStyle.Title3, Theme.Label, wrap: false);
+            var count = Label("Count", row, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
+            Spacer(row, flexible: true);
+            return (row, count);
+        }
+
+        static RectTransform Grid(string name, Transform content)
+        {
+            var rect = Node(name, content);
+            var grid = rect.gameObject.AddComponent<CardGrid>();
+            SerializedWiring.Set(grid, "gap", 16f);
+            SerializedWiring.Set(grid, "captionHeight", 10f);
+            SerializedWiring.Set(grid, "compactCaptionHeight", 42f);
+            return rect;
+        }
+
+        /// <summary>Settings and New plan, which stay in the corner as the page scrolls.</summary>
+        static (RectTransform corner, Button settings, Button newPlan) Corner(Transform screen, RoundedPicture portrait)
+        {
+            var corner = Place(Node("Corner", screen), Vector2.one, Vector2.one, Vector2.one, Vector2.zero, new Vector2(0f, 46f));
+            OwnCanvas(corner);
+            Row(corner, Pad(0), 12f, TextAnchor.MiddleRight);
+            FitContent(corner, horizontal: true, vertical: false);
+            var settings = GlassButton("SettingsButton", corner, Icons.Settings, 46f, 23f);
+            var newPlan = TextButton("NewPlanButton", corner, "New plan", ButtonStyle.GlassAccent, Icons.Add, 46f, Round);
+            Size(newPlan, width: 140f, height: 46f);
+            newPlan.GetComponentsInChildren<TMP_Text>()[^1].fontSize = 15.5f;
+            LayOver(corner, portrait);
+            return (corner, settings, newPlan);
+        }
+
+        /// <summary>Keeps the clock and the corner's buttons readable once the cards have come up under them.</summary>
+        static void TopShade(Transform screen, MomentumScroll scroll)
+        {
+            var shade = Place(Node("TopShade", screen), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 84f));
+            shade.gameObject.AddComponent<Canvas>();
+            var group = shade.gameObject.AddComponent<CanvasGroup>();
+            (group.alpha, group.blocksRaycasts) = (0f, false);
+            var slope = Stretch(Node("Slope", shade));
+            slope.localEulerAngles = Vector3.forward * 180f;
+            Fade(slope, Theme.Background);
+            Fill(Place(Node("Above", shade), Vector2.up, Vector2.one, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, 200f)), Theme.Background);
+            var fadeIn = shade.gameObject.AddComponent<ScrollFadeIn>();
+            SerializedWiring.Set(fadeIn, "scroll", scroll);
+            SerializedWiring.Set(fadeIn, "target", group);
+            SerializedWiring.Set(fadeIn, "threshold", 330f);
+            SerializedWiring.Set(fadeIn, "range", 60f);
+        }
+
+        static WelcomePanel Welcome(Transform screen)
+        {
+            var rect = Stretch(Node("Welcome", screen));
+            OwnCanvas(rect);
+            Fill(Stretch(Node("Sky", rect), -Overhang, -Overhang, -Overhang, -Overhang), PlanStage.PortraitSky).raycastTarget = true;
+            var portrait = Portrait(rect, rect);
+            var copy = Node("Copy", rect);
+            Column(copy, Pad(0), 12f);
+            FitContent(copy, horizontal: false, vertical: true);
+            var title = Serif("Title", copy, 46f, Theme.Brand, TextAlignmentOptions.Left);
+            title.text = $"Welcome to {Theme.AppName}";
+            Label("Detail", copy, "Choose a photo or scan of a floor plan, then walk around it in 3D.", TextStyle.Body, Theme.Brand.WithAlpha(FaintInk));
+            Spacer(copy, 18f);
+            var start = TextButton("NewPlanButton", copy, "New plan", ButtonStyle.GlassAccent, Icons.Add, 56f, Round);
+            var sample = TextButton("SampleButton", copy, "Try the sample plan", ButtonStyle.Glass, height: 56f, radius: Round);
+
+            var welcome = rect.gameObject.AddComponent<WelcomePanel>();
+            SerializedWiring.Set(welcome, "picture", portrait.GetComponent<HomePicture>());
+            SerializedWiring.Set(welcome, "copy", copy);
+            SerializedWiring.Set(welcome, "newPlanButton", start);
+            SerializedWiring.Set(welcome, "sampleButton", sample);
+            rect.gameObject.SetActive(false);
+            return welcome;
         }
 
         static PullToRefresh AddPull(MomentumScroll scroll)
@@ -97,36 +240,29 @@ namespace FloorPlanViz.Editor
             var root = Node("PlanCard", parent);
             root.gameObject.AddComponent<CanvasGroup>();
             var body = Stretch(Node("Body", root));
-            var background = Fill(body, Theme.Surface, CardRadius);
-            DropShadow(body, 12f, 0.1f);
+            var background = Fill(body, PlanStage.Paper, CardRadius);
+            DropShadow(body, 12f, 0.08f);
             var button = Pressable(body, background, 1f);
             body.gameObject.AddComponent<PressFeedback>();
             var hold = body.gameObject.AddComponent<LongPress>();
 
-            var frame = Node("Frame", body);
-            var drawing = Picture("Drawing", frame, PictureFit.Contain, radius: 0f);
-            Stretch(drawing.rectTransform, 12f, 10f, 12f, 10f);
-            var placeholder = Icon("Placeholder", frame, Icons.Apartment, 40f, Theme.TertiaryLabel);
-            Stretch(placeholder.rectTransform);
-            BottomSeparator(frame, 0f);
-            var cover = Picture("Cover", frame, PictureFit.Fill, CardRadius);
-            SerializedWiring.Set(cover, "squareBottom", true);
-            var (badge, floors) = FloorsBadge(frame);
+            const float foot = StripInset + StripHeight;
+            var drawing = Picture("Drawing", body, PictureFit.Contain, radius: 0f);
+            Stretch(drawing.rectTransform, 12f, foot + 6f, 12f, 10f);
+            var placeholder = Icon("Placeholder", body, Icons.Apartment, 40f, Theme.TertiaryLabel);
+            Stretch(placeholder.rectTransform, bottom: foot);
+            var cover = UnderGlass(Picture("Cover", body, PictureFit.Fill, CardRadius));
+            var (badge, floors) = FloorsBadge(body);
 
-            var caption = Node("Caption", body);
-            Stretch(caption, 14f, 0f, 14f, 0f);
-            Column(caption, Pad(0, 0, 10, 0), 1f);
-            var title = Label("Title", caption, "Plan", TextStyle.Headline, Theme.Label, wrap: false);
-            var detail = Label("Detail", caption, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
-            var date = Label("Date", caption, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-
-            var menu = IconButton("MenuButton", caption, Icons.MoreHoriz, 44f, 22f, Theme.SecondaryLabel, Color.clear);
-            menu.GetComponent<LayoutElement>().ignoreLayout = true;
-            Place((RectTransform)menu.transform, Vector2.one, Vector2.one, Vector2.one, new Vector2(12f, 0f), Vector2.one * 44f);
-
-            var split = body.gameObject.AddComponent<PictureSplit>();
-            SerializedWiring.Set(split, "picture", frame);
-            SerializedWiring.Set(split, "caption", caption);
+            var strip = Place(Node("Strip", body), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), new Vector2(0f, StripInset), new Vector2(-2f * StripInset, StripHeight));
+            Glass(strip, GlassLook.Tag, CardRadius - StripInset);
+            Row(strip, Pad(12, 2, 0, 0), 0f);
+            var words = Node("Words", strip);
+            Size(words, width: 0f, flexibleWidth: 1f);
+            Column(words, Pad(0), 0f);
+            var title = Label("Title", words, "Plan", TextStyle.Headline, Theme.Label, wrap: false);
+            var detail = Label("Detail", words, "", TextStyle.Footnote, Theme.Label.WithAlpha(0.8f), wrap: false);
+            var menu = IconButton("MenuButton", strip, Icons.MoreHoriz, 36f, 20f, Theme.Label.WithAlpha(0.8f), Color.clear);
 
             var card = root.gameObject.AddComponent<PlanCard>();
             SerializedWiring.Set(card, "button", button);
@@ -139,42 +275,32 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(card, "floorsText", floors);
             SerializedWiring.Set(card, "titleText", title);
             SerializedWiring.Set(card, "detailText", detail);
-            SerializedWiring.Set(card, "dateText", date);
             return card;
         }
 
         static (GameObject badge, TMP_Text text) FloorsBadge(Transform parent)
         {
-            var badge = Place(Node("Floors", parent), Vector2.up, Vector2.up, Vector2.up, new Vector2(10f, -10f), new Vector2(0f, 24f));
-            Fill(badge, Theme.Glass, 12f);
-            Row(badge, Pad(10, 10, 0, 0), 0f, TextAnchor.MiddleCenter);
+            var badge = Place(Node("Floors", parent), Vector2.up, Vector2.up, Vector2.up, new Vector2(9f, -9f), new Vector2(0f, 26f));
+            Glass(badge, GlassLook.Tag, Round);
+            Row(badge, Pad(11, 11, 0, 0), 0f, TextAnchor.MiddleCenter);
             FitContent(badge, horizontal: true, vertical: false);
-            var text = Label("Label", badge, "", TextStyle.Footnote, Theme.OnGlass, TextAlignmentOptions.Center, wrap: false);
-            text.fontWeight = FontWeight.SemiBold;
+            var text = Label("Label", badge, "", TextStyle.Footnote, Theme.Label, TextAlignmentOptions.Center, wrap: false);
+            (text.fontSize, text.fontWeight) = (12f, FontWeight.SemiBold);
             return (badge.gameObject, text);
         }
 
         /// <summary>Grey shapes where the cards will be, breathing while the plans load.</summary>
         static GameObject Placeholders(Transform parent)
         {
-            var grid = Node("Placeholders", parent);
-            grid.gameObject.AddComponent<CardGrid>();
+            var grid = Grid("Placeholders", parent);
             grid.gameObject.AddComponent<CanvasGroup>();
             grid.gameObject.AddComponent<Canvas>();
             grid.gameObject.AddComponent<Pulse>();
             for (var i = 0; i < PlaceholderCards; i++)
             {
-                var body = Card("Card", grid, CardRadius);
-                var frame = Node("Frame", body);
-                Fill(frame, Theme.Fill, CardRadius);
-                var caption = Stretch(Node("Caption", body), 14f, 0f, 14f, 0f);
-                void Bar(float top, float share, float height) =>
-                    Fill(Place(Node("Bar", caption), Vector2.up, new Vector2(share, 1f), Vector2.up, new Vector2(0f, -top), new Vector2(0f, height)), Theme.Fill, height / 2f);
-                Bar(16f, 0.7f, 14f);
-                Bar(42f, 0.5f, 11f);
-                var split = body.gameObject.AddComponent<PictureSplit>();
-                SerializedWiring.Set(split, "picture", frame);
-                SerializedWiring.Set(split, "caption", caption);
+                var card = Card("Card", grid, CardRadius, Theme.Fill);
+                var strip = Place(Node("Strip", card), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), new Vector2(0f, StripInset), new Vector2(-2f * StripInset, StripHeight));
+                Fill(strip, Theme.Background, CardRadius - StripInset);
             }
             grid.gameObject.SetActive(false);
             return grid.gameObject;
@@ -211,16 +337,6 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(panel, "secondaryLabel", secondary.GetComponentInChildren<TMP_Text>());
             column.gameObject.SetActive(false);
             return panel;
-        }
-
-        static Button FloatingNewPlan(Transform parent)
-        {
-            var bottom = new Vector2(0.5f, 0f);
-            var button = TextButton("FloatingNewPlan", parent, "New plan", ButtonStyle.Filled, Icons.Add, 52f, 26f);
-            var rect = Place((RectTransform)button.transform, bottom, bottom, bottom, new Vector2(0f, 14f), new Vector2(164f, 52f));
-            DropShadow(rect, 14f, 0.28f);
-            OwnCanvas(rect);
-            return button;
         }
     }
 }

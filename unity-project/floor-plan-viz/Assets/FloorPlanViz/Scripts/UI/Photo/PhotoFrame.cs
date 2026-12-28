@@ -1,70 +1,80 @@
-using System;
-using FloorPlanViz.Sharing;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A finished photo over the model. It can fade to the view of the model it was made from, to compare the two.</summary>
-    public sealed class PhotoFrame : AppScreen
+    /// <summary>
+    /// What lies over a photo while it fills the picture. To compare it with the view of the model it was made from, a line is pulled across
+    /// that parts the two.
+    /// </summary>
+    public sealed class PhotoFrame : AppScreen, IBeginDragHandler, IDragHandler
     {
-        const float FadeSeconds = 0.35f;
+        const float Response = 0.42f;
+        const float Edge = 0.04f;
 
-        static readonly string[] Sides = { "Photo", "3D model" };
-
-        [SerializeField] RoundedPicture source;
-        [SerializeField] RoundedPicture photo;
-        [SerializeField] SegmentedControl sides;
         [SerializeField] GameObject spinner;
-        [SerializeField] ToolbarButton saveButton;
-        [SerializeField] ToolbarButton shareButton;
-        [SerializeField] ToolbarButton enlargeButton;
-        [SerializeField] ToolbarButton deleteButton;
+        [SerializeField] GameObject comparison;
+        [SerializeField] RectTransform line;
 
-        float fade = 1f;
+        float goal;
+        float speed;
 
-        public event Action SaveRequested;
-        public event Action ShareRequested;
-        public event Action EnlargeRequested;
-        public event Action DeleteRequested;
+        /// <summary>The photo, or null while it is on its way or none is on show.</summary>
+        public Texture Picture { get; private set; }
 
-        void Awake()
-        {
-            sides.SetSegments(Sides, 0);
-            saveButton.Clicked += () => SaveRequested?.Invoke();
-            shareButton.Clicked += () => ShareRequested?.Invoke();
-            enlargeButton.Clicked += () => EnlargeRequested?.Invoke();
-            deleteButton.Clicked += () => DeleteRequested?.Invoke();
-            deleteButton.Set(Icons.Delete, "Delete", false);
-            shareButton.gameObject.SetActive(ShareSheet.IsAvailable);
-            SetPictures(null, null);
-        }
+        /// <summary>The view it was made from, or null.</summary>
+        public Texture View { get; private set; }
+
+        /// <summary>How much of the picture shows the view, from the left.</summary>
+        public float Split { get; private set; }
+
+        public bool IsComparing { get; private set; }
 
         /// <summary>Opens the frame, empty until the pictures are there.</summary>
         public void Open()
         {
             SetVisible(true);
-            sides.Select(0);
-            fade = 1f;
+            Clear();
+        }
+
+        public void Clear()
+        {
+            (Split, goal, speed, IsComparing) = (0f, 0f, 0f, false);
             SetPictures(null, null);
         }
 
         public void SetPictures(Texture picture, Texture view)
         {
-            (photo.Picture, source.Picture) = (picture, view);
+            (Picture, View) = (picture, view);
             spinner.SetActive(picture == null);
-            sides.gameObject.SetActive(view != null);
-            var isReady = picture != null;
-            saveButton.Set(Icons.Download, "Save", false, isReady);
-            shareButton.Set(Icons.Share, "Share", false, isReady);
-            enlargeButton.Set(Icons.OpenInFull, "Enlarge", false, isReady);
+        }
+
+        public void ToggleComparison()
+        {
+            IsComparing = !IsComparing && View != null;
+            goal = IsComparing ? 0.5f : 0f;
+        }
+
+        public void OnBeginDrag(PointerEventData eventData) => speed = 0f;
+
+        public void OnDrag(PointerEventData eventData)
+        {
+            var area = (RectTransform)transform;
+            if (!IsComparing || !RectTransformUtility.ScreenPointToLocalPointInRectangle(area, eventData.position, eventData.pressEventCamera, out var point))
+                return;
+            Split = goal = Mathf.Clamp(Rect.PointToNormalized(area.rect, point).x, Edge, 1f - Edge);
         }
 
         protected override void Update()
         {
             base.Update();
-            fade = Mathf.MoveTowards(fade, sides.Selected == 0 ? 1f : 0f, Time.unscaledDeltaTime / FadeSeconds);
-            photo.color = Color.white.WithAlpha(Mathf.SmoothStep(0f, 1f, fade));
+            if (Split != goal)
+                Split = Motion.Spring(Split, goal, ref speed, Response, Mathf.Min(Time.unscaledDeltaTime, 1f / 30f));
+            if (Motion.IsSettled(Split, goal, speed, 0.0005f))
+                (Split, speed) = (goal, 0f);
+            comparison.SetActive(Split > 0f);
+            line.anchorMin = new Vector2(Split, 0f);
+            line.anchorMax = new Vector2(Split, 1f);
         }
     }
 }

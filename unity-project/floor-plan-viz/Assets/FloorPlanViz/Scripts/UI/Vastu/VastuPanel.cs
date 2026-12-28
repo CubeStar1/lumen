@@ -13,7 +13,6 @@ namespace FloorPlanViz.UI
         [SerializeField] VerdictRing ring;
         [SerializeField] TMP_Text scoreText;
         [SerializeField] TMP_Text headlineText;
-        [SerializeField] TMP_Text tallyText;
         [SerializeField] Button improveButton;
         [SerializeField] FindingGroup groupTemplate;
         [SerializeField] MomentumScroll scroll;
@@ -31,7 +30,6 @@ namespace FloorPlanViz.UI
             ring.Show(report);
             scoreText.text = $"{report.Count(VastuRating.Good)}/{report.Findings.Count}";
             headlineText.text = VastuStyle.Headline(report);
-            tallyText.text = VastuStyle.Tally(report);
             improveButton.gameObject.SetActive(report.Count(VastuRating.Poor) > 0);
 
             groups ??= new RowPool<FindingGroup>(groupTemplate);

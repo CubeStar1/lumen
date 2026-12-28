@@ -34,7 +34,14 @@ namespace FloorPlanViz.UI
             _ => new uint[] { 0xD9CFC2, 0x7A4B33, 0x24344A },
         }).Select(Theme.Hex).ToArray();
 
-        public static string Caption(Photo photo) => $"{Name(photo.Style)} · {Lights[(int)photo.Light]}";
+        /// <summary>Things to ask for that go with any style.</summary>
+        public static readonly string[] Ideas = { "More plants", "Warm lamps", "A big rug" };
+
+        /// <summary>How and when a photo was made, for the top of the panel.</summary>
+        public static IReadOnlyList<Fact> Facts(Photo photo) => new[]
+        {
+            new Fact("Style", Name(photo.Style)), new Fact("Light", Lights[(int)photo.Light]), new Fact("Made", Format.Day(photo.CreatedAt)),
+        };
 
         /// <summary>How far along a photo is likely to be after some seconds, and what to say about it.</summary>
         public static (float share, string text) Progress(float seconds, PhotoQuality quality)

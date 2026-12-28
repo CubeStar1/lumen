@@ -47,38 +47,26 @@ namespace FloorPlanViz.UI
             : report.Count(VastuRating.Poor) * 4 <= report.Findings.Count ? "Mostly in harmony"
             : "Room for improvement";
 
-        public static string Tally(VastuReport report)
+        /// <summary>The counts of each verdict, for the top of the panel.</summary>
+        /// <param name="report">What was found, or null while it isn't known.</param>
+        public static IReadOnlyList<Fact> Facts(VastuReport report)
         {
-            var parts = new List<string>();
-            void Add(VastuRating rating, string word)
-            {
-                if (report.Count(rating) is var count and > 0)
-                    parts.Add($"{count} {word}");
-            }
-            Add(VastuRating.Good, "favourable");
-            Add(VastuRating.Fair, "acceptable");
-            var fine = string.Join(", ", parts);
-            return report.Count(VastuRating.Poor) is var poor and > 0 ? $"{fine}{(fine.Length > 0 ? "\n" : "")}{poor} to look at" : fine;
+            Fact Of(VastuRating rating, string caption) => new(caption, report?.Count(rating).ToString(), dot: report == null ? null : Colour(rating));
+            return new[] { Of(VastuRating.Good, "Good"), Of(VastuRating.Fair, "Acceptable"), Of(VastuRating.Poor, "To look at") };
         }
 
-        /// <summary>Which way the home lies: "Main door faces north · 356°".</summary>
-        public static string Direction(VastuReport report)
-        {
-            var bearing = Bearing.Normal(report.Top.Value + (report.Entrance?.Facing ?? 0f));
-            var subject = report.Entrance == null ? "Top of the drawing" : "Main door";
-            return $"{subject} faces {Bearing.Name(bearing).ToLowerInvariant()} · {Mathf.RoundToInt(bearing) % 360}°";
-        }
+        /// <summary>A bearing as it reads on a bar: "<b>350°</b> North", with the name in a quieter ink.</summary>
+        public static string Reading(float bearing) =>
+            $"<b>{Mathf.RoundToInt(bearing) % 360}°</b> <color=#{ColorUtility.ToHtmlStringRGB(Theme.SecondaryLabel)}>{Bearing.Name(bearing)}</color>";
 
-        /// <summary>One line about a place: "South-west · better in the west".</summary>
+        /// <summary>Which way the main door faces, or the top of the drawing where there is none.</summary>
+        public static float Facing(VastuReport report) => Bearing.Normal(report.Top.Value + (report.Entrance?.Facing ?? 0f));
+
+        /// <summary>Where a place is, and where it would be better if that needs looking at: "South-west · better in the west".</summary>
         public static string Line(VastuFinding finding)
         {
             var place = finding.Room == null ? $"Opens {finding.ZoneName}" : Capital(finding.ZoneName);
-            return finding.Rating switch
-            {
-                VastuRating.Good => $"{place} · favourable",
-                VastuRating.Fair => $"{place} · acceptable",
-                _ => $"{place} · better {Better(finding)}",
-            };
+            return finding.Rating == VastuRating.Poor ? $"{place} · better {Better(finding)}" : place;
         }
 
         /// <summary>The verdict on one place, in a sentence.</summary>

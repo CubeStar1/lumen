@@ -107,15 +107,29 @@ namespace FloorPlanViz.Tests
             Assert.AreEqual("No direct sun all year", Headline(0f, 0f));
         }
 
-        [Test]
-        public void TheMomentIsToldByDayAndNight()
+        [TestCase(500f, SunTime.Later, "From 10:00 am")]
+        [TestCase(620f, SunTime.Now, "Until 11:00 am")]
+        [TestCase(700f, SunTime.Later, "From 2:00 pm")]
+        [TestCase(1000f, SunTime.Earlier, "10:00 am to 3:00 pm")]
+        public void RoomsAreListedByWhenTheyHaveTheSun(float minute, SunTime time, string line)
         {
-            var report = Read();
+            var room = Room(1f, 1f, new[] { "south" }, (600, 660), (840, 900));
 
-            Assert.AreEqual("1 room is in the sun", SunStyle.Now(report, report.At(600f)).headline);
-            Assert.AreEqual("The sun isn't up yet", SunStyle.Now(report, report.At(370f)).headline);
-            Assert.AreEqual("The sun has set", SunStyle.Now(report, report.At(1109f)).headline);
+            Assert.AreEqual(time, SunStyle.Time(room, minute));
+            Assert.AreEqual(line, SunStyle.Line(room, Read(), minute));
         }
+
+        [Test]
+        public void RoomsWithoutSunSayWhy()
+        {
+            Assert.AreEqual(SunTime.Never, SunStyle.Time(Room(0f, 0f, new string[0]), 700f));
+            Assert.AreEqual("No outside window", SunStyle.Line(Room(0f, 0f, new string[0]), Read(), 700f));
+        }
+
+        [TestCase(400f, "7 am")]
+        [TestCase(720f, "12 pm")]
+        [TestCase(1081f, "6 pm")]
+        public void HoursAreRounded(float minute, string expected) => Assert.AreEqual(expected, SunStyle.Hour(minute));
 
         [Test]
         public void SunlightGrowsStrongerAsTheSunClimbsAndIsGoneBelowTheHorizon()

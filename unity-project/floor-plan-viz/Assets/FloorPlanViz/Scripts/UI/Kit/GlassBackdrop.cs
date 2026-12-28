@@ -26,6 +26,7 @@ namespace FloorPlanViz.UI
         Texture source;
         RenderTexture softened;
         bool isStale;
+        bool isRedrawn;
         float[] brightness;
         int glanceWidth;
         float glanceAt;
@@ -45,6 +46,9 @@ namespace FloorPlanViz.UI
                 brightness = null;
             }
         }
+
+        /// <summary>Has the same picture looked at again, as it has been drawn anew.</summary>
+        public void Refresh() => isRedrawn = true;
 
         /// <summary>Whether the picture changes all the time, and has to be softened anew for every frame.</summary>
         public bool IsLive { private get; set; }
@@ -128,7 +132,7 @@ namespace FloorPlanViz.UI
                 Source = picture.color.a > 0.5f ? picture.Picture : null;
             if (source == null)
                 return;
-            if (isStale || IsLive)
+            if (isStale || isRedrawn || IsLive)
                 Soften();
             if (isWeighed && (IsLive || brightness == null))
                 Glance();
@@ -147,7 +151,7 @@ namespace FloorPlanViz.UI
             }
             Graphics.Blit(source, softened);
             softened.GenerateMips();
-            isStale = false;
+            isStale = isRedrawn = false;
         }
 
         void Release()

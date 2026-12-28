@@ -43,6 +43,9 @@ namespace FloorPlanViz.Model
 
         void Awake() => model = GetComponent<FloorPlanModel>();
 
+        /// <summary>Whether a room stands out, or one is still fading back.</summary>
+        public bool IsOn => shown != null || blend < 1f;
+
         /// <summary>Shows only this room of the level clearly, or all of the model again if there is none.</summary>
         public void Show(int level, RoomData room)
         {

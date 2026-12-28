@@ -12,10 +12,7 @@ namespace FloorPlanViz.UI
         const float DaySeconds = 16f;
         const float Widest = 620f;
         const float Side = 16f;
-        const float Height = 132f;
-        const float PhoneHeight = 104f;
-        const int June = 6;
-        const int December = 12;
+        const float Height = 60f;
         const int MorningStart = 9 * 60;
 
         static readonly string[] MonthNames =
@@ -24,14 +21,14 @@ namespace FloorPlanViz.UI
         [SerializeField] Button playButton;
         [SerializeField] TMP_Text playIcon;
         [SerializeField] TMP_Text timeText;
-        [SerializeField] SegmentedControl days;
-        [SerializeField] Button monthsButton;
+        [SerializeField] Button dayButton;
+        [SerializeField] TMP_Text dayText;
+
+        [Tooltip("What the button for the day does without on a phone.")]
+        [SerializeField] GameObject[] dayIcons;
         [SerializeField] DayTrack track;
         [SerializeField] RectTransform knob;
         [SerializeField] GlassPanel lens;
-        [SerializeField] GameObject ends;
-        [SerializeField] TMP_Text sunriseText;
-        [SerializeField] TMP_Text sunsetText;
 
         SunReport report;
         bool isPlaying;
@@ -40,45 +37,29 @@ namespace FloorPlanViz.UI
         /// <summary>The time has moved.</summary>
         public event Action Moved;
 
-        /// <summary>Another day is wanted: a typical one of this month, or today.</summary>
-        public event Action<int?> DayRequested;
-
-        public event Action MonthsRequested;
+        /// <summary>The days there are to pick from are wanted, beside this button.</summary>
+        public event Action<RectTransform> DaysRequested;
 
         public float Minute { get; private set; } = -1f;
 
         void Awake()
         {
             playButton.onClick.AddListener(() => Play(!isPlaying));
-            monthsButton.onClick.AddListener(() => MonthsRequested?.Invoke());
+            dayButton.onClick.AddListener(() => DaysRequested?.Invoke((RectTransform)dayButton.transform));
             track.Picked += minute =>
             {
                 Play(false);
                 Go(minute);
             };
-            days.Changed += segment => DayRequested?.Invoke(segment switch
-            {
-                0 => null,
-                1 when Other is { } other => other,
-                1 => June,
-                _ => December,
-            });
         }
-
-        /// <summary>The month on show, if it isn't one of those always at hand.</summary>
-        int? Other { get; set; }
 
         /// <param name="month">The month whose typical day it is, or null for today.</param>
         public void Show(SunReport shown, int? month)
         {
             var isFirst = report == null;
             report = shown;
-            Other = month is null or June or December ? null : month;
-            var names = Other is { } other ? new[] { "Today", MonthNames[other - 1][..3] } : new[] { "Today", "Jun", "Dec" };
-            days.SetSegments(names, month == null ? 0 : month == December ? 2 : 1);
+            dayText.text = month is { } typical ? MonthName(typical)[..3] : "Today";
             track.Show(shown);
-            sunriseText.text = $"Sunrise {SunStyle.Clock(shown.Sunrise)}";
-            sunsetText.text = $"Sunset {SunStyle.Clock(shown.Sunset)}";
             if (isFirst)
                 Minute = StartingTime(shown);
             Minute = Mathf.Clamp(Minute, shown.First, shown.Last);
@@ -141,7 +122,7 @@ namespace FloorPlanViz.UI
                 Play(false);
         }
 
-        /// <summary>As wide as the picture allows, and flatter on a phone, where the model needs the room.</summary>
+        /// <summary>As wide as the picture allows, with just words for the day on a phone.</summary>
         void Fit()
         {
             var width = ((RectTransform)transform.parent).rect.width;
@@ -149,8 +130,9 @@ namespace FloorPlanViz.UI
                 return;
             parentWidth = width;
             var isPhone = Format.IsPhoneWidth(width);
-            ends.SetActive(!isPhone);
-            ((RectTransform)transform).sizeDelta = new Vector2(Mathf.Min(Widest, width - 2f * Side), isPhone ? PhoneHeight : Height);
+            foreach (var icon in dayIcons)
+                icon.SetActive(!isPhone);
+            ((RectTransform)transform).sizeDelta = new Vector2(Mathf.Min(Widest, width - 2f * Side), Height);
         }
 
         void OnEnable()

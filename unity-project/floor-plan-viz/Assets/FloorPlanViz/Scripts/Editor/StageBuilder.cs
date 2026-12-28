@@ -33,6 +33,7 @@ namespace FloorPlanViz.Editor
             var camera = AddCamera(scenery.transform);
             SerializedWiring.Set(stage, "stageCamera", camera);
             SerializedWiring.Set(stage, "compass", AddCompass(scenery.transform, camera.transform));
+            SerializedWiring.Set(stage, "doorArrow", AddDoorArrow(scenery.transform));
             SerializedWiring.Set(stage, "sunPath", AddSunPath(scenery.transform, camera.transform));
             SerializedWiring.Set(stage, "surroundings", surroundings);
             SerializedWiring.Set(stage, "relief", AddRelief(scenery.transform));
@@ -74,6 +75,20 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(component, "viewer", viewer);
             ring.SetActive(false);
             return component;
+        }
+
+        static DoorArrow AddDoorArrow(Transform parent)
+        {
+            var arrow = new GameObject("DoorArrow", typeof(DoorArrow));
+            arrow.transform.SetParent(parent, false);
+            var renderer = arrow.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = MaterialFactory.Flat("Stage_Compass");
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            // Neither writes depth, and the ring would be drawn over it.
+            renderer.sortingOrder = 1;
+            SerializedWiring.Set(arrow.GetComponent<DoorArrow>(), "colour", UI.Theme.Accent);
+            arrow.SetActive(false);
+            return arrow.GetComponent<DoorArrow>();
         }
 
         static SunPath AddSunPath(Transform parent, Transform viewer)

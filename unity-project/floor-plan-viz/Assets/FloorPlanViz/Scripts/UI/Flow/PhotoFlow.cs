@@ -61,13 +61,13 @@ namespace FloorPlanViz.UI
 
         public void Close()
         {
+            View.SetPhotos(Array.Empty<Photo>());
+            View.Hide(cut: true);
+            View.ShowWork(null);
             open?.Cancel();
             open = null;
             document = null;
             isBusy = false;
-            View.ShowWork(null);
-            View.Hide(cut: true);
-            View.SetPhotos(Array.Empty<Photo>());
             cache.Clear();
         }
 
@@ -92,17 +92,17 @@ namespace FloorPlanViz.UI
             if (isBusy)
                 return;
             isBusy = true;
-            var (asked, token) = (document, open.Token);
+            var (asked, token, origin) = (document, open.Token, View.Current);
             var wanted = detail.DescribePhoto();
             View.ShowWork(Time.realtimeSinceStartup, wanted.Quality);
             await Quietly(async () =>
             {
-                var jpeg = await detail.CapturePhoto(Pixels, token);
+                var jpeg = origin == null ? await detail.CapturePhoto(Pixels, token) : await ViewOf(asked, origin, token);
                 if (!asked.IsSaved)
                     await assistant.SaveSample();
                 token.ThrowIfCancellationRequested();
                 if (asked.IsSaved)
-                    await Follow(asked, await api.TakePhotoAsync(asked.Id, wanted, jpeg, token), token);
+                    await Follow(asked, await api.TakePhotoAsync(asked.Id, wanted, jpeg, token), token, origin);
             });
             if (token.IsCancellationRequested)
                 return;
@@ -110,8 +110,12 @@ namespace FloorPlanViz.UI
             View.ShowWork(null);
         }
 
+        /// <summary>The view that a photo was made from, to make another of it.</summary>
+        async Awaitable<byte[]> ViewOf(PlanDocument asked, Photo photo, CancellationToken token) =>
+            await cache.GetAsync(asked.Id, photo.Id, true, token) is { } view ? view.EncodeToJPG(JpegQuality) : throw new PlanApiException("Couldn't load the photo.");
+
         /// <summary>Waits for a photo to be finished, then shows it, or tells of it if the user has moved on to something else.</summary>
-        async Awaitable Follow(PlanDocument asked, Photo photo, CancellationToken token)
+        async Awaitable Follow(PlanDocument asked, Photo photo, CancellationToken token, Photo origin = null)
         {
             isBusy = true;
             View.ShowWork(Time.realtimeSinceStartup, photo.Quality);
@@ -133,7 +137,7 @@ namespace FloorPlanViz.UI
             if (photo.State == PhotoState.Failed)
                 throw new PlanApiException(photo.Error ?? "The photo could not be made.");
             View.SetPhotos(await api.PhotosAsync(asked.Id, token));
-            if (View.IsChoosing)
+            if (View.IsChoosing || (origin != null && View.Current?.Id == origin.Id))
                 View.Open(photo);
             else
                 toast.Show("Your photo is ready", ToastKind.Success, "View", () => OpenIfHere(asked, photo));

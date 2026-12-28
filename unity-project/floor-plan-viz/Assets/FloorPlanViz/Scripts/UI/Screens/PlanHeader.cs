@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -14,19 +15,37 @@ namespace FloorPlanViz.UI
         Renders,
     }
 
-    /// <summary>The top of a plan's page: what is being looked at, the whole home or one place in it, and tabs for how.</summary>
+    /// <summary>
+    /// The top of the panel on a plan's page: the open tab's name with a few facts, or a place in the home with the way back to the tab. On a
+    /// phone, which has no room for it above the picture, the plan's own name takes the place of the tab's.
+    /// </summary>
     public sealed class PlanHeader : MonoBehaviour
     {
+        const float TitleTop = 15f;
+        const float FactsTop = 65f;
+
+        /// <summary>From the foot of a cover up to the title on it, and down to the facts under it.</summary>
+        const float TitleOverCover = 48f;
+        const float FactsUnderCover = 6f;
+
+        /// <summary>How much of a panel the title and the facts take up, and what they add to a cover.</summary>
+        public const float Height = 116f;
+        public const float UnderCover = FactsUnderCover + Height - FactsTop;
+
+        const float MoveResponse = 0.38f;
+
         static readonly string[] Tabs = { "Overview", "Sunlight", "Vastu", "Renders" };
         static readonly string[] TabIcons = { Icons.Home, Icons.Sun, Icons.Explore, Icons.Camera };
 
         [Header("The whole home")]
         [SerializeField] GameObject home;
-        [SerializeField] TMP_Text homeName;
-        [SerializeField] TMP_Text homeSize;
-        [SerializeField] Button moreButton;
-        [SerializeField] Button versionButton;
-        [SerializeField] TMP_Text versionText;
+        [SerializeField] RectTransform titleLine;
+        [SerializeField] Button titleButton;
+        [SerializeField] TMP_Text titleText;
+        [SerializeField] GameObject titleArrow;
+        [SerializeField] FactStrip homeFacts;
+        [SerializeField] Button coverButton;
+        [SerializeField] TMP_Text coverText;
 
         [Header("One place in it")]
         [SerializeField] GameObject place;
@@ -35,16 +54,29 @@ namespace FloorPlanViz.UI
         [SerializeField] Image badge;
         [SerializeField] TMP_Text badgeIcon;
         [SerializeField] TMP_Text placeName;
-        [SerializeField] TMP_Text placeDetail;
+        [SerializeField] FactStrip placeFacts;
         [SerializeField] GameObject steps;
         [SerializeField] Button previousButton;
         [SerializeField] Button nextButton;
 
         [SerializeField] SegmentedControl tabs;
 
+        PlanTab tab;
+        string planName;
+        bool hasMenu;
+        bool isSheet;
+        float cover;
+        float raised;
+        float speed;
+        float placed = -1f;
+
         public event Action<PlanTab> TabPicked;
-        public event Action<RectTransform> MoreRequested;
-        public event Action VersionsRequested;
+
+        /// <summary>What can be done with the plan is wanted, beside its name.</summary>
+        public event Action<RectTransform> MenuRequested;
+
+        /// <summary>The picture on the cover has been followed.</summary>
+        public event Action CoverFollowed;
 
         /// <summary>Back from a place to the whole home.</summary>
         public event Action BackRequested;
@@ -55,44 +87,87 @@ namespace FloorPlanViz.UI
         void Awake()
         {
             tabs.SetSegments(Tabs, 0, TabIcons);
-            tabs.Changed += tab => TabPicked?.Invoke((PlanTab)tab);
-            moreButton.onClick.AddListener(() => MoreRequested?.Invoke((RectTransform)moreButton.transform));
-            versionButton.onClick.AddListener(() => VersionsRequested?.Invoke());
+            tabs.Changed += picked => TabPicked?.Invoke((PlanTab)picked);
+            titleButton.onClick.AddListener(() => MenuRequested?.Invoke((RectTransform)titleArrow.transform));
+            coverButton.onClick.AddListener(() => CoverFollowed?.Invoke());
             backButton.onClick.AddListener(() => BackRequested?.Invoke());
             previousButton.onClick.AddListener(() => StepRequested?.Invoke(-1));
             nextButton.onClick.AddListener(() => StepRequested?.Invoke(1));
         }
 
-        public void SetName(string name) => homeName.text = backText.text = name;
-
-        /// <param name="version">The version of the plan on show, or null while it isn't kept anywhere.</param>
-        public void SetHome(string name, string size, int? version)
+        /// <param name="menu">Whether there is anything to be done with the plan yet.</param>
+        public void SetPlan(string name, bool menu)
         {
-            SetName(name);
-            homeSize.text = size;
-            moreButton.gameObject.SetActive(version != null);
-            versionButton.gameObject.SetActive(version != null);
-            versionText.text = $"Version {version}";
+            (planName, hasMenu) = (name, menu);
+            Title();
         }
 
-        public void MarkTab(PlanTab tab) => tabs.Select((int)tab);
+        /// <param name="sheet">Whether the panel is a phone's sheet.</param>
+        /// <param name="coverHeight">How tall the picture at the top of the first tab is.</param>
+        public void Arrange(bool sheet, float coverHeight)
+        {
+            (isSheet, cover) = (sheet, coverHeight);
+            placed = -1f;
+            Title();
+        }
 
-        public void ShowHome()
+        public void MarkTab(PlanTab open)
+        {
+            tab = open;
+            tabs.Select((int)open);
+            backText.text = Tabs[(int)open];
+            Title();
+        }
+
+        /// <summary>What the button on the cover leads on to.</summary>
+        public string CoverLink
+        {
+            set => coverText.text = value;
+        }
+
+        void Title()
+        {
+            titleText.text = isSheet ? planName : Tabs[(int)tab];
+            var opens = isSheet && hasMenu;
+            titleArrow.SetActive(opens);
+            titleButton.interactable = opens;
+        }
+
+        public void ShowHome(IReadOnlyList<Fact> facts)
         {
             home.SetActive(true);
             place.SetActive(false);
+            homeFacts.Show(facts);
         }
 
         /// <param name="canStep">Whether there are others to go on to.</param>
-        public void ShowPlace(string icon, Color colour, string name, string detail, bool canStep)
+        public void ShowPlace(PlaceLook look, IReadOnlyList<Fact> facts, bool canStep)
         {
             home.SetActive(false);
             place.SetActive(true);
-            badge.color = colour;
-            badgeIcon.text = icon;
-            placeName.text = name;
-            placeDetail.text = detail;
+            badge.color = look.Colour;
+            badgeIcon.text = look.Icon;
+            placeName.text = look.Name;
+            placeFacts.Show(facts);
             steps.SetActive(canStep);
+        }
+
+        /// <summary>Has the title glide between the foot of the cover and the top of the panel as tabs change.</summary>
+        void Update()
+        {
+            var goal = tab == PlanTab.Overview ? 1f : 0f;
+            coverButton.gameObject.SetActive(goal > 0f);
+            if (placed < 0f || !home.activeInHierarchy)
+                (raised, speed) = (goal, 0f);
+            else if (raised != goal)
+                raised = Motion.Spring(raised, goal, ref speed, MoveResponse, Mathf.Min(Time.unscaledDeltaTime, 1f / 30f));
+            if (Motion.IsSettled(raised, goal, speed, 0.001f))
+                (raised, speed) = (goal, 0f);
+            if (placed == raised)
+                return;
+            placed = raised;
+            titleLine.anchoredPosition = Vector2.down * Mathf.LerpUnclamped(TitleTop, cover - TitleOverCover, raised);
+            ((RectTransform)homeFacts.transform).anchoredPosition = Vector2.down * Mathf.LerpUnclamped(FactsTop, cover + FactsUnderCover, raised);
         }
     }
 }

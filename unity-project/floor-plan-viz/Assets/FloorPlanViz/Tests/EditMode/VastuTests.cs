@@ -1,3 +1,4 @@
+using System.Linq;
 using FloorPlanViz.Api;
 using FloorPlanViz.Data;
 using FloorPlanViz.Geometry;
@@ -41,11 +42,12 @@ namespace FloorPlanViz.Tests
         {
             var report = Read();
 
-            Assert.AreEqual("Main door faces north · 356°", VastuStyle.Direction(report));
-            Assert.AreEqual("1 favourable\n1 to look at", VastuStyle.Tally(report));
+            Assert.That(VastuStyle.Reading(VastuStyle.Facing(report)), Does.StartWith("<b>356°</b>").And.Contains("North"));
+            Assert.AreEqual(new[] { "1", "0", "1" }, VastuStyle.Facts(report).Select(f => f.Value));
+            Assert.That(VastuStyle.Facts(null).Select(f => f.Value), Is.All.Null);
             Assert.AreEqual("South-west · better in the west", VastuStyle.Line(report.Findings[0]));
             Assert.AreEqual("The bathroom is in the south-west, which Vastu advises against.", VastuStyle.Verdict(report.Findings[0]));
-            Assert.AreEqual("Opens north · favourable", VastuStyle.Line(report.Findings[1]));
+            Assert.AreEqual("Opens north", VastuStyle.Line(report.Findings[1]));
         }
 
         [TestCase(0f, "0° North")]
@@ -53,6 +55,12 @@ namespace FloorPlanViz.Tests
         [TestCase(-90f, "270° West")]
         [TestCase(157.4f, "157° South-east")]
         public void BearingsAreSpokenInWholeDegrees(float bearing, string expected) => Assert.AreEqual(expected, Bearing.Spoken(bearing));
+
+        [TestCase(0f, 0)]
+        [TestCase(358f, 0)]
+        [TestCase(-60f, 7)]
+        [TestCase(110f, 2)]
+        public void BearingsBelongToTheClosestDirection(float bearing, int sector) => Assert.AreEqual(sector, Bearing.SectorOf(bearing));
 
         [Test]
         public void NorthLiesToTheLeftOfAPlanWhoseTopIsEast()

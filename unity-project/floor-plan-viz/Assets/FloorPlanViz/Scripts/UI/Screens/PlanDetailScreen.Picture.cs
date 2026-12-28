@@ -30,7 +30,6 @@ namespace FloorPlanViz.UI
             modelMenu.IsAvailable = hasRoom && Selected == View.Model && !sun.IsShown && !photos.IsShown && !direction.IsOpen;
             doorPill.gameObject.SetActive(hasRoom && vastu != null && !direction.IsOpen && picked == null && !isAtDoor);
             ViewPicker.gameObject.SetActive(!photos.IsShown);
-            stageBar.gameObject.SetActive(photos.Current == null);
             levelPicker.gameObject.SetActive(IsBuilding && photos.Current == null);
             preview.IsCovered = photos.Current != null;
             zoom.ShowsStill = Selected == View.Model && photos.Current == null;
@@ -46,7 +45,7 @@ namespace FloorPlanViz.UI
         {
             DressModel();
             Focus();
-            if (Tab == PlanTab.Renders && !photos.IsShown)
+            if (Tab == PlanTab.Renders && !photos.IsOpen)
                 BeginPhoto();
         }
 
@@ -92,6 +91,8 @@ namespace FloorPlanViz.UI
                 return;
             var hasRing = vastu != null || direction.IsOpen;
             preview.ShowCompass(hasRing ? Compass?.top : null, Compass?.centre ?? Vector2.zero, Top((RectTransform)doorPill.transform));
+            var door = direction.IsOpen ? direction.Door : null;
+            preview.ShowDoor(door == null ? 0 : Mathf.Max(0, levels.FindIndex(l => l.Index == door.Level)), door);
         }
 
         void ShowWhole()

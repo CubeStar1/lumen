@@ -9,14 +9,18 @@ namespace FloorPlanViz.UI
         public readonly string Label;
         public readonly string Icon;
         public readonly bool Destructive;
+
+        /// <summary>A few quiet words at the end of its line, or null.</summary>
+        public readonly string Detail;
         public readonly Action Run;
 
-        public MenuAction(string label, string icon, Action run, bool destructive = false)
+        public MenuAction(string label, string icon, Action run, bool destructive = false, string detail = null)
         {
             Label = label;
             Icon = icon;
             Run = run;
             Destructive = destructive;
+            Detail = detail;
         }
     }
 

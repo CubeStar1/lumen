@@ -6,12 +6,12 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>A style to pick for a photo, with two of its colours.</summary>
+    /// <summary>A style to pick for a photo: a disc in two of its colours over its name, with a ring around the chosen one.</summary>
     public sealed class StyleTile : MonoBehaviour
     {
         [SerializeField] PhotoStyle style;
         [SerializeField] Button button;
-        [SerializeField] Image background;
+        [SerializeField] Hoop ring;
         [SerializeField] TMP_Text nameText;
 
         public event Action<PhotoStyle> Picked;
@@ -21,9 +21,8 @@ namespace FloorPlanViz.UI
         public void Mark(PhotoStyle chosen)
         {
             var isChosen = chosen == style;
-            background.color = isChosen ? Theme.Accent : Theme.Shade;
-            nameText.color = isChosen ? Color.white : Theme.Label;
-            nameText.fontWeight = isChosen ? FontWeight.SemiBold : FontWeight.Medium;
+            ring.enabled = isChosen;
+            nameText.fontWeight = isChosen ? FontWeight.SemiBold : FontWeight.Regular;
         }
     }
 }

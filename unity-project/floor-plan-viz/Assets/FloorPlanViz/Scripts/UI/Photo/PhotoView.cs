@@ -18,24 +18,26 @@ namespace FloorPlanViz.UI
         [SerializeField] Shutter shutter;
         [SerializeField] GameObject walkControls;
         [SerializeField] PhotoPanel panel;
-        [SerializeField] PhotoDetailPanel detailPanel;
         [SerializeField] PhotoFrame frame;
-        [SerializeField] PhotoStrip homeStrip;
         [SerializeField] PhotoStrip roomStrip;
 
         IReadOnlyList<Photo> photos = Array.Empty<Photo>();
+        List<Photo> ordered = new();
         string room;
         bool isTaking;
 
         /// <summary>Photos have been brought up, put away, or begun to be taken from somewhere else.</summary>
         public event Action Changed;
 
+        /// <summary>There are other photos than before.</summary>
+        public event Action Listed;
+
         /// <summary>The model is to be stood in; it is with <see cref="StandOn"/>.</summary>
         public event Action InsideRequested;
 
         public event Action RenderRequested;
 
-        /// <summary>All of the photos are wanted, or a new one.</summary>
+        /// <summary>The tab for photos is wanted.</summary>
         public event Action TabRequested;
 
         /// <summary>A photo's pictures are wanted; they are given back with <see cref="SetPictures"/>.</summary>
@@ -49,6 +51,9 @@ namespace FloorPlanViz.UI
         /// <summary>Whether a photo is being set up or looked at.</summary>
         public bool IsShown => isTaking || Current != null;
 
+        /// <summary>Whether the tab for photos has been set up.</summary>
+        public bool IsOpen => isTaking;
+
         /// <summary>Whether a view is being chosen, with nothing over the model.</summary>
         public bool IsChoosing => isTaking && Current == null;
 
@@ -57,13 +62,28 @@ namespace FloorPlanViz.UI
         /// <summary>The photo on show, or null.</summary>
         public Photo Current { get; private set; }
 
-        IEnumerable<PhotoStrip> Strips => new[] { homeStrip, roomStrip, panel.Strip };
+        /// <summary>What fills the picture while a photo is on show: the photo, the view it was made from, and how much that shows of it.</summary>
+        public (Texture photo, Texture view, float split) Picture => Current == null ? default : (frame.Picture, frame.View, frame.Split);
+
+        /// <summary>The finished photos of the plan, the latest first.</summary>
+        public IReadOnlyList<Photo> All => photos;
+
+        /// <summary>Whether there is only a phone's width for the bar under the picture.</summary>
+        public bool IsNarrow
+        {
+            set => shutter.Reel.IsNarrow = value;
+        }
+
+        IEnumerable<PhotoStrip> Strips => new[] { roomStrip, panel.Strip };
+
+        public Func<Photo, Awaitable<Texture2D>> LoadPicture { get; private set; }
 
         /// <summary>Fetches the picture of a photo for the lists of them.</summary>
         public Func<Photo, Awaitable<Texture2D>> Load
         {
             set
             {
+                LoadPicture = shutter.Reel.Load = value;
                 foreach (var strip in Strips)
                     strip.Load = value;
             }
@@ -84,31 +104,43 @@ namespace FloorPlanViz.UI
 
         void Awake()
         {
+            shutter.Prepare();
             shutter.ModeChanged += ShowMode;
-            shutter.RenderRequested += () => RenderRequested?.Invoke();
-            detailPanel.CloseRequested += Return;
-            detailPanel.AgainRequested += () => TabRequested?.Invoke();
+            shutter.RenderRequested += () =>
+            {
+                if (Current is { IsCurrent: false })
+                    Close();
+                else
+                    RenderRequested?.Invoke();
+            };
+            shutter.Reel.LivePicked += Close;
+            shutter.Reel.Picked += Open;
             foreach (var strip in Strips)
             {
                 strip.Picked += Open;
                 strip.LinkFollowed += () => TabRequested?.Invoke();
             }
-            frame.SaveRequested += () => SaveRequested?.Invoke(Current);
-            frame.ShareRequested += () => ShareRequested?.Invoke(Current);
-            frame.EnlargeRequested += () => EnlargeRequested?.Invoke(Current);
-            frame.DeleteRequested += () => DeleteRequested?.Invoke(Current);
+            panel.CompareRequested += () =>
+            {
+                frame.ToggleComparison();
+                ShowReady();
+            };
+            panel.SaveRequested += () => SaveRequested?.Invoke(Current);
+            panel.ShareRequested += () => ShareRequested?.Invoke(Current);
+            panel.EnlargeRequested += () => EnlargeRequested?.Invoke(Current);
+            panel.DeleteRequested += () => DeleteRequested?.Invoke(Current);
             ShowControls();
         }
 
-        /// <summary>Lets the user choose a view. One that was being chosen already is kept.</summary>
+        /// <summary>Lets the user choose a view. One that was being chosen already is kept, and so is a photo that is on show.</summary>
         /// <param name="isInside">Whether to start from inside the model.</param>
         public void Begin(bool isInside)
         {
-            PutAwayPhoto(cut: false);
             if (!isTaking)
             {
                 isTaking = true;
                 panel.Open();
+                panel.Show(Current);
                 shutter.SetInside(isInside);
                 if (isInside)
                     InsideRequested?.Invoke();
@@ -145,42 +177,77 @@ namespace FloorPlanViz.UI
         {
             photos = all.Where(p => p.State == PhotoState.Done).ToList();
             List();
-            if (Current != null && photos.All(p => p.Id != Current.Id))
-                Return();
+            if (Current != null)
+            {
+                if (photos.FirstOrDefault(p => p.Id == Current.Id) is { } same)
+                    Current = same;
+                else
+                    Close();
+            }
+            Listed?.Invoke();
         }
 
-        /// <summary>A room without photos of its own still has the home's to choose from.</summary>
+        /// <summary>The room's own photos come first, then the others.</summary>
         void List()
         {
             var own = room == null ? photos : photos.Where(p => p.Title == room).ToList();
-            homeStrip.Show(photos);
             roomStrip.Show(own);
-            panel.Strip.Show(own.Count > 0 ? own : photos);
+            ordered = own.Concat(photos.Except(own)).ToList();
+            panel.Strip.Show(ordered.Count > PhotoReel.Most ? ordered : Array.Empty<Photo>());
+            shutter.Reel.Show(ordered, Current);
         }
 
+        /// <summary>Shows a photo on the tab for them, which is opened for it.</summary>
         public void Open(Photo photo)
         {
             Current = photo;
+            if (!isTaking)
+                TabRequested?.Invoke();
+            Current = photo;
             frame.Open();
-            detailPanel.Show(photo);
+            panel.Show(photo);
+            ShowReady();
+            List();
             Tell();
             Opened?.Invoke(photo);
         }
 
+        /// <summary>Goes along the photos, round from the last to the first.</summary>
+        public void Step(int by)
+        {
+            var index = ordered.FindIndex(p => p.Id == Current.Id);
+            Open(ordered[(index + by + ordered.Count) % ordered.Count]);
+        }
+
         public void SetPictures(Photo photo, Texture picture, Texture view)
         {
-            if (Current == photo)
-                frame.SetPictures(picture, view);
+            if (Current?.Id != photo.Id)
+                return;
+            frame.SetPictures(picture, view);
+            ShowReady();
+        }
+
+        void ShowReady() => panel.SetReady(frame.Picture != null, frame.View != null, frame.IsComparing);
+
+        /// <summary>How the next photo is to look, before it is said of what.</summary>
+        PhotoRequest Wanted => new() { Style = panel.Style, Light = panel.Light, Quality = panel.Quality, Wishes = panel.Wishes };
+
+        /// <summary>Another photo of the same view as the one on show.</summary>
+        /// <param name="level">The level it was taken on, as the server numbers it, or null for the whole building.</param>
+        /// <param name="roomId">The room it was taken in, or null.</param>
+        public PhotoRequest DescribeAgain(int? level, string roomId)
+        {
+            var wanted = Wanted;
+            (wanted.View, wanted.Level, wanted.Room) = (Current.View, level, roomId);
+            return wanted;
         }
 
         /// <summary>What the model shows now, as the thing to make a photo of.</summary>
         /// <param name="level">The only level on show from outside, as the server numbers it, or null.</param>
         public PhotoRequest Describe(FloorPlanModel model, int? level)
         {
-            var wanted = new PhotoRequest
-            {
-                Style = panel.Style, Light = panel.Light, Quality = panel.Quality, Wishes = panel.Wishes, Level = level, Roofed = model.RoofVisible,
-            };
+            var wanted = Wanted;
+            (wanted.Level, wanted.Roofed) = (level, model.RoofVisible);
             if (!walk.IsActive)
                 return wanted;
             var (index, room) = walk.Whereabouts;
@@ -197,30 +264,22 @@ namespace FloorPlanViz.UI
             Tell();
         }
 
-        /// <summary>Puts away a photo that is being looked at.</summary>
+        /// <summary>From a photo back to the live view.</summary>
         public void Close()
         {
-            if (Current != null)
-                Return();
-        }
-
-        /// <summary>From a photo back to where it was opened: choosing a view, or the plan.</summary>
-        void Return()
-        {
-            if (!isTaking)
-            {
-                Hide(cut: false);
+            if (Current == null)
                 return;
-            }
             PutAwayPhoto(cut: false);
+            panel.Show(null);
             Tell();
         }
 
         void PutAwayPhoto(bool cut)
         {
             Current = null;
+            frame.Clear();
             SetVisible(frame, false, cut);
-            SetVisible(detailPanel, false, cut);
+            shutter.Reel.Show(ordered, null);
         }
 
         void Tell()
@@ -231,7 +290,7 @@ namespace FloorPlanViz.UI
 
         void ShowControls()
         {
-            shutter.gameObject.SetActive(IsChoosing);
+            shutter.Show(isTaking, Current);
             walkControls.SetActive(IsChoosing && IsInside);
         }
 

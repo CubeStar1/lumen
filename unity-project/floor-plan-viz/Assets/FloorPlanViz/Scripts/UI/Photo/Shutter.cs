@@ -6,13 +6,18 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>Under the picture while a view of the model is chosen: where to look from, and the button that has it rendered.</summary>
+    /// <summary>
+    /// Under the picture on the tab for photos: the live view and the photos made so far, and the button that has another made. Where the live
+    /// view is seen from is picked at the top of the picture.
+    /// </summary>
     public sealed class Shutter : MonoBehaviour
     {
         static readonly string[] Modes = { "From above", "Stand inside" };
 
         [SerializeField] SegmentedControl modePicker;
+        [SerializeField] PhotoReel reel;
         [SerializeField] Button renderButton;
+        [SerializeField] TMP_Text renderText;
         [SerializeField] GameObject progress;
         [SerializeField] RectTransform progressBar;
         [SerializeField] TMP_Text progressText;
@@ -23,13 +28,25 @@ namespace FloorPlanViz.UI
         public event Action ModeChanged;
         public event Action RenderRequested;
 
+        public PhotoReel Reel => reel;
+
         public bool IsInside => modePicker.Selected == 1;
 
-        void Awake()
+        /// <summary>Has to be called before anything else, as the bar is switched off until it is first needed.</summary>
+        public void Prepare()
         {
             modePicker.SetSegments(Modes, 0);
             modePicker.Changed += _ => ModeChanged?.Invoke();
             renderButton.onClick.AddListener(() => RenderRequested?.Invoke());
+        }
+
+        /// <param name="isShown">Whether the tab for photos is open.</param>
+        /// <param name="photo">The photo over the live view, or null.</param>
+        public void Show(bool isShown, Photo photo)
+        {
+            gameObject.SetActive(isShown);
+            modePicker.gameObject.SetActive(isShown && photo == null);
+            renderText.text = photo == null ? "Render" : photo.IsCurrent ? "Render again" : "New render";
         }
 
         /// <summary>Puts the switch in a position without telling anyone.</summary>

@@ -13,9 +13,10 @@ namespace FloorPlanViz.UI
 
         public event Action ChangeRequested;
 
-        public string Text
+        /// <summary>The bearing to show.</summary>
+        public float Bearing
         {
-            set => directionText.text = value;
+            set => directionText.text = VastuStyle.Reading(value);
         }
 
         void Awake() => changeButton.onClick.AddListener(() => ChangeRequested?.Invoke());

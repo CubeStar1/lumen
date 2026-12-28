@@ -22,8 +22,9 @@ namespace FloorPlanViz.Editor
         public static VastuPanel Panel(PanelFrames frames)
         {
             var (panel, content, scroll) = frames.Tab<VastuPanel>("Vastu");
-            var summary = Node("Summary", content);
-            Row(summary, Pad(CardInset, CardInset, 16, 2), 16f);
+            Spacer(content, 12f);
+            var summary = Card("Summary", content);
+            Row(summary, Pad(CardInset, CardInset, 13, 13), 16f);
             var score = Node("Score", summary);
             Size(score, width: ScoreSize, height: ScoreSize);
             var ring = Stretch(Node("Ring", score)).gameObject.AddComponent<VerdictRing>();
@@ -33,11 +34,10 @@ namespace FloorPlanViz.Editor
             Stretch(count.rectTransform);
             var copy = Node("Copy", summary);
             Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 1f, TextAnchor.MiddleLeft);
+            Column(copy, Pad(0), 8f, TextAnchor.MiddleLeft).childForceExpandWidth = false;
             var headline = Label("Headline", copy, "", TextStyle.Headline, Theme.Label, wrap: false);
-            var tally = Label("Tally", copy, "", TextStyle.Subhead, Theme.SecondaryLabel);
-            tally.fontSize = 14f;
-            var improve = Link("ImproveButton", copy, "Improve with Lumen", height: 26f);
+            var improve = TextButton("ImproveButton", copy, "Improve with Lumen", ButtonStyle.Secondary, Icons.AutoAwesome, SmallButton);
+            Size(improve, width: 194f, height: SmallButton);
 
             var groups = Node("Groups", content);
             Column(groups, Pad(0), 0f);
@@ -47,7 +47,6 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(panel, "ring", ring);
             SerializedWiring.Set(panel, "scoreText", count);
             SerializedWiring.Set(panel, "headlineText", headline);
-            SerializedWiring.Set(panel, "tallyText", tally);
             SerializedWiring.Set(panel, "improveButton", improve);
             SerializedWiring.Set(panel, "groupTemplate", group);
             SerializedWiring.Set(panel, "scroll", scroll);
@@ -67,15 +66,14 @@ namespace FloorPlanViz.Editor
 
         static FindingRow Finding(Transform parent)
         {
-            var (rect, button, badge, icon, name, separator) = ListItem("FindingRow", parent);
-            var zone = Ending("Zone", rect);
-            var mark = Icon("Mark", rect, Icons.CheckCircle, 20f, Theme.Green);
+            var (rect, button, badge, icon, name, detail, separator) = TallItem("FindingRow", parent);
+            var mark = Icon("Mark", rect, Icons.CheckCircle, 22f, Theme.Green);
             var row = rect.gameObject.AddComponent<FindingRow>();
             SerializedWiring.Set(row, "button", button);
             SerializedWiring.Set(row, "badge", badge);
             SerializedWiring.Set(row, "iconText", icon);
             SerializedWiring.Set(row, "nameText", name);
-            SerializedWiring.Set(row, "zoneText", zone);
+            SerializedWiring.Set(row, "detailText", detail);
             SerializedWiring.Set(row, "markText", mark);
             SerializedWiring.Set(row, "separator", separator);
             return row;
@@ -83,7 +81,7 @@ namespace FloorPlanViz.Editor
 
         public static FindingPanel FindingDetail(PanelFrames frames)
         {
-            var (panel, content, scroll) = frames.Tab<FindingPanel>("Finding");
+            var (panel, content, scroll) = frames.Tab<FindingPanel>("Finding", HeaderBuilder.PlaceHeight);
             var said = Copy("Said", content, 14, 12);
             var line = Node("Verdict", said);
             Row(line, Pad(0), 9f, TextAnchor.UpperLeft);
@@ -135,13 +133,50 @@ namespace FloorPlanViz.Editor
             return places;
         }
 
+        /// <summary>A bar at the foot of the picture with a bearing on it, and a button for what to do about that.</summary>
+        static (RectTransform bar, TMP_Text bearing, Button button) BearingBar(string name, Transform area, string action, string words, float width)
+        {
+            var bar = FootBar(name, area, Pad(24, FootInset, 0, 0), 18f);
+            var bearing = Label("Bearing", bar, "", TextStyle.Headline, Theme.Label, wrap: false);
+            bearing.fontWeight = FontWeight.Regular;
+            Size(bearing, width: 140f);
+            return (bar, bearing, FootButton(action, bar, words, width));
+        }
+
+        /// <summary>The handle on the ring of the compass and the name of the main door. Where they go is up to the camera.</summary>
+        static (RectTransform handle, RectTransform door) Marks(Transform area)
+        {
+            var handle = Place(Node("RingHandle", area), Middle, Middle, Middle, Vector2.zero, Vector2.one * FloatingControl);
+            OwnCanvas(handle);
+            Glass(handle, GlassLook.Control, Corner.Round);
+            var arrows = Icon("Icon", handle, Icons.UnfoldMore, 26f, Theme.Accent);
+            Stretch(arrows.rectTransform);
+            arrows.rectTransform.localEulerAngles = Vector3.forward * 90f;
+            var hint = Tag("Hint", handle, "Turn the ring to fine-tune", new Vector2(0f, FloatingControl / 2f + 8f), 0f);
+
+            var door = Place(Node("DoorTag", area), Middle, Middle, Middle, Vector2.zero, Vector2.zero);
+            OwnCanvas(door);
+            Tag("Name", door, "Main door", new Vector2(0f, -14f), 1f);
+            foreach (var mark in new[] { handle, door })
+                mark.gameObject.SetActive(false);
+            return (handle, door);
+        }
+
+        static RectTransform Tag(string name, Transform parent, string words, Vector2 offset, float pivot)
+        {
+            var tag = Place(Node(name, parent), Middle, Middle, new Vector2(0.5f, pivot), offset, new Vector2(0f, 30f));
+            Glass(tag, GlassLook.Tag, Corner.Round);
+            Row(tag, Pad(13, 13, 0, 0), 0f, TextAnchor.MiddleCenter);
+            FitContent(tag, horizontal: true, vertical: false);
+            var label = Label("Text", tag, words, TextStyle.Footnote, Theme.Label, wrap: false);
+            label.fontWeight = FontWeight.Medium;
+            return tag;
+        }
+
         /// <summary>Which way the home is taken to lie, at the foot of the picture.</summary>
         public static DoorPill Pill(Transform area)
         {
-            var bar = FootBar("DoorPill", area, 48f, Pad(16, 18, 0, 0), 9f);
-            Icon("Icon", bar, Icons.Explore, 20f, Theme.SecondaryLabel);
-            var text = Label("Text", bar, "", TextStyle.Subhead, Theme.Label, wrap: false);
-            var change = Link("ChangeButton", bar, "Change", height: 44f);
+            var (bar, text, change) = BearingBar("DoorPill", area, "ChangeButton", "Change", 100f);
             InkFollows(bar.GetComponent<GlassPanel>());
             var pill = bar.gameObject.AddComponent<DoorPill>();
             SerializedWiring.Set(pill, "directionText", text);
@@ -156,11 +191,7 @@ namespace FloorPlanViz.Editor
             var pad = Stretch(Node("TurnPad", area), 0f, 0f, 0f, NavHeight);
             HitArea(pad);
             pad.gameObject.AddComponent<TurnPad>();
-            var bar = FootBar("DirectionBar", area, 60f, Pad(24, 8, 0, 0), 18f);
-            var bearing = Label("Bearing", bar, "", TextStyle.Headline, Theme.Label, wrap: false);
-            bearing.fontWeight = FontWeight.Regular;
-            Size(bearing, width: 140f);
-            FootButton("SetButton", bar, "Set direction", 128f);
+            var (bar, _, _) = BearingBar("DirectionBar", area, "SetButton", "Set direction", 128f);
             InkFollows(bar.GetComponent<GlassPanel>());
             return bar.gameObject;
         }
@@ -169,20 +200,23 @@ namespace FloorPlanViz.Editor
         public static DirectionView Question(PanelFrames frames, PlanDetailScreen screen, GameObject bar)
         {
             var (panel, content, _) = frames.Tab<DirectionPanel>("Direction");
-            var copy = Copy("Copy", content, 18, 14);
+            var copy = Copy("Copy", content, 18, 16);
             var title = Serif("Title", copy, 27f, Theme.Brand, TextAlignmentOptions.Left);
-            Spacer(copy, 10f);
-            Label("Hint", copy, "Turn the ring around the model until it matches.", TextStyle.Subhead, Theme.Label);
             Spacer(copy, 8f);
-            Label("Once", copy, "You only do this once. Sunlight and Vastu both use it.", TextStyle.Subhead, Theme.SecondaryLabel);
+            var reason = Label("Reason", copy, "", TextStyle.Subhead, Theme.SecondaryLabel);
+            var ways = Ways(content);
+            Spacer(content, 14f);
             var choices = ListCard("Choices", content);
-            var door = Choice(choices, "DoorButton", Icons.DoorFront, "");
-            var compass = Choice(choices, "CompassButton", Icons.Explore, "Use this device’s compass");
-            var cancel = Choice(choices, "CancelButton", Icons.Close, "Leave it as it was");
+            var (door, doorName) = Choice(choices, "DoorButton", Icons.DoorFront, Theme.Fill, "Main door");
+            var (compass, _) = Choice(choices, "CompassButton", Icons.Explore, Theme.Hex(0xD9CCF0), "Use this device’s compass");
+            var (cancel, _) = Choice(choices, "CancelButton", Icons.Close, Theme.Fill, "Leave it as it was");
+            Label("Once", Copy("OnceCopy", content, 12), "You only do this once. Sunlight and Vastu both use it.", TextStyle.Footnote, Theme.SecondaryLabel);
 
             SerializedWiring.Set(panel, "titleText", title);
+            SerializedWiring.Set(panel, "reasonText", reason);
+            SerializedWiring.Set(panel, "ways", ways);
             SerializedWiring.Set(panel, "doorButton", door);
-            SerializedWiring.Set(panel, "doorText", door.transform.Find("Label").GetComponent<TMP_Text>());
+            SerializedWiring.Set(panel, "doorText", doorName);
             SerializedWiring.Set(panel, "compassButton", compass);
             SerializedWiring.Set(panel, "cancelButton", cancel);
 
@@ -190,18 +224,52 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(view, "panel", panel);
             SerializedWiring.Set(view, "pad", bar.transform.parent.GetComponentInChildren<TurnPad>(true));
             SerializedWiring.Set(view, "bar", bar);
+            var (handle, doorTag) = Marks(bar.transform.parent);
+            SerializedWiring.Set(view, "handle", handle);
+            SerializedWiring.Set(view, "doorTag", doorTag);
             SerializedWiring.Set(view, "bearingText", bar.transform.Find("Bearing").GetComponent<TMP_Text>());
             SerializedWiring.Set(view, "setButton", bar.transform.Find("SetButton").GetComponent<Button>());
             return view;
         }
 
-        static Button Choice(Transform parent, string name, string glyph, string words)
+        /// <summary>The eight directions, laid out as on a compass around the home. They are returned clockwise from north.</summary>
+        static Button[] Ways(Transform parent)
         {
-            var link = Link(name, parent, words, TextStyle.Body, 48f);
-            link.GetComponent<HorizontalLayoutGroup>().spacing = 11f;
-            Icon("Icon", link.transform, glyph, 21f, Theme.Accent).transform.SetAsFirstSibling();
-            BottomSeparator((RectTransform)link.transform, 0f);
-            return link;
+            const float gap = 8f;
+            var grid = Node("Ways", parent);
+            Column(grid, Pad(0), gap);
+            var ways = new Button[Bearing.Sectors];
+            foreach (var sectors in new[] { new[] { 7, 0, 1 }, new[] { 6, -1, 2 }, new[] { 5, 4, 3 } })
+            {
+                var row = Node("Row", grid);
+                Row(row, Pad(0), gap, TextAnchor.MiddleCenter);
+                foreach (var sector in sectors)
+                {
+                    var cell = Node(sector < 0 ? "Home" : Bearing.Letter(sector), row);
+                    Size(cell, width: 0f, height: FloatingControl, flexibleWidth: 1f);
+                    if (sector < 0)
+                    {
+                        Stretch(Icon("Icon", cell, Icons.Home, 24f, Theme.SecondaryLabel).rectTransform);
+                        continue;
+                    }
+                    ways[sector] = Pressable(cell, Fill(cell, Theme.Card, Corner.Round), 0.85f);
+                    cell.gameObject.AddComponent<PressFeedback>();
+                    var name = Label("Name", cell, Bearing.Name(sector * Bearing.Sector), TextStyle.Subhead, Theme.Label, TextAlignmentOptions.Center, wrap: false);
+                    (name.fontSize, name.fontWeight) = (14f, FontWeight.Medium);
+                    Stretch(name.rectTransform, 2f, 0f, 2f, 0f);
+                }
+            }
+            return ways;
+        }
+
+        /// <summary>A line to tap, with room for the present choice at its end.</summary>
+        static (Button button, TMP_Text value) Choice(Transform parent, string name, string glyph, Color colour, string words)
+        {
+            var (rect, button, badge, icon, label, _) = ListItem(name, parent);
+            (badge.color, icon.text, label.text) = (colour, glyph, words);
+            var value = Ending("Value", rect);
+            value.color = Theme.Accent;
+            return (button, value);
         }
 
         /// <summary>The compass around a floor plan, which it is a child of to fade with it.</summary>

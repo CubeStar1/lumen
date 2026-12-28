@@ -9,6 +9,15 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
+    /// <summary>When a room has the sun, in the order rooms are listed in.</summary>
+    public enum SunTime
+    {
+        Now,
+        Later,
+        Earlier,
+        Never,
+    }
+
     /// <summary>How sunlight looks and reads.</summary>
     public static class SunStyle
     {
@@ -73,14 +82,34 @@ namespace FloorPlanViz.UI
             return room.Spans.Count != 1 || from < 0 ? words.Replace("Sun on and off, ", "") : char.ToUpperInvariant(words[from + 2]) + words[(from + 3)..];
         }
 
-        /// <summary>The home at one moment, and where the sun is.</summary>
-        public static (string headline, string detail) Now(SunReport report, SunPoint now)
+        /// <summary>When a room has the sun, seen from a time of the day.</summary>
+        public static SunTime Time(RoomSun room, float minute) =>
+            room.IsSunlit(minute) ? SunTime.Now
+            : room.Spans.Any(s => s.Start > minute) ? SunTime.Later
+            : room.Spans.Count > 0 ? SunTime.Earlier : SunTime.Never;
+
+        public static string Title(SunTime time) => time switch
         {
-            if (now.Altitude <= 0f)
-                return now.Minute < Noon ? ("The sun isn't up yet", $"It rises at {Clock(report.Sunrise)}.") : ("The sun has set", $"It went down at {Clock(report.Sunset)}.");
-            var count = report.Rooms.Count(r => r.IsSunlit(now.Minute));
-            var rooms = count == 0 ? "No room is in the sun" : count == 1 ? "1 room is in the sun" : $"{count} rooms are in the sun";
-            return (rooms, $"Sun in the {Bearing.Name(now.Azimuth).ToLowerInvariant()}, {Mathf.RoundToInt(now.Altitude)}° up.");
+            SunTime.Now => "In the sun now",
+            SunTime.Later => "Later today",
+            SunTime.Earlier => "Earlier today",
+            _ => "No direct sun",
+        };
+
+        /// <summary>The hours of a room that matter at a time of the day: "Until 5:50 pm".</summary>
+        public static string Line(RoomSun room, SunReport report, float minute) => Time(room, minute) switch
+        {
+            SunTime.Now => $"Until {Clock(room.Spans.First(s => minute >= s.Start && minute <= s.End).End)}",
+            SunTime.Later => $"From {Clock(room.Spans.First(s => s.Start > minute).Start)}",
+            SunTime.Earlier => $"{Clock(room.Spans[0].Start)} to {Clock(room.Spans[^1].End)}",
+            _ => When(room, report),
+        };
+
+        /// <summary>A time to the nearest hour: "7 am".</summary>
+        public static string Hour(float minute)
+        {
+            var hour = Mathf.RoundToInt(minute / 60f);
+            return $"{(hour + 11) % 12 + 1} {(hour < 12 ? "am" : "pm")}";
         }
 
         /// <summary>A room's year in a few words.</summary>

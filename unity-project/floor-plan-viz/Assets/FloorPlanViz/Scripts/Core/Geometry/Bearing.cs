@@ -13,7 +13,10 @@ namespace FloorPlanViz.Geometry
 
         public static string Letter(int sector) => Letters[sector];
 
-        public static string Name(float bearing) => Names[Mathf.RoundToInt(Normal(bearing) / Sector) % Sectors];
+        /// <summary>The closest of the eight directions, counted clockwise from north.</summary>
+        public static int SectorOf(float bearing) => Mathf.RoundToInt(Normal(bearing) / Sector) % Sectors;
+
+        public static string Name(float bearing) => Names[SectorOf(bearing)];
 
         /// <summary>In whole degrees with its name: "356° North".</summary>
         public static string Spoken(float bearing) => $"{Mathf.RoundToInt(Normal(bearing)) % 360}° {Name(bearing)}";

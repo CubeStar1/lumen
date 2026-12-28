@@ -13,12 +13,15 @@ namespace FloorPlanViz.UI
         const string Following = "Following the sun";
         const string CityKey = "FloorPlanViz.City";
         const int TypicalDay = 21;
+        const int June = 6;
+        const int December = 12;
 
         readonly PlanApiClient api;
         readonly RequestRunner requests;
         readonly PlanDetailScreen detail;
         readonly DirectionFlow direction;
         readonly AssistantFlow assistant;
+        readonly PopoverMenu menu;
         readonly Toast toast;
 
         PlanDocument document;
@@ -26,12 +29,14 @@ namespace FloorPlanViz.UI
         List<City> cities;
         int? month;
 
-        public SunFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, DirectionFlow direction, AssistantFlow assistant, Toast toast)
+        public SunFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, DirectionFlow direction, AssistantFlow assistant, PopoverMenu menu, Toast toast)
         {
-            (this.api, this.requests, this.detail, this.direction, this.assistant, this.toast) = (api, requests, detail, direction, assistant, toast);
+            (this.api, this.requests, this.detail, this.direction, this.assistant) = (api, requests, detail, direction, assistant);
+            (this.menu, this.toast) = (menu, toast);
             detail.SunlightRequested += Begin;
             detail.Sun.DayRequested += GoTo;
-            detail.Sun.CityRequested += AskCity;
+            detail.Sun.DaysRequested += OfferDays;
+            detail.CityRequested += AskCity;
             detail.Sun.DirectionRequested += AskDirection;
             assistant.PlanChanged += Renew;
         }
@@ -86,6 +91,12 @@ namespace FloorPlanViz.UI
             var asked = document;
             await requests.Run(Following, token => api.VastuAsync(asked.Id, token), known => direction.Ask(asked, known, _ => Refresh()));
         }
+
+        void OfferDays(RectTransform button) => menu.Show(button,
+            new MenuAction("Today", Icons.Sun, () => GoTo(null)),
+            new MenuAction("June", Icons.Calendar, () => GoTo(June)),
+            new MenuAction("December", Icons.Calendar, () => GoTo(December)),
+            new MenuAction("Another month", Icons.MoreHoriz, detail.Sun.PickMonth));
 
         void GoTo(int? wanted)
         {

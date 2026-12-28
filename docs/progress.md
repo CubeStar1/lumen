@@ -3,6 +3,19 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V23: One layout for every tab (2026-12-28)
+
+- **The plan's name** is in the pill with the back button, and tapping it opens its menu (versions, rename, undo, delete). A phone has it at the top of
+  the sheet. The panel's title is the open tab, over a `FactStrip` of three facts. There is no "more" button.
+- **Overview** has a `CoverPicture` behind its title: the latest render, or until there is one a warm portrait of the model (`PlanStage.Portray`).
+- **One bar.** Everything at the foot of the picture is a `FootBar`: 60 tall, round ends, 34 above the edge.
+- **Sunlight** lists rooms by now, later and earlier (`SunStyle.Time`), and picks its day from a menu. **Vastu** says where a place would be better.
+- **Direction.** Eight buttons turn the ring, a handle shows that it turns, and `DoorArrow` marks the main door.
+- **Renders** is one page. A photo fills the screen (`PhotoPrint` runs it on, mirrored and soft, behind the panel) under the same choices as before it.
+  "Render again" sends the view that photo was made from. Compare pulls a line between the two. Quality never changes by itself, as it sets the price.
+
+Checked: 239 EditMode tests, and every tab at iPad and iPhone size with a stand-in server. **Not yet tried:** a device, real touches, a real render.
+
 ## V22: A surface that terraforms, and a studio for the Editor (2026-12-28)
 
 - **Finding a surface.** `SurfaceScan` and `Terraform.shader` replace the dots, outline and target. Hexagonal columns rise where a surface is known, roll

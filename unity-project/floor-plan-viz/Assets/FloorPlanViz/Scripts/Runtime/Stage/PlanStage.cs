@@ -77,6 +77,7 @@ namespace FloorPlanViz.Stage
         [SerializeField] ParticleSystem dust;
         [SerializeField] Volume glow;
         [SerializeField] CompassRing compass;
+        [SerializeField] DoorArrow doorArrow;
         [SerializeField] SunPath sunPath;
         [SerializeField] Surroundings surroundings;
 
@@ -393,6 +394,30 @@ namespace FloorPlanViz.Stage
             MoveSun(before);
         }
 
+        /// <summary>
+        /// Draws the model that is up as in a portrait, in warm sunlight. The stage is as it was by the end of the frame. False if it is in use in
+        /// a way that can't be put back.
+        /// </summary>
+        public bool Portray(RenderTexture film)
+        {
+            if (!CanDepict || model.Effects.IsRevealing || sunlight != null || compass.IsShown || model.Focus.IsOn)
+                return false;
+            var camera = stageCamera.View;
+            var (screen, before) = (camera.targetTexture, sky);
+            var (labels, upTo) = (model.LabelsVisible, model.VisibleUpTo);
+            (model.LabelsVisible, model.VisibleUpTo) = (false, model.Levels.Count - 1);
+            camera.targetTexture = film;
+            var (height, zoom) = LightPortrait();
+            stageCamera.Glance(Vector3.up * height, zoom * StageCamera.SubjectRadius, PreviewYaw, PortraitPitch);
+            RenderPipeline.SubmitRenderRequest(camera, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
+            camera.targetTexture = screen;
+            model.IsLidded = false;
+            (model.LabelsVisible, model.VisibleUpTo) = (labels, upTo);
+            surroundings.ShowStudio();
+            SetSky(before);
+            return true;
+        }
+
         /// <summary>Lays a compass around the model, whose plan's top has this bearing.</summary>
         /// <param name="coveredShare">How much of the view, from the bottom, has something in front of it.</param>
         public void ShowCompass(float top, Vector2 centre, float coveredShare)
@@ -404,8 +429,23 @@ namespace FloorPlanViz.Stage
                 ResetView();
         }
 
+        /// <summary>Has an arrow lead out of the door that a compass is read by, or takes it away when there is none.</summary>
+        /// <param name="level">The place of the door's level in the building.</param>
+        public void ShowDoor(int level, VastuEntrance door)
+        {
+            if (door == null)
+                doorArrow.Hide();
+            else
+                doorArrow.Show(model, level, door.Position.ToVector2(), door.Facing);
+        }
+
+        /// <summary>The front of the compass and the foot of the door's arrow, as shares of the live picture's size from the bottom left; null for what isn't up.</summary>
+        public (Vector2? ring, Vector2? door) Marks =>
+            (compass.IsShown ? Viewer.WorldToViewportPoint(compass.Front) : null, doorArrow.IsShown ? Viewer.WorldToViewportPoint(doorArrow.Foot) : null);
+
         public void HideCompass()
         {
+            doorArrow.Hide();
             if (!compass.IsShown)
                 return;
             compass.Hide();
@@ -600,13 +640,20 @@ namespace FloorPlanViz.Stage
         /// <summary>Moves in on the model and lights it by a low, warm sun.</summary>
         void PoseForPortrait()
         {
-            var sunFrom = (PreviewYaw + 180f - PortraitSunSide) * Mathf.Deg2Rad;
             dust.Clear();
+            var (height, zoom) = LightPortrait();
+            stageCamera.Frame(PreviewYaw, PortraitPitch, zoom, cut: true, height);
+        }
+
+        /// <summary>Puts a low, warm sun behind the viewer. Returns how high to look and from how far.</summary>
+        (float height, float zoom) LightPortrait()
+        {
+            var sunFrom = (PreviewYaw + 180f - PortraitSunSide) * Mathf.Deg2Rad;
             model.IsLidded = true;
             surroundings.ShowDaylight(model.transform, new Vector2(Mathf.Sin(sunFrom), Mathf.Cos(sunFrom)), PortraitSunAltitude);
             SetPaper(PortraitSky);
             var top = Mathf.Max(0f, model.HeightsOf(model.Levels.Count - 1).x) * model.transform.localScale.x;
-            stageCamera.Frame(PreviewYaw, PortraitPitch, PortraitZoom + top * PortraitZoomPerHeight, cut: true, top * TallShare);
+            return (top * TallShare, PortraitZoom + top * PortraitZoomPerHeight);
         }
 
         /// <summary>Clears the stage: nothing is drawn and the model is gone.</summary>
@@ -694,6 +741,7 @@ namespace FloorPlanViz.Stage
             isFresh = false;
             ComeOut();
             compass.Hide();
+            doorArrow.Hide();
             PutOutSun();
             if (model == null)
                 return;

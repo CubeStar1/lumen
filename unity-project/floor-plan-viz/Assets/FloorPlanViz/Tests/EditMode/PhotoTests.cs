@@ -18,7 +18,7 @@ namespace FloorPlanViz.Tests
 
             Assert.AreEqual((PhotoVantage.Inside, PhotoStyle.AsDesigned, PhotoState.Done), (photo.View, photo.Style, photo.State));
             Assert.IsFalse(photo.IsCurrent);
-            Assert.AreEqual("As designed · Evening", PhotoLook.Caption(photo));
+            Assert.AreEqual(new[] { "As designed", "Evening" }, PhotoLook.Facts(photo).Take(2).Select(f => f.Value));
         }
 
         [Test]
@@ -31,6 +31,24 @@ namespace FloorPlanViz.Tests
             StringAssert.Contains(@"""level"":1", json);
             StringAssert.Contains(@"""quality"":""best""", json);
             StringAssert.Contains(@"""wishes"":""Marble""", json);
+        }
+
+        [Test]
+        public void TheOpenPhotoIsAlwaysAmongThoseThereIsRoomFor()
+        {
+            var photos = "abcdef".Select(id => new Photo { Id = id.ToString() }).ToList();
+            string Chosen(Photo open) => string.Concat(PhotoReel.Choose(photos, open, 4).Select(p => p.Id));
+
+            Assert.AreEqual("abcd", Chosen(null));
+            Assert.AreEqual("abcd", Chosen(photos[1]));
+            Assert.AreEqual("abcf", Chosen(photos[5]));
+        }
+
+        [Test]
+        public void CoversKeepThePartAskedForOfATallPicture()
+        {
+            Assert.AreEqual(new UnityEngine.Rect(0f, 0.5f, 1f, 0.5f), CoverPicture.Crop(2f, 1f, 1f));
+            Assert.AreEqual(new UnityEngine.Rect(0.25f, 0f, 0.5f, 1f), CoverPicture.Crop(1f, 2f, 1f));
         }
 
         [Test]

@@ -31,7 +31,7 @@ namespace FloorPlanViz.UI
         const float WideScreen = 900f;
         const float PanelShare = 0.32f;
         const float MinPanel = 340f;
-        const float MaxPanel = 400f;
+        public const float MaxPanel = 400f;
         const float StackedStage = 0.54f;
         const float SheetStage = 0.485f;
         const float ChatStage = 0.37f;

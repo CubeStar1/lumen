@@ -13,7 +13,7 @@ namespace FloorPlanViz.UI
         [SerializeField] Image badge;
         [SerializeField] TMP_Text iconText;
         [SerializeField] TMP_Text nameText;
-        [SerializeField] TMP_Text zoneText;
+        [SerializeField] TMP_Text detailText;
         [SerializeField] TMP_Text markText;
         [SerializeField] GameObject separator;
 
@@ -22,7 +22,7 @@ namespace FloorPlanViz.UI
             badge.color = look.Colour;
             iconText.text = look.Icon;
             nameText.text = look.Name;
-            zoneText.text = VastuStyle.Capital(finding.ZoneName);
+            detailText.text = VastuStyle.Line(finding);
             markText.text = VastuStyle.Icon(finding.Rating);
             markText.color = VastuStyle.Colour(finding.Rating);
             separator.SetActive(!last);

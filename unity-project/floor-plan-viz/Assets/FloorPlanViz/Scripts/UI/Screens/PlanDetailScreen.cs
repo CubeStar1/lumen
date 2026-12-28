@@ -94,7 +94,9 @@ namespace FloorPlanViz.UI
         float? picturesAt;
 
         public event Action BackRequested;
-        public event Action<RectTransform> MoreRequested;
+
+        /// <summary>What can be done with the plan is wanted, beside this control.</summary>
+        public event Action<RectTransform> MenuRequested;
         public event Action ArRequested;
 
         /// <summary>Asks for furniture in the empty rooms of the level with this index, or of every level.</summary>
@@ -194,6 +196,7 @@ namespace FloorPlanViz.UI
         {
             stageBar.BackRequested += () => BackRequested?.Invoke();
             stageBar.ArRequested += () => ArRequested?.Invoke();
+            stageBar.MenuRequested += control => MenuRequested?.Invoke(control);
             ViewPicker.Changed += _ => ShowView();
             levelPicker.Changed += segment => ShowLevel(segment == 0 ? AllLevels : levels.Count - segment);
             original.Opened += picture => PictureOpened?.Invoke(picture);
@@ -215,8 +218,9 @@ namespace FloorPlanViz.UI
             };
             layout.Arranged += () =>
             {
-                stageBar.Arrange(hasEye: !layout.IsSheet);
+                stageBar.Arrange(eye: !layout.IsSheet);
                 modelMenu.Place(!layout.IsSheet, layout.IsSheet ? EyeSide : stageBar.Beside, layout.IsSheet ? EyeFoot : EyeTop);
+                ArrangePanel();
                 ShowControls();
             };
         }
@@ -228,10 +232,22 @@ namespace FloorPlanViz.UI
                 Uncover();
                 ShowTab(tab);
             };
-            header.MoreRequested += button => MoreRequested?.Invoke(button);
-            header.VersionsRequested += () => VersionsRequested?.Invoke();
-            header.BackRequested += () => Pick(null);
-            header.StepRequested += Step;
+            header.MenuRequested += control => MenuRequested?.Invoke(control);
+            header.CoverFollowed += FollowCover;
+            header.BackRequested += () =>
+            {
+                if (photos.Current != null)
+                    photos.Close();
+                else
+                    Pick(null);
+            };
+            header.StepRequested += by =>
+            {
+                if (photos.Current != null)
+                    photos.Step(by);
+                else
+                    Step(by);
+            };
             overview.RoomPicked += (level, room) => Pick((level, room));
             overview.FurnishRequested += () => FurnishRequested?.Invoke(shownLevel == AllLevels ? null : levels[shownLevel].Index);
             overview.FurnitureMenuRequested += button => FurnitureMenuRequested?.Invoke(button);
@@ -243,6 +259,7 @@ namespace FloorPlanViz.UI
             findingPanel.FixRequested += () => chat.Say(VastuStyle.Request(findingPanel.Finding));
             findingPanel.MainBedroomChosen += () => MainBedroomChosen?.Invoke($"{findingPanel.Finding.Level}:{findingPanel.Finding.Room}");
             direction.Turned += DressCompass;
+            direction.DoorChanged += DressCompass;
             direction.Cancelled += CloseDirection;
 
             sun.RoomPicked += room => PickRoom(room.Level, room.Room);
@@ -253,6 +270,7 @@ namespace FloorPlanViz.UI
             };
             sun.LitChanged += () =>
             {
+                ShowName();
                 DressPlan();
                 if (preview.IsReady)
                     preview.Model.Annotate(Mark);
@@ -260,6 +278,12 @@ namespace FloorPlanViz.UI
 
             photos.TabRequested += () => ShowTab(PlanTab.Renders);
             photos.Changed += Redress;
+            photos.Listed += () =>
+            {
+                ShowCover();
+                if (shown != null)
+                    ShowName();
+            };
             photos.InsideRequested += StandInside;
         }
 
@@ -315,6 +339,7 @@ namespace FloorPlanViz.UI
             foreach (var screen in new AppScreen[] { roomPanel, chatPanel, chatsPanel, versionsPanel, compareBar, versionBar })
                 screen.Cut(false);
             versionsPanel.Forget();
+            ForgetCover();
             layout.IsChatting = false;
             Load(document, document.Plan.Geometry.Levels.Count > 1 ? AllLevels : 0);
             overview.JumpToTop();
@@ -329,6 +354,7 @@ namespace FloorPlanViz.UI
                 photos.StepOutside();
             var before = picked;
             picked = null;
+            needsPortrait = true;
             outline.Highlighted = null;
             Load(document, shownLevel, isChange: true);
             var same = before is { } last && last.level < levels.Count ? levels[last.level].Rooms.FirstOrDefault(r => r.Id == last.room.Id) : null;
@@ -355,7 +381,14 @@ namespace FloorPlanViz.UI
             ShowView();
         }
 
-        public void SetName(string name) => header.SetName(name);
+        /// <summary>The plan has another name, or can be changed now.</summary>
+        public void SetName(string name)
+        {
+            stageBar.SetPlan(name, shown.IsSaved);
+            header.SetPlan(name, shown.IsSaved);
+        }
+
+        public void OpenVersions() => VersionsRequested?.Invoke();
 
         /// <summary>The sample plan has been given a place on the server, and can now do what other plans can.</summary>
         public void ShowSaved()
@@ -454,7 +487,7 @@ namespace FloorPlanViz.UI
                 return;
             direction.Hide(cut: false);
             vastu = report;
-            doorPill.Text = VastuStyle.Direction(report);
+            doorPill.Bearing = VastuStyle.Facing(report);
             vastuPanel.Show(report, Look);
             Redress();
         }
@@ -476,7 +509,7 @@ namespace FloorPlanViz.UI
         public void AskDirection(VastuReport known)
         {
             Pick(null);
-            direction.Open(known);
+            direction.Open(known, Tab == PlanTab.Sunlight ? "Lumen can then show when the sun reaches each room." : "Lumen can then show how well each room is placed.");
             Redress();
         }
 
@@ -502,9 +535,6 @@ namespace FloorPlanViz.UI
             DressModel();
             photos.StandOn(picked?.level ?? NearestLevel, picked?.room);
         }
-
-        /// <summary>What a photo taken now would be of.</summary>
-        public PhotoRequest DescribePhoto() => photos.Describe(preview.Model, !IsBuilding || shownLevel == AllLevels ? null : levels[shownLevel].Index);
 
         public Awaitable<byte[]> CapturePhoto(int pixels, CancellationToken cancellation) => preview.Capture(pixels, cancellation);
 
@@ -599,7 +629,7 @@ namespace FloorPlanViz.UI
         PlaceLook Look(int levelIndex, string roomId)
         {
             var found = Room(levelIndex, roomId);
-            return PlaceLook.Of(found?.room, IsBuilding && found is { } place ? levels[place.level].Name : null);
+            return PlaceLook.Of(found?.room, IsBuilding && found is { } place ? Format.LevelLabel(levels[place.level].Name) : null);
         }
 
         /// <summary>The room with this id on the level with this index, if there is such a one.</summary>
@@ -628,9 +658,9 @@ namespace FloorPlanViz.UI
         /// <summary>Puts up what the open tab has to say about the place that is picked out, under its name, or about the whole home.</summary>
         void ShowPlace()
         {
+            ShowName();
             if (direction.IsOpen)
                 return;
-            ShowName();
             photos.Room = picked is { } room ? RoomLabel.TitleCase(room.room.Name) : null;
             roomPanel.SetVisible(Tab == PlanTab.Overview && picked != null);
             if (roomPanel.IsVisible)
@@ -641,27 +671,6 @@ namespace FloorPlanViz.UI
             var hasNote = ShowFinding() | ShowSunOfRoom();
             if (!hasNote)
                 notePanel.SetVisible(false);
-        }
-
-        void ShowName()
-        {
-            if (picked is { } pick)
-            {
-                var (level, room) = pick;
-                var facts = RoomFacts.Of(room, levels[level]);
-                var look = PlaceLook.Of(room);
-                header.ShowPlace(look.Icon, look.Colour, look.Name, string.Join(" · ", new[]
-                {
-                    IsBuilding ? levels[level].Name : null, Format.Area(room.Area), Format.Size(facts.Size.x, facts.Size.y), Format.Openings(facts.Windows, facts.Doors),
-                }.Where(part => part != null)), canStep: true);
-            }
-            else if (isAtDoor)
-            {
-                var look = PlaceLook.Of(null);
-                header.ShowPlace(look.Icon, look.Colour, look.Name, vastu?.Entrance?.Name ?? "", canStep: false);
-            }
-            else
-                header.ShowHome();
         }
 
         /// <returns>Whether there was only a note to show.</returns>
@@ -745,9 +754,21 @@ namespace FloorPlanViz.UI
             var isCovered = Selected == View.Original || (Selected == View.Model && (preview.IsReady || zoom.Still != null));
             outlineGroup.alpha = Mathf.MoveTowards(outlineGroup.alpha, isCovered ? 0f : 1f, Time.unscaledDeltaTime * OutlineFade);
             outlineGroup.blocksRaycasts = !isCovered;
-            preview.IsDark = photos.IsInside && ShowsDarkRoom;
+            preview.IsDark = (photos.IsInside && ShowsDarkRoom) || photos.Current is { View: PhotoVantage.Inside };
+            var (photo, view, split) = photos.Picture;
+            preview.ShowPhoto(photo, view, split);
+            TakePortrait();
             if (picturesAt < Time.unscaledTime && preview.IsReady)
                 TakePictures();
+        }
+
+        /// <summary>Keeps the marks for the direction where the camera has them.</summary>
+        void LateUpdate()
+        {
+            if (!direction.IsOpen)
+                return;
+            var (ring, door) = preview.Marks;
+            direction.PlaceMarks(ring, door);
         }
 
         void ShowLevel(int level)
@@ -768,12 +789,10 @@ namespace FloorPlanViz.UI
             ShowSubject();
         }
 
-        /// <summary>Puts the home's own name and figures at the top, for when no place in it is picked out.</summary>
+        /// <summary>Puts the plan's name and figures up.</summary>
         void ShowHome()
         {
-            var size = shown.Plan.Geometry.Bounds.Size;
-            var area = ShownLevels().SelectMany(l => l.level.Rooms).Where(r => !r.Outdoor).Sum(r => r.Area);
-            header.SetHome(shown.Name, $"{Format.Area(area)} · {Format.Size(size.x, size.y)}", shown.IsSaved ? shown.Version : null);
+            SetName(shown.Name);
             ShowName();
         }
 
@@ -784,6 +803,7 @@ namespace FloorPlanViz.UI
         {
             if (choice == null && picked == null && !isAtDoor)
                 return;
+            photos.Close();
             (picked, isAtDoor) = (choice, false);
             if (photos.IsInside && choice is { } room)
                 photos.StandOn(room.level, room.room);

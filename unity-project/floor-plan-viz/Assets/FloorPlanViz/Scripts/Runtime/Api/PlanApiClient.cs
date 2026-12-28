@@ -164,7 +164,7 @@ namespace FloorPlanViz.Api
 
         /// <summary>The view of the model that a photo was made from.</summary>
         public Awaitable<Texture2D> PhotoSourceAsync(string id, string photo, CancellationToken cancellation) =>
-            PictureAsync($"/plans/{id}/photos/{photo}/view", cancellation);
+            PictureAsync($"/plans/{id}/photos/{photo}/view", cancellation, readable: true);
 
         public async Awaitable DeletePhotoAsync(string id, string photo, CancellationToken cancellation)
         {

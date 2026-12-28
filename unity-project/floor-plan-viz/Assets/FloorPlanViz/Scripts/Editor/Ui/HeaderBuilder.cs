@@ -9,7 +9,9 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds the top of a plan's page and the headers of the panels that cover it.</summary>
     static class HeaderBuilder
     {
-        public const float Height = 96f;
+        /// <summary>How much of a panel the name of a place takes up, with the way back over it and the facts under it.</summary>
+        public const float PlaceHeight = 130f;
+        const float FactsHeight = 40f;
         const float Side = PanelFrames.TextSide;
         const float TitleSize = 32f;
 
@@ -21,7 +23,7 @@ namespace FloorPlanViz.Editor
         /// <param name="tabs">The page's tabs, which have a sheet of glass of their own.</param>
         public static PlanHeader Plan(PanelFrames frames, SegmentedControl tabs)
         {
-            var rect = frames.Header(Height);
+            var rect = frames.Header(PlaceHeight);
             OwnCanvas(rect);
             var header = rect.gameObject.AddComponent<PlanHeader>();
             Home(rect, header);
@@ -33,26 +35,30 @@ namespace FloorPlanViz.Editor
         static void Home(Transform parent, PlanHeader header)
         {
             var home = Stretch(Node("Home", parent));
-            var name = Line(home, 18f, 40f, 8f);
-            var title = Serif("Name", name, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
-            Size(title, width: 0f, flexibleWidth: 1f);
-            var more = IconButton("MoreButton", name, Icons.MoreHoriz, 40f, 24f, Theme.SecondaryLabel, Color.clear);
+            var line = Line(home, 0f, 44f, 0f);
+            var button = Pressable(line, HitArea(line), 1f);
+            line.GetComponent<HorizontalLayoutGroup>().spacing = 9f;
+            var title = Serif("Title", line, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
+            var arrow = Node("Arrow", line);
+            Size(arrow, width: 26f, height: 26f);
+            Fill(arrow, Theme.Shade, Corner.Round);
+            Stretch(Icon("Icon", arrow, Icons.ExpandMore, 20f, Theme.Brand).rectTransform);
+            var facts = Facts(home, 0f);
 
-            var detail = Line(home, 60f, 24f, 8f);
-            var size = Label("Size", detail, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
-            size.fontSize = 14f;
-            Size(size, width: 0f, flexibleWidth: 1f);
-            var version = Link("VersionButton", detail, "", height: 24f);
-            var number = version.GetComponentInChildren<TMP_Text>();
-            number.fontSize = 14f;
-            Icon("Chevron", version.transform, Icons.ExpandMore, 18f, Theme.Accent);
+            var corner = Vector2.one;
+            var cover = TextButton("CoverButton", home, "Renders", ButtonStyle.Smoke, null, SmallButton);
+            Place((RectTransform)cover.transform, corner, corner, corner, new Vector2(-14f, -14f), new Vector2(134f, SmallButton));
+            var words = cover.GetComponentInChildren<TMP_Text>();
+            Icon("Chevron", words.transform.parent, Icons.ChevronRight, 18f, Color.white);
 
             SerializedWiring.Set(header, "home", home.gameObject);
-            SerializedWiring.Set(header, "homeName", title);
-            SerializedWiring.Set(header, "homeSize", size);
-            SerializedWiring.Set(header, "moreButton", more);
-            SerializedWiring.Set(header, "versionButton", version);
-            SerializedWiring.Set(header, "versionText", number);
+            SerializedWiring.Set(header, "titleLine", line);
+            SerializedWiring.Set(header, "titleButton", button);
+            SerializedWiring.Set(header, "titleText", title);
+            SerializedWiring.Set(header, "titleArrow", arrow.gameObject);
+            SerializedWiring.Set(header, "homeFacts", facts);
+            SerializedWiring.Set(header, "coverButton", cover);
+            SerializedWiring.Set(header, "coverText", words);
         }
 
         static void Room(Transform parent, PlanHeader header)
@@ -61,34 +67,69 @@ namespace FloorPlanViz.Editor
             var back = Link("BackButton", place, "", height: 26f);
             Place((RectTransform)back.transform, Vector2.up, Vector2.one, Top, new Vector2(-3f, -7f), new Vector2(-2f * Side, 26f));
             Icon("Chevron", back.transform, Icons.ChevronLeft, 20f, Theme.Accent).transform.SetAsFirstSibling();
-            var plan = back.transform.Find("Label").GetComponent<TMP_Text>();
-            plan.fontSize = 14f;
+            var tab = back.transform.Find("Label").GetComponent<TMP_Text>();
+            tab.fontSize = 14f;
 
-            var line = Line(place, 32f, 40f, 11f);
-            var (badge, icon) = Badge(line, 34f, 21f);
+            var line = Line(place, 32f, 42f, 11f);
+            var (badge, icon) = Badge(line, BadgeSize, 21f);
             var name = Serif("Name", line, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
             Size(name, width: 0f, flexibleWidth: 1f);
             var steps = Node("Steps", line);
-            Row(steps, Pad(0), 2f);
-            var previous = IconButton("PreviousButton", steps, Icons.ChevronLeft, 36f, 26f, Theme.Brand, Color.clear);
-            var next = IconButton("NextButton", steps, Icons.ChevronRight, 36f, 26f, Theme.Brand, Color.clear);
-
-            var detail = Line(place, 73f, 20f, 0f);
-            var facts = Label("Detail", detail, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
-            facts.fontSize = 14f;
-            Size(facts, width: 0f, flexibleWidth: 1f);
+            Row(steps, Pad(0), 8f);
+            var previous = IconButton("PreviousButton", steps, Icons.ChevronLeft, SmallButton, 24f, Theme.Brand, Theme.Shade);
+            var next = IconButton("NextButton", steps, Icons.ChevronRight, SmallButton, 24f, Theme.Brand, Theme.Shade);
+            var facts = Facts(place, 82f);
 
             SerializedWiring.Set(header, "place", place.gameObject);
             SerializedWiring.Set(header, "backButton", back);
-            SerializedWiring.Set(header, "backText", plan);
+            SerializedWiring.Set(header, "backText", tab);
             SerializedWiring.Set(header, "badge", badge);
             SerializedWiring.Set(header, "badgeIcon", icon);
             SerializedWiring.Set(header, "placeName", name);
-            SerializedWiring.Set(header, "placeDetail", facts);
+            SerializedWiring.Set(header, "placeFacts", facts);
             SerializedWiring.Set(header, "steps", steps.gameObject);
             SerializedWiring.Set(header, "previousButton", previous);
             SerializedWiring.Set(header, "nextButton", next);
             place.gameObject.SetActive(false);
+        }
+
+        /// <summary>A row of facts, each a value under a few quiet words, with hairlines between them.</summary>
+        static FactStrip Facts(Transform parent, float top)
+        {
+            var strip = Place(Node("Facts", parent), Vector2.up, Vector2.one, Top, new Vector2(0f, -top), new Vector2(-2f * Side, FactsHeight));
+            Row(strip, Pad(0), 0f, TextAnchor.UpperLeft, expand: true);
+
+            var cell = Node("Fact", strip);
+            var button = Pressable(cell, HitArea(cell), 0.6f);
+            cell.gameObject.AddComponent<PressFeedback>();
+            var layout = Column(cell, Pad(0), 1f);
+            var divider = Node("Divider", cell);
+            divider.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Place(divider, Vector2.zero, Vector2.up, new Vector2(0f, 0.5f), Vector2.zero, new Vector2(Hairline, 0f));
+            Fill(divider, Theme.Separator);
+            var caption = Label("Caption", cell, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
+            caption.fontSize = 12f;
+            var line = Node("Line", cell);
+            Row(line, Pad(0), 0f);
+            var dot = Node("Dot", line);
+            Size(dot, width: 16f, height: 9f);
+            var mark = Fill(Place(Node("Mark", dot), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), Vector2.zero, Vector2.one * 9f), Color.clear, 4.5f);
+            var value = Label("Value", line, "", TextStyle.Headline, Theme.Label, wrap: false);
+            value.fontSize = 16f;
+            var arrows = Icon("Arrows", line, Icons.UnfoldMore, 17f, Theme.Accent);
+
+            var fact = cell.gameObject.AddComponent<FactCell>();
+            SerializedWiring.Set(fact, "button", button);
+            SerializedWiring.Set(fact, "layout", layout);
+            SerializedWiring.Set(fact, "divider", divider.gameObject);
+            SerializedWiring.Set(fact, "captionText", caption);
+            SerializedWiring.Set(fact, "dotSpace", dot.gameObject);
+            SerializedWiring.Set(fact, "dot", mark);
+            SerializedWiring.Set(fact, "valueText", value);
+            SerializedWiring.Set(fact, "arrows", arrows.gameObject);
+            var facts = strip.gameObject.AddComponent<FactStrip>();
+            SerializedWiring.Set(facts, "template", fact);
+            return facts;
         }
 
         static RectTransform Line(Transform parent, float top, float height, float spacing)

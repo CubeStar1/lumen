@@ -82,6 +82,8 @@ namespace FloorPlanViz.Editor
             var rect = MenuLine(name, parent);
             var button = RowButton(rect);
             var (icon, label) = MenuWords(rect, glyph, words);
+            var detail = Label("Detail", rect, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Right, wrap: false);
+            detail.gameObject.SetActive(false);
             var row = rect.gameObject.AddComponent<MenuRow>();
             var line = Node("Separator", rect);
             line.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
@@ -91,6 +93,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(row, "button", button);
             SerializedWiring.Set(row, "labelText", label);
             SerializedWiring.Set(row, "iconText", icon);
+            SerializedWiring.Set(row, "detailText", detail);
             SerializedWiring.Set(row, "separator", line.gameObject);
             return row;
         }

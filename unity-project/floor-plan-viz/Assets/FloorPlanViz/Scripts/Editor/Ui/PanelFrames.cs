@@ -51,10 +51,11 @@ namespace FloorPlanViz.Editor
         public Transform Front => parent;
 
         /// <summary>A scrolling panel for one of the tabs.</summary>
-        public (T panel, RectTransform content, MomentumScroll scroll) Tab<T>(string name) where T : AppScreen
+        /// <param name="top">How much room to leave for the page's header, which is taller over a place than over the whole home.</param>
+        public (T panel, RectTransform content, MomentumScroll scroll) Tab<T>(string name, float top = PlanHeader.Height) where T : AppScreen
         {
             var panel = Page<T>(name, Layer(name));
-            var (scroll, content) = Body(panel.transform, HeaderBuilder.Height);
+            var (scroll, content) = Body(panel.transform, top);
             SerializedWiring.Set(panel, "slidingPanel", scroll.viewport);
             SerializedWiring.Set(panel, "slideFrom", new Vector2(0f, -20f));
             panel.gameObject.SetActive(false);

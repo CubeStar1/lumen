@@ -30,11 +30,22 @@ namespace FloorPlanViz.Stage
         readonly List<Color> colours = new();
         readonly List<int> triangles = new();
         Mesh mesh;
+        float middle;
 
         public bool IsShown => gameObject.activeSelf;
 
         /// <summary>How far from the middle of the stage it reaches.</summary>
         public float Reach { get; private set; }
+
+        /// <summary>The spot on the ring that is closest to the viewer.</summary>
+        public Vector3 Front
+        {
+            get
+            {
+                var way = Vector3.ProjectOnPlane(viewer.position - transform.position, Vector3.up);
+                return transform.position + way.normalized * middle * transform.lossyScale.x;
+            }
+        }
 
         /// <summary>Lays the compass around a model.</summary>
         /// <param name="top">The bearing of the plan's top.</param>
@@ -49,6 +60,7 @@ namespace FloorPlanViz.Stage
             var inner = Radius(model.Geometry.Bounds.Min.ToVector2(), model.Geometry.Bounds.Max.ToVector2(), centre) + Clearance;
             var outer = inner * (1f + WidthShare);
             Reach = outer * (1f + ArrowShare) * scale + new Vector2(transform.localPosition.x, transform.localPosition.z).magnitude;
+            middle = (inner + outer) / 2f;
             Draw(top, inner, outer);
             for (var i = 0; i < letters.Length; i++)
             {

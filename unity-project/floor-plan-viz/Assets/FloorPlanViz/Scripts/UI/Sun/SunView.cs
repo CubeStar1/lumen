@@ -23,16 +23,22 @@ namespace FloorPlanViz.UI
         public event Action LitChanged;
 
         public event Action<RoomSun> RoomPicked;
+
+        /// <summary>The days there are to pick from are wanted, beside this button.</summary>
+        public event Action<RectTransform> DaysRequested;
+
         /// <summary>Another day is wanted: a typical one of this month, or today.</summary>
         public event Action<int?> DayRequested;
 
-        public event Action CityRequested;
         public event Action DirectionRequested;
 
         /// <summary>The day on show, or null while sunlight isn't.</summary>
         public SunReport Report { get; private set; }
 
         public bool IsShown => Report != null;
+
+        /// <summary>How many rooms have the sun now.</summary>
+        public int LitCount => lit.Count;
 
         public SunPoint Now => Report.At(clock.Minute);
 
@@ -46,9 +52,7 @@ namespace FloorPlanViz.UI
         void Awake()
         {
             clock.Moved += Follow;
-            clock.DayRequested += month => DayRequested?.Invoke(month);
-            clock.MonthsRequested += PickMonth;
-            panel.CityRequested += () => CityRequested?.Invoke();
+            clock.DaysRequested += button => DaysRequested?.Invoke(button);
             panel.DirectionRequested += () => DirectionRequested?.Invoke();
             panel.Picked += room => RoomPicked?.Invoke(room);
             roomPanel.MonthPicked += month => DayRequested?.Invoke(month);
@@ -98,7 +102,7 @@ namespace FloorPlanViz.UI
         public void PickCity(IReadOnlyList<City> cities, Action<City> onPicked) =>
             choices.Show("City", "Where the home stands", cities.Select(c => c.Name).ToList(), cities.ToList().FindIndex(c => c.Id == Report.City.Id), i => onPicked(cities[i]));
 
-        void PickMonth() =>
+        public void PickMonth() =>
             choices.Show("Month", "The sun on a typical day", Enumerable.Range(1, SunClock.MonthCount).Select(SunClock.MonthName).ToList(),
                 int.Parse(Report.Day.Substring(5, 2)) - 1, i => DayRequested?.Invoke(i + 1));
 

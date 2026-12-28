@@ -136,6 +136,9 @@ namespace FloorPlanViz.Editor
         /// <summary>The glass that controls are made of. How each looks is up to the control.</summary>
         public static Material Portal(string name) => Save(Load(name, "FloorPlanViz/UI/Portal"));
 
+        /// <summary>Lays a photo out to fill a page.</summary>
+        public static Material PhotoPrint(string name) => Save(Load(name, "FloorPlanViz/UI/PhotoPrint"));
+
         public static Material GlassPanel(string name) => Save(Load(name, "FloorPlanViz/UI/GlassPanel"));
 
         public static Material Terraform(string name) => Save(Load(name, "FloorPlanViz/Ar/Terraform"));

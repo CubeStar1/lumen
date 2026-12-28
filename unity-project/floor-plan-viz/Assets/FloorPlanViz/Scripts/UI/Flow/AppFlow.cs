@@ -68,7 +68,7 @@ namespace FloorPlanViz.UI
             assistant = new AssistantFlow(api, requests, detail, ar, stage, changePictures, promptDialog, toast);
             direction = new DirectionFlow(api, requests, detail, compass, menu);
             vastu = new VastuFlow(api, requests, detail, direction, assistant);
-            sunlight = new SunFlow(api, requests, detail, direction, assistant, toast);
+            sunlight = new SunFlow(api, requests, detail, direction, assistant, menu, toast);
             photos = new PhotoFlow(api, detail, assistant, pictureViewer, promptDialog, toast);
 
             library.NewPlanRequested += ChooseNewPlan;
@@ -82,7 +82,7 @@ namespace FloorPlanViz.UI
             detail.BackRequested += ShowLibrary;
             pages.Held += ShrinkPlan;
             pages.Popped += LeavePlan;
-            detail.MoreRequested += ShowPlanActions;
+            detail.MenuRequested += ShowPlanActions;
             detail.ArRequested += () => EnterAr(current, fromLibrary: false);
             detail.FurnishRequested += FurnishLevel;
             detail.FurnitureMenuRequested += button =>
@@ -309,10 +309,13 @@ namespace FloorPlanViz.UI
 
         void ShowPlanActions(RectTransform button)
         {
-            var actions = new List<MenuAction>();
+            var actions = new List<MenuAction>
+            {
+                new("Versions", Icons.History, detail.OpenVersions, detail: current.Version.ToString()),
+                RenameAction(current.Id, current.Name),
+            };
             if (current.CanUndo)
                 actions.Add(new MenuAction("Undo last change", Icons.Undo, () => assistant.Undo(current)));
-            actions.Add(RenameAction(current.Id, current.Name));
             actions.Add(DeleteAction(current.Id, current.Name));
             menu.Show(button, actions.ToArray());
         }

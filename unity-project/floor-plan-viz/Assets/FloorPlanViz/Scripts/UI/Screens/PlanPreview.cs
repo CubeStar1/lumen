@@ -32,6 +32,10 @@ namespace FloorPlanViz.UI
         [Tooltip("The part of the page that nothing is in front of, which the model is framed in. The picture goes on behind the panel.")]
         [SerializeField] RectTransform clearArea;
 
+        [Tooltip("Shows a photo in place of the model.")]
+        [SerializeField] RawImage photo;
+        [SerializeField] Material photoMaterial;
+
         readonly Dictionary<int, Vector2> fingers = new();
         RawImage image;
         GlassBackdrop glass;
@@ -46,6 +50,7 @@ namespace FloorPlanViz.UI
         float? tapWaitsUntil;
         bool rises;
         bool keepsView;
+        PhotoPrint print;
         bool isTap;
         bool isShown = true;
         float strength;
@@ -90,8 +95,43 @@ namespace FloorPlanViz.UI
             set => glass.IsDark = value;
         }
 
-        /// <summary>Whether something is over the whole picture, so it needn't be drawn.</summary>
+        /// <summary>Whether a photo is to take the model's place, so that needn't be drawn.</summary>
         public bool IsCovered { private get; set; }
+
+        /// <summary>Has a photo fill the picture, or takes it away when there is none.</summary>
+        /// <param name="view">The view of the model it was made from, or null.</param>
+        /// <param name="split">How much of it shows that view instead, from the left.</param>
+        public void ShowPhoto(Texture taken, Texture view, float split)
+        {
+            var isShowing = taken != null;
+            if (photo.enabled != isShowing)
+                photo.canvasRenderer.SetAlpha(0f);
+            photo.enabled = isShowing;
+            if (!isShowing)
+                return;
+            var (width, height) = Pixels(Area.rect.size);
+            photo.texture = print.Make(taken, view, split, width, height, Clear, out var isNew);
+            if (isNew)
+                glass.Refresh();
+            photo.canvasRenderer.SetAlpha(Mathf.MoveTowards(photo.canvasRenderer.GetAlpha(), 1f, Time.unscaledDeltaTime / FadeSeconds));
+        }
+
+        /// <summary>Draws the model as in a portrait. False if it can't be done now.</summary>
+        public bool Portray(RenderTexture film) => IsReady && stage.Portray(film);
+
+        /// <summary>Has an arrow lead out of the main door, or takes it away when there is none.</summary>
+        public void ShowDoor(int level, VastuEntrance door) => stage.ShowDoor(level, door);
+
+        /// <summary>Where the front of the compass and the main door are on the screen; null for what isn't up.</summary>
+        public (Vector3? ring, Vector3? door) Marks
+        {
+            get
+            {
+                Vector3? OnScreen(Vector2? spot) => spot is { } share ? Area.TransformPoint(Rect.NormalizedToPoint(Area.rect, share)) : null;
+                var (ring, door) = isShown && IsReady ? stage.Marks : default;
+                return (OnScreen(ring), OnScreen(door));
+            }
+        }
 
         /// <summary>Takes a picture of just what is in view, as a JPEG of about this many pixels.</summary>
         public Awaitable<byte[]> Capture(int pixels, CancellationToken cancellation) => stage.Capture(pixels, cancellation);
@@ -118,7 +158,11 @@ namespace FloorPlanViz.UI
             glass = GetComponent<GlassBackdrop>();
             group = GetComponent<CanvasGroup>();
             canvas = GetComponentInParent<Canvas>().rootCanvas;
+            print = new PhotoPrint(photoMaterial);
+            photo.enabled = false;
         }
+
+        void OnDestroy() => print?.Dispose();
 
         void OnDisable() => LetGo();
 
@@ -166,7 +210,7 @@ namespace FloorPlanViz.UI
             if (isShown && wanted != null && prepared != wanted && !stack.IsMoving)
                 Begin();
             var isSeen = isShown && !IsCovered && image.enabled;
-            glass.Source = isSeen ? image.texture : StageSky.Day;
+            glass.Source = photo.enabled ? photo.texture : isSeen ? image.texture : StageSky.Day;
             glass.IsLive = isSeen && !stack.IsMoving;
             if (image.enabled && !stack.IsMoving)
                 strength = Mathf.MoveTowards(strength, 1f, Time.unscaledDeltaTime / FadeSeconds);
@@ -228,7 +272,12 @@ namespace FloorPlanViz.UI
         (int width, int height) Pixels()
         {
             (drawnSize, drawnClear) = (Area.rect.size, Clear);
-            var size = drawnSize * canvas.scaleFactor;
+            return Pixels(drawnSize);
+        }
+
+        (int width, int height) Pixels(Vector2 points)
+        {
+            var size = points * canvas.scaleFactor;
             var fit = Mathf.Min(1f, MaxPixels / Mathf.Max(size.x, size.y, 1f));
             return (Mathf.Max(16, Mathf.RoundToInt(size.x * fit)), Mathf.Max(16, Mathf.RoundToInt(size.y * fit)));
         }

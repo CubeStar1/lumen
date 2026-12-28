@@ -34,7 +34,7 @@ namespace FloorPlanViz.UI
         /// <param name="load">Has the version pictured, or gives null if it can't be.</param>
         public void Bind(PlanVersion version, bool isCurrent, bool isSeen, bool isLast, Func<PlanVersion, Awaitable<Texture2D>> load, Action onPicked)
         {
-            edge.color = isSeen ? Theme.Accent : Theme.Separator;
+            edge.color = isSeen ? Theme.Accent : Color.clear;
             dotRing.color = isCurrent || isSeen ? Theme.Accent : Theme.TertiaryLabel;
             dotCore.color = isCurrent ? Theme.Accent : Theme.Surface;
             thread.SetActive(!isLast);

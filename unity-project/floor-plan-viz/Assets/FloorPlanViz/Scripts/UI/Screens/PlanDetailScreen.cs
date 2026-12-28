@@ -165,8 +165,11 @@ namespace FloorPlanViz.UI
             ? (levels[pick.level].Index, new RoomRef { Level = levels[pick.level].Index, Id = pick.room.Id, Name = RoomLabel.TitleCase(pick.room.Name) })
             : (shownLevel == AllLevels ? null : levels[shownLevel].Index, null);
 
-        /// <summary>Where the plan's picture sits on the page.</summary>
-        public RectTransform PictureArea => (RectTransform)preview.transform;
+        /// <summary>Where the plan's picture is clear to see on the page.</summary>
+        public RectTransform PictureArea => (RectTransform)cover.transform;
+
+        /// <summary>The part of the live picture that is there, as shares of its size.</summary>
+        public Rect PicturePart => preview.Clear;
 
         public bool ShowsVastu => vastu != null;
 

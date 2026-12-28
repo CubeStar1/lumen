@@ -13,12 +13,13 @@ namespace FloorPlanViz.UI
         [SerializeField] TMP_Text iconText;
         [SerializeField] GameObject separator;
 
-        public void Bind(MenuAction action, bool isLast, Action onClick)
+        /// <param name="isApart">Whether a line sets it apart from the choices above it.</param>
+        public void Bind(MenuAction action, bool isApart, Action onClick)
         {
             labelText.text = action.Label;
             iconText.text = action.Icon;
             labelText.color = iconText.color = action.Destructive ? Theme.Red : Theme.Label;
-            separator.SetActive(!isLast);
+            separator.SetActive(isApart);
             button.onClick.AddListener(() => onClick());
         }
     }

@@ -1,3 +1,4 @@
+using System.Linq;
 using FloorPlanViz.UI;
 using TMPro;
 using UnityEngine;
@@ -17,28 +18,48 @@ namespace FloorPlanViz.Editor
         Caption,
     }
 
+    /// <summary>The app's buttons. All of them have round ends.</summary>
     enum ButtonStyle
     {
-        Filled,
-        Tinted,
-        Gray,
-        Plain,
-        Light,
-        Glass,
-        GlassAccent,
+        /// <summary>The main thing to do: blue.</summary>
+        Primary,
+
+        /// <summary>Anything else: a quiet grey with blue words, or red ones for what can't be taken back.</summary>
+        Secondary,
+
+        /// <summary>The same two as glass, for buttons that float on a picture.</summary>
+        GlassPrimary,
+        GlassSecondary,
+
+        /// <summary>For the camera's view and other dark places.</summary>
+        Smoke,
     }
 
-    /// <summary>What a segmented control lies on.</summary>
+    /// <summary>What a switch lies on.</summary>
     enum Track
     {
-        Paper,
-        DarkGlass,
+        /// <summary>A panel or a card.</summary>
+        Panel,
 
-        /// <summary>A sheet of glass of its own.</summary>
+        /// <summary>A picture, so it is a sheet of glass of its own.</summary>
         Glass,
 
         /// <summary>The glass of the bar it is part of.</summary>
         Bar,
+
+        /// <summary>The camera's view.</summary>
+        Smoke,
+    }
+
+    /// <summary>The app's corner sizes. Each fits inside the one before, and anything to tap has round ends instead.</summary>
+    static class Corner
+    {
+        public const float Panel = 32f;
+        public const float Card = 20f;
+        public const float Tile = 10f;
+
+        /// <summary>Half circles at the ends, whatever the height.</summary>
+        public const float Round = 1000f;
     }
 
     /// <summary>Builds uGUI elements in iOS style. Sizes are in points; the canvas scales them per device.</summary>
@@ -46,8 +67,13 @@ namespace FloorPlanViz.Editor
     {
         public const float Hairline = 0.66f;
 
-        /// <summary>A corner radius for glass whose ends are to be half circles, whatever its height.</summary>
-        public const float Round = 1000f;
+        /// <summary>The two sizes of button, and the size of a control that floats on a picture.</summary>
+        public const float LargeButton = 48f;
+        public const float SmallButton = 36f;
+        public const float FloatingControl = 44f;
+
+        /// <summary>The side margins inside a card.</summary>
+        public const int CardInset = 14;
 
         /// <summary>Inter's line height as a multiple of font size. Ellipsis text renders nothing if its box is shorter.</summary>
         const float LineHeight = 1.22f;
@@ -150,7 +176,13 @@ namespace FloorPlanViz.Editor
             image.color = colour;
             image.raycastTarget = false;
             image.GetComponent<CanvasRenderer>().cullTransparentMesh = true;
-            if (radius > 0f)
+            if (radius >= Corner.Round)
+            {
+                image.sprite = assets.Rounded;
+                image.type = Image.Type.Sliced;
+                image.gameObject.AddComponent<RoundEnds>();
+            }
+            else if (radius > 0f)
             {
                 image.sprite = assets.Rounded;
                 image.type = Image.Type.Sliced;
@@ -167,7 +199,8 @@ namespace FloorPlanViz.Editor
             sheet.raycastTarget = false;
             SerializedWiring.Set(sheet, "look", (int)look);
             SerializedWiring.Set(sheet, "radius", radius);
-            if (Behind(target.transform) is { } backdrop)
+            var showsPicture = look is not (GlassLook.Smoke or GlassLook.SmokePanel);
+            if (showsPicture && Behind(target.transform) is { } backdrop)
                 SerializedWiring.Set(sheet, "backdrop", backdrop);
             return sheet;
         }
@@ -192,6 +225,19 @@ namespace FloorPlanViz.Editor
             return picture;
         }
 
+        /// <summary>Has all that is written on a sheet of glass turn white where the sheet goes dark. Comes last, once everything is on it.</summary>
+        public static void InkFollows(GlassPanel sheet)
+        {
+            var ink = sheet.gameObject.AddComponent<GlassInk>();
+            var switches = sheet.GetComponentsInChildren<SegmentedControl>(true);
+            var words = sheet.GetComponentsInChildren<TMP_Text>(true)
+                .Where(w => w.GetComponentInParent<SegmentedControl>(true) == null)
+                .Where(w => w.GetComponentsInParent<GlassPanel>(true)[0] == sheet);
+            SerializedWiring.Set(ink, "sheet", sheet);
+            SerializedWiring.Set(ink, "words", words.ToArray());
+            SerializedWiring.Set(ink, "switches", switches);
+        }
+
         /// <summary>Lays controls over a picture that isn't beside them.</summary>
         public static void LayOver(Component controls, RoundedPicture picture)
         {
@@ -208,13 +254,29 @@ namespace FloorPlanViz.Editor
             return fade;
         }
 
-        public static RectTransform Card(string name, Transform parent, float radius = 14f, Color? colour = null, bool clip = false)
+        public static RectTransform Card(string name, Transform parent, float radius = Corner.Card, Color? colour = null, bool clip = false)
         {
             var rect = Node(name, parent);
-            Fill(rect, colour ?? Theme.Surface, radius);
+            Fill(rect, colour ?? Theme.Card, radius);
             if (clip)
                 rect.gameObject.AddComponent<Mask>();
             return rect;
+        }
+
+        /// <summary>A card on a panel that holds the lines of a list.</summary>
+        public static RectTransform ListCard(string name, Transform parent)
+        {
+            var card = Card(name, parent);
+            Column(card, Pad(CardInset, CardInset, 0, 0), 0f);
+            return card;
+        }
+
+        /// <summary>A column in a panel for words that aren't on a card, in line with those that are.</summary>
+        public static RectTransform Copy(string name, Transform parent, int top = 0, int bottom = 0)
+        {
+            var column = Node(name, parent);
+            Column(column, Pad(CardInset, CardInset, top, bottom), 0f);
+            return column;
         }
 
         public static void DropShadow(RectTransform target, float spread = 14f, float opacity = 0.16f)
@@ -342,13 +404,6 @@ namespace FloorPlanViz.Editor
             return text;
         }
 
-        public static TMP_Text SectionHeader(Transform parent, string title)
-        {
-            var text = Label("Header", parent, title.ToUpperInvariant(), TextStyle.Footnote, Theme.SecondaryLabel);
-            text.margin = new Vector4(16f, 22f, 16f, 6f);
-            return text;
-        }
-
         public static Image Separator(Transform parent, float inset = 0f)
         {
             var rect = Node("Separator", parent);
@@ -383,51 +438,51 @@ namespace FloorPlanViz.Editor
             return button;
         }
 
-        public static Button TextButton(string name, Transform parent, string label, ButtonStyle style, string icon = null,
-            float height = 50f, float radius = 14f)
+        /// <summary>A button with words on it, as tall as one of the two sizes, or as the control it stands beside.</summary>
+        public static Button TextButton(string name, Transform parent, string label, ButtonStyle style, string icon = null, float height = LargeButton)
         {
+            var isSmall = height <= SmallButton;
             var rect = Node(name, parent);
             Size(rect, height: height);
-            var (background, foreground, weight) = style switch
+            var foreground = style switch
             {
-                ButtonStyle.Filled => (Theme.Accent, Color.white, FontWeight.SemiBold),
-                ButtonStyle.Tinted => (Theme.AccentTint, Theme.Accent, FontWeight.SemiBold),
-                ButtonStyle.Gray => (Theme.Fill, Theme.Label, FontWeight.SemiBold),
-                ButtonStyle.Light => (Theme.GlassActive, Theme.Label, FontWeight.SemiBold),
-                ButtonStyle.Glass => (Color.white, Theme.Brand, FontWeight.SemiBold),
-                ButtonStyle.GlassAccent => (Theme.Accent, Color.white, FontWeight.SemiBold),
-                _ => (Color.clear, Theme.Accent, FontWeight.Regular),
+                ButtonStyle.Secondary => Theme.Accent,
+                ButtonStyle.GlassSecondary => Theme.Brand,
+                _ => Color.white,
             };
             Graphic shape = style switch
             {
-                ButtonStyle.Glass => Glass(rect, GlassLook.Control, radius),
-                ButtonStyle.GlassAccent => Glass(rect, GlassLook.Accent, radius),
-                _ => Fill(rect, background, radius),
+                ButtonStyle.GlassPrimary => Glass(rect, GlassLook.Accent, Corner.Round),
+                ButtonStyle.GlassSecondary => Glass(rect, GlassLook.Control, Corner.Round),
+                ButtonStyle.Smoke => Glass(rect, GlassLook.Smoke, Corner.Round),
+                ButtonStyle.Primary => Fill(rect, Theme.Accent, Corner.Round),
+                _ => Fill(rect, Theme.Shade, Corner.Round),
             };
             var button = Pressable(rect, shape, 0.85f);
-            if (style == ButtonStyle.Plain)
-                HighlightOnPress(button, shape);
-            else
-                rect.gameObject.AddComponent<PressFeedback>();
+            rect.gameObject.AddComponent<PressFeedback>();
 
             var content = Node("Content", rect);
             Stretch(content);
-            Row(content, Pad(16, 16, 0, 0), 8f, TextAnchor.MiddleCenter);
+            Row(content, isSmall ? Pad(12, 13, 0, 0) : Pad(16, 16, 0, 0), isSmall ? 5f : 7f, TextAnchor.MiddleCenter);
             if (icon != null)
-                Icon("Icon", content, icon, 21f, foreground);
+                Icon("Icon", content, icon, isSmall ? 18f : 21f, foreground);
             var text = Label("Label", content, label, TextStyle.Headline, foreground, TextAlignmentOptions.Center, wrap: false);
-            text.fontWeight = weight;
+            (text.fontSize, text.fontWeight) = (isSmall ? 14.5f : 16f, FontWeight.SemiBold);
+            if (style == ButtonStyle.GlassSecondary)
+                InkFollows((GlassPanel)shape);
             return button;
         }
 
-        /// <summary>An invisible background that shows a light grey wash while pressed, like a table cell.</summary>
-        static void HighlightOnPress(Button button, Graphic background)
+        /// <summary>Makes a line of a list something to tap: clear, with a light grey wash while it is pressed.</summary>
+        public static Button RowButton(RectTransform row)
         {
-            background.color = new Color(0f, 0f, 0f, 0.08f);
+            var wash = Fill(row, Theme.Shade);
+            var button = Pressable(row, wash);
             var colours = button.colors;
-            colours.normalColor = colours.highlightedColor = colours.selectedColor = colours.disabledColor = new Color(1f, 1f, 1f, 0f);
+            colours.normalColor = colours.highlightedColor = colours.selectedColor = colours.disabledColor = Color.white.WithAlpha(0f);
             colours.pressedColor = Color.white;
             button.colors = colours;
+            return button;
         }
 
         public static Button IconButton(string name, Transform parent, string glyph, float size, float iconSize, Color iconColour, Color background)
@@ -440,7 +495,17 @@ namespace FloorPlanViz.Editor
         public static Button GlassButton(string name, Transform parent, string glyph, float size, float iconSize)
         {
             var rect = Node(name, parent);
-            return IconButton(rect, Glass(rect, GlassLook.Control, size / 2f), glyph, size, iconSize, Theme.Brand, 0.85f);
+            var sheet = Glass(rect, GlassLook.Control, Corner.Round);
+            var button = IconButton(rect, sheet, glyph, size, iconSize, Theme.Brand, 0.85f);
+            InkFollows(sheet);
+            return button;
+        }
+
+        /// <summary>The same for the camera's view and other dark places.</summary>
+        public static Button SmokeButton(string name, Transform parent, string glyph, float size, float iconSize)
+        {
+            var rect = Node(name, parent);
+            return IconButton(rect, Glass(rect, GlassLook.Smoke, Corner.Round), glyph, size, iconSize, Theme.OnGlass, 0.7f);
         }
 
         static Button IconButton(RectTransform rect, Graphic shape, string glyph, float size, float iconSize, Color iconColour, float pressed)
@@ -468,14 +533,14 @@ namespace FloorPlanViz.Editor
             return field;
         }
 
-        public static TMP_InputField TextField(string name, Transform parent, string placeholder, bool multiline, float height, float radius = 10f)
+        public static TMP_InputField TextField(string name, Transform parent, string placeholder, bool multiline, float height)
         {
             var rect = Node(name, parent);
             Size(rect, height: height);
-            var image = Fill(rect, Theme.Fill, radius);
+            var image = Fill(rect, Theme.Card, multiline ? Corner.Card : Corner.Round);
             image.raycastTarget = true;
 
-            var viewport = Stretch(Node("Text Area", rect), 12f, 8f, 12f, 8f);
+            var viewport = Stretch(Node("Text Area", rect), 16f, 8f, 16f, 8f);
             viewport.gameObject.AddComponent<RectMask2D>();
             var alignment = multiline ? TextAlignmentOptions.TopLeft : TextAlignmentOptions.Left;
             var hint = Label("Placeholder", viewport, placeholder, TextStyle.Body, Theme.SecondaryLabel, alignment, wrap: multiline);
@@ -555,95 +620,77 @@ namespace FloorPlanViz.Editor
             return rect.gameObject.AddComponent<T>();
         }
 
-        /// <summary>A segmented control whose segments are made at runtime from a hidden template.</summary>
-        public static SegmentedControl Segmented(string name, Transform parent, Track track = Track.Paper, bool vertical = false)
+        /// <summary>The app's one switch between choices. Its segments are made at runtime from a hidden template.</summary>
+        public static SegmentedControl Segmented(string name, Transform parent, Track track, bool vertical = false)
         {
             var isGlass = track is Track.Glass or Track.Bar;
-            var onDark = track == Track.DarkGlass;
+            var inset = isGlass || vertical ? 4 : 3;
             var rect = Node(name, parent);
-            if (track == Track.Glass)
-                Glass(rect, GlassLook.Control, vertical ? 24f : Round).raycastTarget = true;
-            else if (track != Track.Bar)
-                Fill(rect, onDark ? Theme.Glass : Theme.Fill, vertical ? 24f : 9f).raycastTarget = true;
+            var sheet = track switch
+            {
+                Track.Glass => Glass(rect, GlassLook.Control, vertical ? Corner.Card : Corner.Round),
+                Track.Smoke => Glass(rect, GlassLook.Smoke, vertical ? Corner.Card : Corner.Round),
+                _ => null,
+            };
+            if (sheet != null)
+                sheet.raycastTarget = true;
+            else if (track == Track.Panel)
+                Fill(rect, Theme.Shade, Corner.Round).raycastTarget = true;
             if (vertical)
             {
-                Column(rect, Pad(4), 2f, TextAnchor.UpperCenter);
+                Column(rect, Pad(inset), 0f, TextAnchor.UpperCenter);
                 FitContent(rect, horizontal: true, vertical: true);
             }
             else
             {
-                Row(rect, Pad(isGlass ? 4 : 2), isGlass ? 0f : 2f, TextAnchor.MiddleCenter, expand: true).childForceExpandHeight = isGlass;
-                Size(rect, height: isGlass ? 44f : 34f, flexibleHeight: 0f);
+                Row(rect, Pad(inset), 0f, TextAnchor.MiddleCenter, expand: true).childForceExpandHeight = true;
+                Size(rect, height: isGlass ? FloatingControl : SmallButton, flexibleHeight: 0f);
             }
 
             var thumb = Place(Node("Thumb", rect), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
             thumb.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            var thumbRadius = vertical ? Corner.Card - inset : Corner.Round;
             if (isGlass)
-                Glass(thumb, GlassLook.Thumb, Round);
+                Glass(thumb, GlassLook.Thumb, thumbRadius);
             else
-                Fill(thumb, onDark ? Theme.GlassActive : Theme.Surface, vertical ? 20f : 7f);
+                Fill(thumb, track == Track.Smoke ? Color.white.WithAlpha(0.26f) : Color.white.WithAlpha(0.95f), thumbRadius);
 
             var segment = Node("Segment", rect);
-            Size(segment, width: vertical ? 76f : 0f, height: vertical ? 40f : 30f, flexibleWidth: vertical ? 0f : 1f);
-            var fill = Fill(segment, Color.clear, vertical ? 20f : 7f);
-            var button = Pressable(segment, fill, 0.8f);
+            Size(segment, width: vertical ? 76f : 0f, height: vertical ? 38f : 30f, flexibleWidth: vertical ? 0f : 1f);
+            var button = Pressable(segment, HitArea(segment), 0.8f);
             var label = Label("Label", segment, "", TextStyle.Subhead, Theme.Label, TextAlignmentOptions.Center, wrap: false);
-            Stretch(label.rectTransform, 6f, 0f, 6f, 0f);
+            label.fontSize = 14f;
+            Stretch(label.rectTransform, 2f, 0f, 2f, 0f);
             segment.gameObject.SetActive(false);
 
             var control = rect.gameObject.AddComponent<SegmentedControl>();
             SerializedWiring.Set(control, "track", rect);
             SerializedWiring.Set(control, "segmentTemplate", button);
             SerializedWiring.Set(control, "thumb", thumb);
-            SerializedWiring.Set(control, "idleInk", onDark ? Theme.OnGlass : Theme.Label);
-            return control;
-        }
-
-        /// <summary>Tabs side by side over a hairline, with a mark that slides under the open one. They are made at runtime from a hidden template.</summary>
-        public static SegmentedControl Tabs(string name, Transform parent)
-        {
-            const float markHeight = 2.5f;
-            var rect = Node(name, parent);
-            Row(rect, Pad(0), 22f);
-            BottomSeparator(rect, 0f);
-
-            var thumb = Place(Node("Thumb", rect), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.zero);
-            thumb.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            var mark = Place(Node("Mark", thumb), Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(0f, markHeight));
-            Fill(mark, Theme.Accent, markHeight / 2f);
-
-            var segment = Node("Tab", rect);
-            Size(segment, height: 40f);
-            var button = Pressable(segment, HitArea(segment), 0.6f);
-            Row(segment, Pad(0), 0f, TextAnchor.MiddleCenter);
-            Label("Label", segment, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Center, wrap: false);
-            segment.gameObject.SetActive(false);
-
-            var control = rect.gameObject.AddComponent<SegmentedControl>();
-            SerializedWiring.Set(control, "track", rect);
-            SerializedWiring.Set(control, "segmentTemplate", button);
-            SerializedWiring.Set(control, "thumb", thumb);
-            SerializedWiring.Set(control, "idleInk", Theme.SecondaryLabel);
+            SerializedWiring.Set(control, "ink", track == Track.Smoke ? Theme.OnGlass : Theme.Brand);
+            if (track == Track.Glass)
+                InkFollows(sheet);
             return control;
         }
 
         public static ToggleSwitch Switch(string name, Transform parent)
         {
-            const float width = 48f;
-            const float height = 29f;
-            const float knobSize = 25f;
+            const float width = 56f;
+            const float height = 28f;
+            const float edge = 2f;
+            const float knobWidth = 34f;
             var rect = Node(name, parent);
             Size(rect, width: width, height: height);
-            var track = Fill(rect, Theme.Fill, height / 2f);
+            var track = Fill(rect, Theme.Shade, Corner.Round);
             var middle = Vector2.one * 0.5f;
-            var knob = Place(Node("Knob", rect), middle, middle, middle, Vector2.zero, Vector2.one * knobSize);
-            Fill(knob, Color.white, knobSize / 2f);
+            var knob = Place(Node("Knob", rect), middle, middle, middle, Vector2.zero, new Vector2(knobWidth, height - 2f * edge));
+            Fill(knob, Color.white, height / 2f - edge);
             DropShadow(knob, 5f, 0.2f);
             var control = rect.gameObject.AddComponent<ToggleSwitch>();
             SerializedWiring.Set(control, "button", Pressable(rect, track, 0.95f));
             SerializedWiring.Set(control, "track", track);
             SerializedWiring.Set(control, "knob", knob);
-            SerializedWiring.Set(control, "travel", (width - height) / 2f);
+            SerializedWiring.Set(control, "travel", (width - knobWidth) / 2f - edge);
             return control;
         }
 
@@ -655,7 +702,7 @@ namespace FloorPlanViz.Editor
             Size(rect, width: ToolbarItemWidth, height: 64f);
             var top = new Vector2(0.5f, 1f);
             var disc = Place(Node("Disc", rect), top, top, top, Vector2.zero, Vector2.one * 44f);
-            var discImage = Fill(disc, onGlass ? Color.white.WithAlpha(0.18f) : Theme.Fill, 22f);
+            var discImage = Fill(disc, onGlass ? Color.white.WithAlpha(0.18f) : Theme.Shade, 22f);
             var button = Pressable(rect, discImage, 0.7f);
             rect.gameObject.AddComponent<PressFeedback>();
             var icon = Icon("Icon", disc, Icons.Label, 23f, ink);

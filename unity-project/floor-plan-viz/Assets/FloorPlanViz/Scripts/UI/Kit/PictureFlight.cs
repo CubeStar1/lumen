@@ -17,10 +17,12 @@ namespace FloorPlanViz.UI
         RectTransform card;
         RectTransform page;
 
-        public void Begin(Texture shown, RectTransform cardPicture, RectTransform pagePicture)
+        /// <param name="part">The part of the picture to carry, as shares of its size.</param>
+        public void Begin(Texture shown, RectTransform cardPicture, RectTransform pagePicture, Rect? part = null)
         {
             (card, page) = (cardPicture, pagePicture);
             picture.Picture = shown;
+            picture.Part = part ?? new Rect(0f, 0f, 1f, 1f);
             group = GetComponent<CanvasGroup>();
             group.alpha = 1f;
             gameObject.SetActive(true);

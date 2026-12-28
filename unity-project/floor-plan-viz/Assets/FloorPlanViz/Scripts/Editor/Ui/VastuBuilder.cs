@@ -23,7 +23,7 @@ namespace FloorPlanViz.Editor
         {
             var (panel, content, scroll) = frames.Tab<VastuPanel>("Vastu");
             var summary = Node("Summary", content);
-            Row(summary, Pad(0, 0, 18, 2), 16f);
+            Row(summary, Pad(CardInset, CardInset, 16, 2), 16f);
             var score = Node("Score", summary);
             Size(score, width: ScoreSize, height: ScoreSize);
             var ring = Stretch(Node("Ring", score)).gameObject.AddComponent<VerdictRing>();
@@ -42,8 +42,7 @@ namespace FloorPlanViz.Editor
             var groups = Node("Groups", content);
             Column(groups, Pad(0), 0f);
             var group = Group(groups);
-            Spacer(content, 14f);
-            Label("Note", content, "Traditional guidance. Sources differ on some rooms.", TextStyle.Footnote, Theme.SecondaryLabel);
+            Label("Note", Copy("NoteCopy", content, 14), "Traditional guidance. Sources differ on some rooms.", TextStyle.Footnote, Theme.SecondaryLabel);
 
             SerializedWiring.Set(panel, "ring", ring);
             SerializedWiring.Set(panel, "scoreText", count);
@@ -62,7 +61,7 @@ namespace FloorPlanViz.Editor
             var title = Heading(list, "Verdict").transform.parent.Find("Title").GetComponent<TMP_Text>();
             var group = list.gameObject.AddComponent<FindingGroup>();
             SerializedWiring.Set(group, "titleText", title);
-            SerializedWiring.Set(group, "rowTemplate", Finding(list));
+            SerializedWiring.Set(group, "rowTemplate", Finding(ListCard("List", list)));
             return group;
         }
 
@@ -85,26 +84,25 @@ namespace FloorPlanViz.Editor
         public static FindingPanel FindingDetail(PanelFrames frames)
         {
             var (panel, content, scroll) = frames.Tab<FindingPanel>("Finding");
-            Spacer(content, 16f);
-            var line = Node("Verdict", content);
+            var said = Copy("Said", content, 14, 12);
+            var line = Node("Verdict", said);
             Row(line, Pad(0), 9f, TextAnchor.UpperLeft);
             var mark = Icon("Mark", line, Icons.CheckCircle, 21f, Theme.Green);
             var verdict = Label("Text", line, "", TextStyle.Headline, Theme.Label);
             Size(verdict, width: 0f, flexibleWidth: 1f);
-            Spacer(content, 5f);
-            var reason = Label("Reason", content, "", TextStyle.Subhead, Theme.SecondaryLabel);
-            Spacer(content, 10f);
+            Spacer(said, 5f);
+            var reason = Label("Reason", said, "", TextStyle.Subhead, Theme.SecondaryLabel);
+            var zones = ListCard("Zones", content);
 
-            var good = Places(content, "Best", Icons.Check, Theme.Green);
-            var fair = Places(content, "Fine", Icons.RemoveCircle, Theme.Orange);
-            var poor = Places(content, "Avoid", Icons.Close, Theme.Red);
-            Spacer(content, 14f);
-            var near = Label("CloseCall", content, "", TextStyle.Subhead, Theme.Label);
+            var good = Places(zones, "Best", Icons.Check, Theme.Green);
+            var fair = Places(zones, "Fine", Icons.RemoveCircle, Theme.Orange);
+            var poor = Places(zones, "Avoid", Icons.Close, Theme.Red);
+            var near = Label("CloseCall", Copy("NearCopy", content, 12), "", TextStyle.Subhead, Theme.Label);
             var actions = Node("Actions", content);
-            Column(actions, Pad(0, 0, 14, 0), 10f);
-            var fix = TextButton("FixButton", actions, "Fix with Lumen", ButtonStyle.Filled, Icons.AutoAwesome, 48f);
-            var direction = TextButton("DirectionButton", actions, "Check direction", ButtonStyle.Tinted, height: 44f);
-            var bedroom = TextButton("BedroomButton", actions, "Make this the main bedroom", ButtonStyle.Tinted, height: 44f);
+            Column(actions, Pad(0, 0, 14, 0), 8f);
+            var fix = TextButton("FixButton", actions, "Fix with Lumen", ButtonStyle.Primary, Icons.AutoAwesome);
+            var direction = TextButton("DirectionButton", actions, "Check direction", ButtonStyle.Secondary);
+            var bedroom = TextButton("BedroomButton", actions, "Make this the main bedroom", ButtonStyle.Secondary);
 
             SerializedWiring.Set(panel, "markText", mark);
             SerializedWiring.Set(panel, "verdictText", verdict);
@@ -125,7 +123,7 @@ namespace FloorPlanViz.Editor
         {
             var rect = Node(title, parent);
             Row(rect, Pad(0, 0, 8, 8), 12f);
-            var (badge, icon) = HeaderBuilder.Badge(rect, 34f, 19f, 10f);
+            var (badge, icon) = HeaderBuilder.Badge(rect, 34f, 19f);
             (badge.color, icon.text, icon.color) = (colour.WithAlpha(0.16f), glyph, Color.Lerp(colour, Color.black, 0.15f));
             var name = Label("Name", rect, title, TextStyle.Body, Theme.Label, wrap: false);
             name.fontSize = 16f;
@@ -144,6 +142,7 @@ namespace FloorPlanViz.Editor
             Icon("Icon", bar, Icons.Explore, 20f, Theme.SecondaryLabel);
             var text = Label("Text", bar, "", TextStyle.Subhead, Theme.Label, wrap: false);
             var change = Link("ChangeButton", bar, "Change", height: 44f);
+            InkFollows(bar.GetComponent<GlassPanel>());
             var pill = bar.gameObject.AddComponent<DoorPill>();
             SerializedWiring.Set(pill, "directionText", text);
             SerializedWiring.Set(pill, "changeButton", change);
@@ -157,11 +156,12 @@ namespace FloorPlanViz.Editor
             var pad = Stretch(Node("TurnPad", area), 0f, 0f, 0f, NavHeight);
             HitArea(pad);
             pad.gameObject.AddComponent<TurnPad>();
-            var bar = FootBar("DirectionBar", area, 60f, Pad(24, 6, 0, 0), 18f);
+            var bar = FootBar("DirectionBar", area, 60f, Pad(24, 8, 0, 0), 18f);
             var bearing = Label("Bearing", bar, "", TextStyle.Headline, Theme.Label, wrap: false);
             bearing.fontWeight = FontWeight.Regular;
             Size(bearing, width: 140f);
             FootButton("SetButton", bar, "Set direction", 128f);
+            InkFollows(bar.GetComponent<GlassPanel>());
             return bar.gameObject;
         }
 
@@ -169,16 +169,16 @@ namespace FloorPlanViz.Editor
         public static DirectionView Question(PanelFrames frames, PlanDetailScreen screen, GameObject bar)
         {
             var (panel, content, _) = frames.Tab<DirectionPanel>("Direction");
-            Spacer(content, 22f);
-            var title = Serif("Title", content, 27f, Theme.Brand, TextAlignmentOptions.Left);
-            Spacer(content, 10f);
-            Label("Hint", content, "Turn the ring around the model until it matches.", TextStyle.Subhead, Theme.Label);
-            Spacer(content, 8f);
-            Label("Once", content, "You only do this once. Sunlight and Vastu both use it.", TextStyle.Subhead, Theme.SecondaryLabel);
-            Spacer(content, 14f);
-            var door = Choice(content, "DoorButton", Icons.DoorFront, "");
-            var compass = Choice(content, "CompassButton", Icons.Explore, "Use this device’s compass");
-            var cancel = Choice(content, "CancelButton", Icons.Close, "Leave it as it was");
+            var copy = Copy("Copy", content, 18, 14);
+            var title = Serif("Title", copy, 27f, Theme.Brand, TextAlignmentOptions.Left);
+            Spacer(copy, 10f);
+            Label("Hint", copy, "Turn the ring around the model until it matches.", TextStyle.Subhead, Theme.Label);
+            Spacer(copy, 8f);
+            Label("Once", copy, "You only do this once. Sunlight and Vastu both use it.", TextStyle.Subhead, Theme.SecondaryLabel);
+            var choices = ListCard("Choices", content);
+            var door = Choice(choices, "DoorButton", Icons.DoorFront, "");
+            var compass = Choice(choices, "CompassButton", Icons.Explore, "Use this device’s compass");
+            var cancel = Choice(choices, "CancelButton", Icons.Close, "Leave it as it was");
 
             SerializedWiring.Set(panel, "titleText", title);
             SerializedWiring.Set(panel, "doorButton", door);
@@ -262,15 +262,16 @@ namespace FloorPlanViz.Editor
 
             var actions = Place(Node("Actions", safe), Vector2.zero, Vector2.right, bottom, new Vector2(0f, 12f), new Vector2(-40f, ActionsHeight));
             Column(actions, Pad(0), 6f, TextAnchor.UpperCenter);
-            var set = TextButton("SetButton", actions, "Set direction", ButtonStyle.Filled);
-            var byHand = TextButton("ByHandButton", actions, "Not at home? Turn it by hand", ButtonStyle.Plain, height: 44f);
+            var set = TextButton("SetButton", actions, "Set direction", ButtonStyle.Primary);
+            var byHand = Link("ByHandButton", actions, "Not at home? Turn it by hand", height: 44f);
+            byHand.GetComponent<HorizontalLayoutGroup>().childAlignment = TextAnchor.MiddleCenter;
             var byHandText = byHand.GetComponentInChildren<TMP_Text>();
             byHandText.color = Color.Lerp(Theme.Accent, Color.white, 0.6f);
             byHandText.fontSize = 15f;
 
             var corner = Vector2.up;
-            var close = IconButton("CloseButton", safe, Icons.Close, 40f, 22f, Color.white, Color.white.WithAlpha(0.14f));
-            Place((RectTransform)close.transform, corner, corner, corner, new Vector2(16f, -8f), Vector2.one * 40f);
+            var close = IconButton("CloseButton", safe, Icons.Close, FloatingControl, 24f, Color.white, Color.white.WithAlpha(0.14f));
+            Place((RectTransform)close.transform, corner, corner, corner, new Vector2(16f, -8f), Vector2.one * FloatingControl);
 
             SerializedWiring.Set(screen, "area", safe);
             SerializedWiring.Set(screen, "copy", copy);
@@ -297,8 +298,8 @@ namespace FloorPlanViz.Editor
             var line = Node("Door", parent);
             Row(line, Pad(0), 0f, TextAnchor.MiddleCenter);
             var rect = Node("DoorButton", line);
-            Size(rect, height: 34f);
-            var button = Pressable(rect, Fill(rect, Color.white.WithAlpha(0.14f), 17f), 0.7f);
+            Size(rect, height: SmallButton);
+            var button = Pressable(rect, Fill(rect, Color.white.WithAlpha(0.14f), Corner.Round), 0.7f);
             Row(rect, Pad(14, 8, 0, 0), 4f, TextAnchor.MiddleCenter);
             var label = Label("Label", rect, "", TextStyle.Subhead, Color.white, wrap: false);
             label.fontWeight = FontWeight.Medium;

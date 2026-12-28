@@ -3,6 +3,20 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V20: One system for every component (2026-12-28)
+
+Everything that floats is the same clear glass, and every part comes in one form. `UiKit` offers nothing else, so screens can't drift apart.
+
+- **The glass** barely blurs what is behind it. It evens out its contrast and bends it more and more towards the edge. `GlassRecipe` has the
+  numbers, opacity included (`Wash`). Over a dark picture small sheets turn smoky and what is written on them turns white (`GlassPanel.Dusk`,
+  `GlassInk`); `GlassBackdrop` knows how bright the picture is by reading back a tiny copy now and then.
+- **The plan page.** The live picture fills the screen and the details float over it on a panel, or on a sheet on a phone. `ClearView` widens the
+  camera's view so that the model stays framed in the part that is clear. As the panel is see-through, `PanelDeck` fades out what others cover.
+- **Menus, dialogs and messages** show the screen behind them, which `ScreenSnapshot` takes a still of just before they come up.
+- **Parts:** `Corner` has three sizes (panel 32, card 20, tile 10) and anything to tap has round ends. `ButtonStyle` is primary or secondary, plain or
+  glass, in two heights. `Segmented` is the only switch, tabs included. Lists are on a `ListCard`.
+- **AR and the picture viewer** use smoky glass that is plainly see-through, as there is no picture of the camera's view to bend.
+
 ## V19: Glass and the home page (2026-12-27)
 
 Controls that float over a picture are glass; anything to read stays on plain white.

@@ -110,6 +110,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(viewMode, "surroundings", surroundings);
             SerializedWiring.Set(viewMode, "reflections", new GameObject("RoomReflections").AddComponent<RoomReflections>());
             app.AddComponent<FrameRateGuard>();
+            OverlayBuilder.Prepare(overlays);
             var compass = VastuBuilder.Direction(overlays);
             var settingsSheet = OverlayBuilder.Settings(overlays);
             var menu = OverlayBuilder.Menu(overlays);

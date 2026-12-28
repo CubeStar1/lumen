@@ -14,6 +14,9 @@ namespace FloorPlanViz.UI
         [SerializeField] Vector2 slideFrom;
         [SerializeField] float scaleFrom = 1f;
 
+        [Tooltip("What the screen's glass shows, if that is the screen it comes up over.")]
+        [SerializeField] ScreenSnapshot behind;
+
         CanvasGroup group;
         Vector2 restingPosition;
         bool hasRestingPosition;
@@ -30,7 +33,10 @@ namespace FloorPlanViz.UI
             IsVisible = visible;
             Group.blocksRaycasts = visible && BlocksTouches;
             if (visible)
+            {
                 gameObject.SetActive(true);
+                LookBehind();
+            }
             Animate();
         }
 
@@ -49,7 +55,15 @@ namespace FloorPlanViz.UI
         {
             progress = 0f;
             SetVisible(true);
+            LookBehind();
             Animate();
+        }
+
+        /// <summary>Has the screen beneath pictured, while there is nothing of this one to see yet.</summary>
+        void LookBehind()
+        {
+            if (behind != null && progress == 0f)
+                behind.Take();
         }
 
         protected virtual bool BlocksTouches => true;
@@ -57,7 +71,7 @@ namespace FloorPlanViz.UI
         protected virtual void Update()
         {
             var goal = IsVisible ? 1f : 0f;
-            if (progress == goal)
+            if (progress == goal || IsVisible && behind != null && behind.IsTaking)
                 return;
             progress = Mathf.MoveTowards(progress, goal, Time.unscaledDeltaTime / (IsVisible ? ShowSeconds : HideSeconds));
             Animate();

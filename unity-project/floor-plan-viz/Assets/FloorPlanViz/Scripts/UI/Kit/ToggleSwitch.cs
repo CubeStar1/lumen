@@ -51,7 +51,7 @@ namespace FloorPlanViz.UI
             place = to;
             var eased = Mathf.SmoothStep(0f, 1f, to);
             knob.anchoredPosition = new Vector2(Mathf.Lerp(-travel, travel, eased), 0f);
-            track.color = Color.Lerp(Theme.Fill, Theme.Green, eased);
+            track.color = Color.Lerp(Theme.Shade, Theme.Green, eased);
         }
     }
 }

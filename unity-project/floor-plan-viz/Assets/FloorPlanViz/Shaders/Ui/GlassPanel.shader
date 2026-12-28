@@ -1,6 +1,7 @@
 Shader "FloorPlanViz/UI/GlassPanel"
 {
-    // A sheet of glass over a picture: frosted, bending what is behind it towards its edges, with light along its rim and a soft shadow.
+    // A sheet of clear glass over a picture. It is one material throughout: the picture, a little evened out, bends more and more towards the
+    // edge, where there is a hairline of light.
     // GlassPanel.cs packs each sheet's shape and look into its vertices, so all sheets over one picture draw together. Lengths are in points.
     Properties
     {
@@ -40,8 +41,9 @@ Shader "FloorPlanViz/UI/GlassPanel"
 
             static const float3 Luma = float3(0.2126, 0.7152, 0.0722);
             static const float2 TowardsLight = float2(-0.5, 0.866);
-            static const float Saturation = 1.45;
-            static const float Split = 0.1;
+            static const float Saturation = 1.4;
+            static const float Split = 0.05;
+            static const float ShadowDrop = 7;
 
             Texture2D _MainTex;
             SamplerState sampler_MainTex;
@@ -53,8 +55,8 @@ Shader "FloorPlanViz/UI/GlassPanel"
                 float4 colour : COLOR;
                 float4 shape : TEXCOORD0;    // point from the middle, half size
                 float4 behind : TEXCOORD1;   // the picture's spot at the middle, and how far it goes per point
-                float4 bend : TEXCOORD2;     // corner radius, bevel, bend, blur level (or minus the opacity, with no picture)
-                float4 look : TEXCOORD3;     // wash, shine, shadow, packed tint
+                float4 bend : TEXCOORD2;     // corner radius, bevel, bend, two blur levels (or minus the opacity, with no picture)
+                float4 look : TEXCOORD3;     // packed wash and calm, shine, shadow, packed tint
             };
 
             struct Varyings
@@ -64,7 +66,7 @@ Shader "FloorPlanViz/UI/GlassPanel"
                 float4 shape : TEXCOORD0;
                 nointerpolation float4 behind : TEXCOORD1;
                 nointerpolation float4 bend : TEXCOORD2;
-                nointerpolation float3 look : TEXCOORD3;
+                nointerpolation float4 look : TEXCOORD3;   // wash, shine, shadow, calm
                 nointerpolation float3 tint : TEXCOORD4;
                 float2 place : TEXCOORD5;
             };
@@ -82,10 +84,18 @@ Shader "FloorPlanViz/UI/GlassPanel"
                 output.shape = input.shape;
                 output.behind = input.behind;
                 output.bend = input.bend;
-                output.look = input.look.xyz;
+                output.look = float4(fmod(input.look.x, 256) / 255, input.look.yz, floor(input.look.x / 256) / 255);
                 output.tint = Unpack(input.look.w);
                 output.place = input.position.xy;
                 return output;
+            }
+
+            // The way out of a rounded box whose corners are wide enough for the bend to turn smoothly round them.
+            float2 WayOut(float2 at, float2 halfSize, float radius)
+            {
+                radius = min(radius, min(halfSize.x, halfSize.y));
+                float2 outer = max(abs(at) - halfSize + radius, 0);
+                return outer / max(length(outer), 0.001) * (at < 0 ? -1 : 1);
             }
 
             // The distance to the edge of a rounded box, negative inside, and the way out of it.
@@ -126,16 +136,18 @@ Shader "FloorPlanViz/UI/GlassPanel"
 
             float3 Behind(Varyings input, float2 shift)
             {
-                float3 colour;
-                if (dot(shift, shift) < 0.01)
-                    colour = Smooth(input.behind.xy + input.shape.xy * input.behind.zw, input.bend.w);
-                else
+                float level = fmod(input.bend.w, 16);
+                float2 spot = input.behind.xy + (input.shape.xy + shift) * input.behind.zw;
+                float3 colour = Smooth(spot, level);
+                if (dot(shift, shift) > 1)
                 {
-                    colour.r = Smooth(input.behind.xy + (input.shape.xy + shift * (1 + Split)) * input.behind.zw, input.bend.w).r;
-                    colour.g = Smooth(input.behind.xy + (input.shape.xy + shift) * input.behind.zw, input.bend.w).g;
-                    colour.b = Smooth(input.behind.xy + (input.shape.xy + shift * (1 - Split)) * input.behind.zw, input.bend.w).b;
+                    float2 apart = shift * Split * input.behind.zw;
+                    colour.r = Smooth(spot + apart, level).r;
+                    colour.b = Smooth(spot - apart, level).b;
                 }
                 colour = Seen(colour);
+                if (input.look.w > 0)
+                    colour = lerp(colour, Seen(Smooth(spot, floor(input.bend.w / 16))), input.look.w);
                 return saturate(lerp(dot(colour, Luma), colour, Saturation));
             }
 
@@ -153,20 +165,17 @@ Shader "FloorPlanViz/UI/GlassPanel"
                 if (!isPlain)
                 {
                     float rise = 1 - saturate(inside / bevel);
-                    float2 shift = -box.yz * input.bend.z * (1 - sqrt(max(1 - rise * rise, 0)));
+                    float2 shift = -WayOut(at, halfSize, max(radius, bevel * 1.5)) * input.bend.z * (1 - sqrt(max(1 - rise * rise, 0)));
                     colour = lerp(Behind(input, shift), input.tint, input.look.x);
                 }
 
                 float side = dot(box.yz, TowardsLight);
-                float lit = pow(abs(side), 2.2) * (side > 0 ? 1 : 0.62);
-                float rimAt = (inside - 0.55) / 0.55;
-                float rim = exp(-rimAt * rimAt) * (0.28 + 0.72 * lit);
-                float glow = pow(1 - saturate(inside / 9), 2.4) * (0.05 + 0.3 * lit);
-                float dark = pow(1 - saturate(inside / 5), 2) * 0.09 * (1 - lit);
-                colour *= 1 - dark;
-                colour += (1 - colour) * saturate((rim * 0.9 + glow) * input.look.y);
+                float lit = 0.22 + 0.78 * pow(abs(side), 1.6) * (side > 0 ? 1 : 0.7);
+                float rimAt = (inside - 0.45) / 0.42;
+                float rim = exp(-rimAt * rimAt) * 0.95 + exp(-inside / 2.6) * 0.16;
+                colour += (1 - colour) * saturate(rim * lit * input.look.y);
 
-                float fall = 1 / (1 + exp(Box(at + float2(0, 5), halfSize, radius).x / 5.5));
+                float fall = 1 / (1 + exp(Box(at + float2(0, ShadowDrop), halfSize, radius).x / 6));
                 float lineAt = (box.x - 0.4) / 0.45;
                 float shade = saturate(fall * input.look.z + exp(-lineAt * lineAt) * 0.5 * input.look.z);
                 shade = 1 - pow(1 - shade, 2.2);

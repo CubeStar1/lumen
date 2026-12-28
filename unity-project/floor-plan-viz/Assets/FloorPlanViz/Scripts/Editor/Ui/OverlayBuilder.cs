@@ -1,6 +1,7 @@
 using FloorPlanViz.UI;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 using static FloorPlanViz.Editor.UiKit;
 using UButton = UnityEngine.UI.Button;
 
@@ -8,22 +9,33 @@ namespace FloorPlanViz.Editor
 {
     static class OverlayBuilder
     {
-        const float SheetWidth = 640f;
-        const float AlertWidth = 280f;
+        const float SheetWidth = 520f;
+        const float AlertWidth = 320f;
         const float SheetSlide = -260f;
         const float AlertScale = 1.12f;
-        const float MenuWidth = 268f;
+        const float MenuWidth = 262f;
+        const float MenuRowHeight = 46f;
         const float MenuScale = 0.72f;
+
+        static ScreenSnapshot snapshot;
+
+        /// <summary>Lays down the picture of the screen that the glass of everything built after it shows.</summary>
+        public static void Prepare(Transform root)
+        {
+            var layer = Stretch(Node("ScreenBehind", root));
+            layer.gameObject.AddComponent<GlassBackdrop>();
+            snapshot = layer.gameObject.AddComponent<ScreenSnapshot>();
+        }
 
         public static SettingsSheet Settings(Transform root)
         {
             var (screen, safe, dismiss) = Overlay<SettingsSheet>("SettingsSheet", root, Theme.Scrim);
             var (host, card) = Sheet(safe);
             Heading(card, "Server", "The computer running the Floor Plan backend. It needs to be on the same Wi-Fi as this device.");
-            var field = TextField("ServerField", card, "http://192.168.1.10:8000", multiline: false, height: 46f);
+            var field = TextField("ServerField", card, "http://192.168.1.10:8000", multiline: false, height: LargeButton);
             field.keyboardType = TouchScreenKeyboardType.URL;
             var badge = Connection(card);
-            var (test, done) = ButtonPair(card, "Test connection", "Done", ButtonStyle.Tinted);
+            var (test, done) = ButtonPair(card, "Test connection", "Done", "TestButton", "DoneButton");
 
             Wire(screen, host, new Vector2(0f, SheetSlide));
             SerializedWiring.Set(screen, "serverField", field);
@@ -51,62 +63,66 @@ namespace FloorPlanViz.Editor
             var middle = Vector2.one * 0.5f;
             var origin = Place(Node("Origin", safe), middle, middle, middle, Vector2.zero, Vector2.zero);
             var panel = Place(Node("Panel", origin), middle, middle, Vector2.one, Vector2.zero, new Vector2(MenuWidth, 0f));
-            Fill(panel, Theme.Surface, 14f);
-            DropShadow(panel, 26f, 0.26f);
-            Column(panel, Pad(0), 0f);
+            Glass(panel, GlassLook.Menu, Corner.Panel).raycastTarget = true;
+            Column(panel, Pad(0, 0, 8, 8), 0f);
             FitContent(panel, horizontal: false, vertical: true);
-            var list = Card("List", panel, 14f, clip: true);
-            Column(list, Pad(0), 0f);
 
             Wire(screen, panel, Vector2.zero, MenuScale);
             SerializedWiring.Set(screen, "origin", origin);
             SerializedWiring.Set(screen, "panel", panel);
-            SerializedWiring.Set(screen, "list", list);
-            SerializedWiring.Set(screen, "rowTemplate", MenuItem(list));
+            SerializedWiring.Set(screen, "list", panel);
+            SerializedWiring.Set(screen, "rowTemplate", MenuItem("Row", panel, Icons.Edit, ""));
             SerializedWiring.Set(screen, "dismissArea", dismiss);
             return screen;
         }
 
-        static MenuRow MenuItem(Transform parent)
+        /// <summary>A choice in a menu: an icon and what it does.</summary>
+        internal static MenuRow MenuItem(string name, Transform parent, string glyph, string words)
         {
-            var rect = Node("Row", parent);
-            Size(rect, height: 48f);
-            var button = Pressable(rect, Fill(rect, Theme.Surface), 0.92f);
-            Row(rect, Pad(16, 14, 0, 0), 10f);
-            var label = Label("Label", rect, "", TextStyle.Body, Theme.Label, wrap: false);
-            Size(label, width: 0f, flexibleWidth: 1f);
-            var icon = Icon("Icon", rect, Icons.Edit, 22f, Theme.Label);
+            var rect = MenuLine(name, parent);
+            var button = RowButton(rect);
+            var (icon, label) = MenuWords(rect, glyph, words);
             var row = rect.gameObject.AddComponent<MenuRow>();
+            var line = Node("Separator", rect);
+            line.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+            Place(line, Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(-36f, Hairline));
+            Fill(line, Theme.Separator);
+            line.gameObject.SetActive(false);
             SerializedWiring.Set(row, "button", button);
             SerializedWiring.Set(row, "labelText", label);
             SerializedWiring.Set(row, "iconText", icon);
-            SerializedWiring.Set(row, "separator", BottomSeparator(rect, 0f));
+            SerializedWiring.Set(row, "separator", line.gameObject);
             return row;
+        }
+
+        internal static RectTransform MenuLine(string name, Transform parent)
+        {
+            var rect = Node(name, parent);
+            Size(rect, height: MenuRowHeight);
+            Row(rect, Pad(18, 18, 0, 0), 13f);
+            return rect;
+        }
+
+        internal static (TMP_Text icon, TMP_Text label) MenuWords(Transform line, string glyph, string words)
+        {
+            var icon = Icon("Icon", line, glyph, 22f, Theme.Brand);
+            var label = Label("Label", line, words, TextStyle.Body, Theme.Label, wrap: false);
+            label.fontSize = 16f;
+            Size(label, width: 0f, flexibleWidth: 1f);
+            return (icon, label);
         }
 
         public static PromptDialog Prompt(Transform root)
         {
             var (screen, safe, _) = Overlay<PromptDialog>("PromptDialog", root, Theme.Scrim);
             var card = Alert(safe);
-            var body = Node("Body", card);
-            Column(body, Pad(16, 16, 20, 16), 14f);
-            var title = Label("Title", body, "Rename", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center);
-            var message = Label("Message", body, "", TextStyle.Footnote, Theme.Label, TextAlignmentOptions.Center);
-            var field = TextField("Field", body, "Name", multiline: false, height: 38f, radius: 8f);
-
-            Separator(card);
-            var buttons = Node("Buttons", card);
-            Size(buttons, height: 46f);
-            Row(buttons, Pad(0), 0f, TextAnchor.MiddleCenter);
-            var cancel = TextButton("CancelButton", buttons, "Cancel", ButtonStyle.Plain, height: 46f, radius: 0f);
-            Size(cancel, width: 0f, height: 46f, flexibleWidth: 1f);
-            var divider = Node("Divider", buttons);
-            Size(divider, width: Hairline, height: 46f);
-            Fill(divider, Theme.Separator);
-            var confirm = TextButton("ConfirmButton", buttons, "Save", ButtonStyle.Plain, height: 46f, radius: 0f);
-            Size(confirm, width: 0f, height: 46f, flexibleWidth: 1f);
+            var copy = Copy("Copy", card);
+            var title = Label("Title", copy, "Rename", TextStyle.Headline, Theme.Label);
+            Spacer(copy, 5f);
+            var message = Label("Message", copy, "", TextStyle.Subhead, Theme.SecondaryLabel);
+            var field = TextField("Field", card, "Name", multiline: false, height: LargeButton);
+            var (cancel, confirm) = ButtonPair(card, "Cancel", "Save", "CancelButton", "ConfirmButton");
             var confirmLabel = confirm.GetComponentInChildren<TMP_Text>();
-            confirmLabel.fontWeight = FontWeight.SemiBold;
 
             Wire(screen, card, Vector2.zero, AlertScale);
             SerializedWiring.Set(screen, "titleText", title);
@@ -115,6 +131,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "cancelButton", cancel);
             SerializedWiring.Set(screen, "confirmButton", confirm);
             SerializedWiring.Set(screen, "confirmLabel", confirmLabel);
+            SerializedWiring.Set(screen, "confirmFill", confirm.GetComponent<Image>());
             return screen;
         }
 
@@ -125,7 +142,7 @@ namespace FloorPlanViz.Editor
             var panel = Stretch(Node("Panel", screen.transform));
             HitArea(panel);
             var middle = Vector2.one * 0.5f;
-            var picture = Place(Node("Picture", panel), middle, middle, middle, Vector2.zero, Vector2.zero).gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            var picture = Place(Node("Picture", panel), middle, middle, middle, Vector2.zero, Vector2.zero).gameObject.AddComponent<RawImage>();
             picture.raycastTarget = false;
             var zoom = panel.gameObject.AddComponent<PinchZoom>();
             SerializedWiring.Set(zoom, "picture", picture);
@@ -133,14 +150,14 @@ namespace FloorPlanViz.Editor
             var safe = SafeArea(screen.transform);
             var bar = Place(Node("Bar", safe), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, 56f));
             var controls = bar.gameObject.AddComponent<CanvasGroup>();
-            var titleBack = Place(Node("TitleBack", bar), middle, middle, middle, Vector2.zero, new Vector2(0f, 34f));
-            Fill(titleBack, Theme.Glass, 17f);
-            Row(titleBack, Pad(16, 16, 0, 0), 0f, TextAnchor.MiddleCenter);
+            var titleBack = Place(Node("TitleBack", bar), middle, middle, middle, Vector2.zero, new Vector2(0f, FloatingControl));
+            Glass(titleBack, GlassLook.Smoke, Corner.Round);
+            Row(titleBack, Pad(18, 18, 0, 0), 0f, TextAnchor.MiddleCenter);
             FitContent(titleBack, horizontal: true, vertical: false);
             var title = Label("Title", titleBack, "", TextStyle.Headline, Theme.OnGlass, TextAlignmentOptions.Center, wrap: false);
-            var close = IconButton("CloseButton", bar, Icons.Close, 36f, 21f, Theme.OnGlass, Theme.Glass);
+            var close = SmokeButton("CloseButton", bar, Icons.Close, FloatingControl, 23f);
             var right = new Vector2(1f, 0.5f);
-            Place((RectTransform)close.transform, right, right, right, new Vector2(-16f, 0f), Vector2.one * 36f);
+            Place((RectTransform)close.transform, right, right, right, new Vector2(-16f, 0f), Vector2.one * FloatingControl);
 
             Wire(screen, panel, Vector2.zero, 0.94f);
             SerializedWiring.Set(screen, "zoom", zoom);
@@ -159,17 +176,16 @@ namespace FloorPlanViz.Editor
             var group = content.gameObject.AddComponent<CanvasGroup>();
             Fill(Stretch(Node("Scrim", content)), Theme.Scrim);
             var card = Alert(SafeArea(content));
-            var body = Node("Body", card);
-            Column(body, Pad(20, 20, 26, 16), 8f, TextAnchor.UpperCenter).childForceExpandWidth = true;
-            var spinnerRow = Node("SpinnerRow", body);
-            Row(spinnerRow, Pad(0), 0f, TextAnchor.MiddleCenter);
-            ActivityIndicator("Spinner", spinnerRow, 34f, Theme.Accent);
-            Spacer(body, 4f);
-            var title = Label("Title", body, "Working", TextStyle.Headline, Theme.Label, TextAlignmentOptions.Center);
-            var stage = Label("Stage", body, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Center);
-            Separator(card);
-            var cancel = TextButton("CancelButton", card, "Cancel", ButtonStyle.Plain, height: 46f, radius: 0f);
+            var spinnerRow = Copy("SpinnerRow", card);
+            Row(Node("Line", spinnerRow), Pad(0), 0f);
+            ActivityIndicator("Spinner", spinnerRow.GetChild(0), 30f, Theme.Accent);
+            var copy = Copy("Copy", card);
+            var title = Label("Title", copy, "Working", TextStyle.Headline, Theme.Label);
+            Spacer(copy, 5f);
+            var stage = Label("Stage", copy, "", TextStyle.Subhead, Theme.SecondaryLabel);
+            var cancel = TextButton("CancelButton", card, "Cancel", ButtonStyle.Secondary);
 
+            SerializedWiring.Set(screen, "behind", snapshot);
             SerializedWiring.Set(screen, "titleText", title);
             SerializedWiring.Set(screen, "stageText", stage);
             SerializedWiring.Set(screen, "content", group);
@@ -201,10 +217,8 @@ namespace FloorPlanViz.Editor
             var elapsed = Label("Elapsed", workingColumn, "", TextStyle.Footnote, Theme.OnGlass.WithAlpha(0.5f), TextAlignmentOptions.Center, wrap: false);
             var cancelRow = Node("CancelRow", workingColumn);
             Row(cancelRow, Pad(0, 0, 8, 0), 0f, TextAnchor.MiddleCenter);
-            var cancel = TextButton("CancelButton", cancelRow, "Cancel", ButtonStyle.Gray, height: 44f, radius: 22f);
-            Size(cancel, width: 120f, height: 44f);
-            cancel.GetComponent<UnityEngine.UI.Image>().color = Color.white.WithAlpha(0.14f);
-            cancel.GetComponentInChildren<TMP_Text>().color = Theme.OnGlass;
+            var cancel = TextButton("CancelButton", cancelRow, "Cancel", ButtonStyle.Smoke);
+            Size(cancel, width: 120f, height: LargeButton);
 
             var (ready, readyColumn) = Words("Ready", safe);
             ready.blocksRaycasts = false;
@@ -242,16 +256,16 @@ namespace FloorPlanViz.Editor
             Responsive(host, 460f, 16);
             FitContent(host, horizontal: false, vertical: true);
 
-            var card = Card("Card", host, 16f);
-            DropShadow(card, 14f, 0.18f);
-            Row(card, Pad(14, 16, 12, 12), 10f);
-            var icon = Icon("Icon", card, Icons.CheckCircle, 22f, Theme.Green);
+            var card = Node("Card", host);
+            Glass(card, GlassLook.Menu, Corner.Panel);
+            Row(card, Pad(16, 8, 8, 8), 10f);
+            var icon = Icon("Icon", card, Icons.CheckCircle, 23f, Theme.Green);
             var message = Label("Message", card, "", TextStyle.Subhead, Theme.Label);
-            Size(message, width: 0f, flexibleWidth: 1f);
-            var action = TextButton("ActionButton", card, "", ButtonStyle.Tinted, height: 34f, radius: 17f);
-            Size(action, width: 88f, height: 34f);
+            message.fontWeight = FontWeight.Medium;
+            Size(message, width: 0f, height: SmallButton, flexibleWidth: 1f);
+            var action = TextButton("ActionButton", card, "", ButtonStyle.Secondary, height: SmallButton);
+            Size(action, width: 88f, height: SmallButton);
             var actionLabel = action.GetComponentInChildren<TMP_Text>();
-            actionLabel.fontSize = 15f;
 
             Wire(screen, host, new Vector2(0f, 60f));
             SerializedWiring.Set(screen, "actionButton", action);
@@ -267,7 +281,7 @@ namespace FloorPlanViz.Editor
             var backdrop = Stretch(Node("Scrim", screen.transform));
             var image = Fill(backdrop, scrim);
             var dismiss = Pressable(backdrop, image, 1f);
-            dismiss.transition = UnityEngine.UI.Selectable.Transition.None;
+            dismiss.transition = Selectable.Transition.None;
             var safe = SafeArea(screen.transform);
             safe.gameObject.AddComponent<KeyboardAvoider>();
             return (screen, safe, dismiss);
@@ -289,31 +303,22 @@ namespace FloorPlanViz.Editor
             return host;
         }
 
+        /// <summary>A dialog that comes up from the foot of the screen, clear of its edges.</summary>
         static (RectTransform host, RectTransform card) Sheet(RectTransform safe)
         {
-            var host = BottomHost(safe, SheetWidth, 0);
-            var card = Card("Card", host, 16f);
-            Column(card, Pad(20, 20, 8, 20), 12f);
-
-            var skirt = Place(Node("Skirt", card), Vector2.zero, Vector2.right, new Vector2(0.5f, 1f), new Vector2(0f, 20f), new Vector2(0f, 400f));
-            skirt.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
-            skirt.SetAsFirstSibling();
-            Fill(skirt, Theme.Surface);
-
-            var grabberRow = Node("GrabberRow", card);
-            Row(grabberRow, Pad(0, 0, 0, 2), 0f, TextAnchor.MiddleCenter);
-            var grabber = Node("Grabber", grabberRow);
-            Size(grabber, width: 36f, height: 5f);
-            Fill(grabber, Theme.TertiaryLabel, 2.5f);
+            var host = BottomHost(safe, SheetWidth, 12);
+            var card = Node("Card", host);
+            Glass(card, GlassLook.Popup, Corner.Panel).raycastTarget = true;
+            Column(card, Pad(16, 16, 20, 16), 12f);
             return (host, card);
         }
 
+        /// <summary>A dialog in the middle of the screen: words on the left, then its buttons.</summary>
         static RectTransform Alert(RectTransform safe)
         {
             var card = Place(Node("Card", safe), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, new Vector2(AlertWidth, 0f));
-            Fill(card, Theme.Surface.WithAlpha(0.98f), 14f);
-            card.gameObject.AddComponent<UnityEngine.UI.Mask>();
-            Column(card, Pad(0), 0f);
+            Glass(card, GlassLook.Popup, Corner.Panel).raycastTarget = true;
+            Column(card, Pad(16, 16, 22, 16), 16f);
             FitContent(card, horizontal: false, vertical: true);
             return card;
         }
@@ -321,16 +326,20 @@ namespace FloorPlanViz.Editor
         static void Heading(Transform card, string title, string detail)
         {
             var block = Node("Heading", card);
-            Column(block, Pad(4, 4, 6, 2), 4f);
+            Column(block, Pad(CardInset, CardInset, 0, 2), 4f);
             Label("Title", block, title, TextStyle.Title3, Theme.Label);
             Label("Detail", block, detail, TextStyle.Subhead, Theme.SecondaryLabel);
         }
 
-        static (UButton secondary, UButton primary) ButtonPair(Transform parent, string secondary, string primary, ButtonStyle secondaryStyle = ButtonStyle.Gray)
+        /// <summary>A dialog's two buttons, side by side.</summary>
+        static (UButton secondary, UButton primary) ButtonPair(Transform parent, string secondary, string primary, string secondaryName, string primaryName)
         {
             var row = Node("Buttons", parent);
-            Row(row, Pad(0, 0, 6, 0), 10f, TextAnchor.MiddleCenter, expand: true);
-            return (TextButton("SecondaryButton", row, secondary, secondaryStyle), TextButton("PrimaryButton", row, primary, ButtonStyle.Filled));
+            Row(row, Pad(0, 0, 2, 0), 8f, TextAnchor.MiddleCenter, expand: true);
+            var pair = (TextButton(secondaryName, row, secondary, ButtonStyle.Secondary), TextButton(primaryName, row, primary, ButtonStyle.Primary));
+            Size(pair.Item1, width: 0f, height: LargeButton, flexibleWidth: 1f);
+            Size(pair.Item2, width: 0f, height: LargeButton, flexibleWidth: 1f);
+            return pair;
         }
 
         static void Wire(AppScreen screen, RectTransform panel, Vector2 slideFrom, float scaleFrom = 1f)
@@ -338,6 +347,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "scaleFrom", scaleFrom);
             SerializedWiring.Set(screen, "slidingPanel", panel);
             SerializedWiring.Set(screen, "slideFrom", slideFrom);
+            SerializedWiring.Set(screen, "behind", snapshot);
         }
     }
 }

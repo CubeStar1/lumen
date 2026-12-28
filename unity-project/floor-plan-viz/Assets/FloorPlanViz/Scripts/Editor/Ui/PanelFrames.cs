@@ -8,36 +8,51 @@ using static FloorPlanViz.Editor.UiKit;
 namespace FloorPlanViz.Editor
 {
     /// <summary>
-    /// Makes the panels that lie over each other beside a plan's picture, and keeps the parts of each that <see cref="DetailLayout"/> arranges.
-    /// A panel of a tab leaves the top to the page's own header; any other has a header of its own and covers that.
+    /// Makes the panels that lie over each other on the sheet of glass beside a plan's picture, and keeps the parts of each that
+    /// <see cref="DetailLayout"/> arranges. A panel of a tab leaves the top to the page's own header; any other has a header of its own and
+    /// covers that.
     /// </summary>
     sealed class PanelFrames
     {
-        public const float Side = 20f;
-        public const float HeaderHeight = 84f;
-        const float SheetRadius = 22f;
+        /// <summary>Between the edge of the glass and the cards on it.</summary>
+        public const float Side = 12f;
+
+        /// <summary>Between the edge of the glass and words, in line with those on the cards.</summary>
+        public const float TextSide = Side + CardInset;
+
+        public const float HeaderHeight = 86f;
 
         /// <summary>Wider than any panel, so its content always fills it.</summary>
         const float FullWidth = 4000f;
 
-        /// <summary>How far backgrounds run past the safe area, to the screen's edges.</summary>
-        const float Overhang = 200f;
+        /// <summary>How far lists fade out at their ends.</summary>
+        const int Softness = 14;
 
         readonly DetailLayout layout;
         readonly Transform parent;
         readonly List<RectTransform> bodies = new();
-        readonly List<RectTransform> backings = new();
         readonly List<GameObject> grabbers = new();
+        readonly List<CanvasGroup> layers = new();
+        CanvasGroup header;
+        int coversFrom;
 
         public PanelFrames(DetailLayout layout, Transform parent) => (this.layout, this.parent) = (layout, parent);
 
-        public Transform Parent => parent;
+        /// <summary>A layer of its own for the next panel, over those before it.</summary>
+        public Transform Layer(string name)
+        {
+            var layer = Stretch(Node(name + "Layer", parent));
+            layers.Add(layer.gameObject.AddComponent<CanvasGroup>());
+            return layer;
+        }
+
+        /// <summary>What lies over all of the panels.</summary>
+        public Transform Front => parent;
 
         /// <summary>A scrolling panel for one of the tabs.</summary>
         public (T panel, RectTransform content, MomentumScroll scroll) Tab<T>(string name) where T : AppScreen
         {
-            var panel = Page<T>(name, parent);
-            backings.Add(Backing(panel.transform));
+            var panel = Page<T>(name, Layer(name));
             var (scroll, content) = Body(panel.transform, HeaderBuilder.Height);
             SerializedWiring.Set(panel, "slidingPanel", scroll.viewport);
             SerializedWiring.Set(panel, "slideFrom", new Vector2(0f, -20f));
@@ -45,64 +60,77 @@ namespace FloorPlanViz.Editor
             return (panel, content, scroll);
         }
 
+        /// <summary>The page's own header. Every panel made after it covers it.</summary>
+        public RectTransform Header(float height)
+        {
+            coversFrom = layers.Count;
+            var rect = Handle(parent, height);
+            header = rect.gameObject.AddComponent<CanvasGroup>();
+            return rect;
+        }
+
         /// <summary>A scrolling panel with a header of its own.</summary>
         public (T panel, RectTransform header, RectTransform content, MomentumScroll scroll) Cover<T>(string name, float height = HeaderHeight) where T : AppScreen
         {
-            var (panel, header) = Blank<T>(name, height);
+            var (panel, top) = Blank<T>(name, height);
             var (scroll, content) = Body(panel.transform, height);
-            header.SetAsLastSibling();
-            return (panel, header, content, scroll);
+            top.SetAsLastSibling();
+            return (panel, top, content, scroll);
         }
 
         /// <summary>A panel with a header of its own and nothing under it yet.</summary>
         public (T panel, RectTransform header) Blank<T>(string name, float height = HeaderHeight) where T : AppScreen
         {
-            var panel = Page<T>(name, parent);
-            backings.Add(Backing(panel.transform));
-            var header = Handle(panel.transform, height);
+            var panel = Page<T>(name, Layer(name));
+            var top = Handle(panel.transform, height);
             panel.gameObject.SetActive(false);
-            return (panel, header);
+            return (panel, top);
         }
 
         /// <summary>The part a phone's sheet is pulled by.</summary>
-        public RectTransform Handle(Transform host, float height)
+        RectTransform Handle(Transform host, float height)
         {
             var top = new Vector2(0.5f, 1f);
-            var header = Place(Node("Header", host), Vector2.up, Vector2.one, top, Vector2.zero, new Vector2(0f, height));
-            HitArea(header);
-            SerializedWiring.Set(header.gameObject.AddComponent<SheetHandle>(), "layout", layout);
-            var grabber = Place(Node("Grabber", header), top, top, top, new Vector2(0f, -7f), new Vector2(36f, 5f));
-            Fill(grabber, Theme.TertiaryLabel, 2.5f);
-            grabbers.Add(grabber.gameObject);
-            return header;
+            var rect = Place(Node("Header", host), Vector2.up, Vector2.one, top, Vector2.zero, new Vector2(0f, height));
+            HitArea(rect);
+            SerializedWiring.Set(rect.gameObject.AddComponent<SheetHandle>(), "layout", layout);
+            Grabber(rect);
+            return rect;
         }
 
-        /// <summary>A scrolling column that is cut off at the panel's edges.</summary>
+        void Grabber(Transform host)
+        {
+            var top = new Vector2(0.5f, 1f);
+            var grabber = Place(Node("Grabber", host), top, top, top, new Vector2(0f, -6f), new Vector2(36f, 5f));
+            Fill(grabber, Theme.Brand.WithAlpha(0.3f), 2.5f);
+            grabbers.Add(grabber.gameObject);
+        }
+
+        /// <summary>A scrolling column that fades out at the panel's ends.</summary>
         public (MomentumScroll scroll, RectTransform content) Body(Transform host, float top)
         {
             var body = Stretch(Node("Body", host), top: top);
-            var (scroll, content) = Scroll("Scroll", body, Pad((int)Side, (int)Side, 0, 28), 0f, FullWidth);
-            scroll.viewport.gameObject.AddComponent<RectMask2D>();
-            bodies.Add(body);
+            var (scroll, content) = Scroll("Scroll", body, Pad((int)Side, (int)Side, 0, 24), 0f, FullWidth);
+            Add(body, scroll);
             return (scroll, content);
         }
 
-        /// <summary>Has the list in an area of its own making end clear of the message box.</summary>
-        public void Add(RectTransform body) => bodies.Add(body);
-
-        /// <summary>A panel's white surface, on to the edges of the screen. Its rounded corners show only where it is a sheet.</summary>
-        public static RectTransform Backing(Transform panel)
+        /// <summary>Has a list end clear of the message box, and fade out before it.</summary>
+        public void Add(RectTransform body, MomentumScroll scroll)
         {
-            var back = Stretch(Node("Back", panel), bottom: -Overhang);
-            Fill(back, Theme.Surface, SheetRadius).raycastTarget = true;
-            return back;
+            if (!scroll.viewport.TryGetComponent<RectMask2D>(out var mask))
+                mask = scroll.viewport.gameObject.AddComponent<RectMask2D>();
+            mask.softness = new Vector2Int(0, Softness);
+            bodies.Add(body);
         }
 
-        public void Wire(RectTransform ownBacking)
+        public void Wire()
         {
-            backings.Add(ownBacking);
+            var deck = parent.gameObject.AddComponent<PanelDeck>();
+            SerializedWiring.Set(deck, "layers", layers.ToArray());
+            SerializedWiring.Set(deck, "coversFrom", coversFrom);
+            SerializedWiring.Set(deck, "header", header);
             SerializedWiring.Set(layout, "lists", bodies.Select(b => b.GetComponentInChildren<MomentumScroll>(true)).ToArray());
-            SerializedWiring.Set(layout, "backings", backings.ToArray());
             SerializedWiring.Set(layout, "grabbers", grabbers.ToArray());
         }
     }

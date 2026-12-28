@@ -13,18 +13,23 @@ namespace FloorPlanViz.UI
         public static readonly Color Background = Hex(0xF2F2F7);
         public static readonly Color Surface = Color.white;
         public static readonly Color Label = Hex(0x1C1C1E);
-        public static readonly Color SecondaryLabel = Hex(0x8A8A8E);
+        public static readonly Color SecondaryLabel = Hex(0x666A74);
         public static readonly Color TertiaryLabel = Hex(0xC4C4C6);
-        public static readonly Color Separator = Hex(0xE3E3E8);
+
+        /// <summary>A hairline, a quiet button or the track of a switch, on any light surface.</summary>
+        public static readonly Color Separator = Brand.WithAlpha(0.2f);
+        public static readonly Color Shade = Brand.WithAlpha(0.17f);
+
+        /// <summary>A card on a sheet of glass.</summary>
+        public static readonly Color Card = new(1f, 1f, 1f, 0.42f);
+
         public static readonly Color Fill = Hex(0xE9E9EE);
         public static readonly Color Accent = Hex(0x007AFF);
         public static readonly Color AccentTint = new(0f, 0.48f, 1f, 0.12f);
         public static readonly Color Green = Hex(0x34C759);
         public static readonly Color Orange = Hex(0xFF9500);
         public static readonly Color Red = Hex(0xFF3B30);
-        public static readonly Color Scrim = new(0f, 0f, 0f, 0.32f);
-        public static readonly Color Glass = new(0.08f, 0.08f, 0.1f, 0.55f);
-        public static readonly Color GlassActive = new(1f, 1f, 1f, 0.95f);
+        public static readonly Color Scrim = new(0f, 0f, 0f, 0.3f);
         public static readonly Color OnGlass = Color.white;
 
         /// <summary>The blue light of the generation scene.</summary>

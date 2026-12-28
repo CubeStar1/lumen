@@ -1,4 +1,6 @@
+using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace FloorPlanViz.UI
 {
@@ -9,6 +11,12 @@ namespace FloorPlanViz.UI
     {
         const int Shrink = 2;
 
+        /// <summary>The picture's size, across, when it is looked at for how bright it is.</summary>
+        const int GlanceWidth = 24;
+        const float GlanceSeconds = 0.2f;
+
+        static readonly Vector3 Luma = new(0.2126f, 0.7152f, 0.0722f);
+
         [Tooltip("The picture to follow, if it is one of ours. Otherwise the picture is given, and fills this rectangle.")]
         [SerializeField] RoundedPicture picture;
 
@@ -18,6 +26,11 @@ namespace FloorPlanViz.UI
         Texture source;
         RenderTexture softened;
         bool isStale;
+        float[] brightness;
+        int glanceWidth;
+        float glanceAt;
+        bool isGlancing;
+        bool isWeighed;
 
         /// <summary>The picture, or null while there is nothing to see through glass.</summary>
         public Texture Source
@@ -29,6 +42,7 @@ namespace FloorPlanViz.UI
                     return;
                 source = value;
                 isStale = true;
+                brightness = null;
             }
         }
 
@@ -53,14 +67,66 @@ namespace FloorPlanViz.UI
             return extent == null ? area.rect.Contains(middle) : extent.rect.Contains(extent.InverseTransformPoint(sheet.TransformPoint(sheet.rect.center)));
         }
 
+        /// <summary>How bright the picture looks behind a sheet, from 0 to 1, or null while that isn't known.</summary>
+        /// <param name="spot">Where the sheet is, by <see cref="Locate"/>.</param>
+        public float? Brightness(Vector4 spot, Vector2 size)
+        {
+            isWeighed = true;
+            if (brightness == null)
+                return null;
+            var rows = brightness.Length / glanceWidth;
+            var reach = new Vector2(Mathf.Abs(spot.z) * size.x, Mathf.Abs(spot.w) * size.y) / 2f;
+            var (left, right) = Cells(spot.x, reach.x, glanceWidth);
+            var (bottom, top) = Cells(spot.y, reach.y, rows);
+            var sum = 0f;
+            for (var y = bottom; y <= top; y++)
+                for (var x = left; x <= right; x++)
+                    sum += brightness[y * glanceWidth + x];
+            return sum / ((right - left + 1) * (top - bottom + 1));
+        }
+
+        static (int first, int last) Cells(float middle, float reach, int count) =>
+            (Mathf.Clamp(Mathf.FloorToInt((middle - reach) * count), 0, count - 1), Mathf.Clamp(Mathf.FloorToInt((middle + reach) * count), 0, count - 1));
+
+        /// <summary>Has a look at how bright the picture is, every so often, without waiting for the answer.</summary>
+        void Glance()
+        {
+            if (isGlancing || Time.unscaledTime < glanceAt)
+                return;
+            glanceAt = Time.unscaledTime + GlanceSeconds;
+            var level = Mathf.Clamp(Mathf.RoundToInt(Mathf.Log(softened.width / (float)GlanceWidth, 2f)), 0, softened.mipmapCount - 1);
+            var (width, asked) = (Mathf.Max(1, softened.width >> level), source);
+            isGlancing = true;
+            AsyncGPUReadback.Request(softened, level, TextureFormat.RGBA32, answer =>
+            {
+                isGlancing = false;
+                if (this == null || answer.hasError || source != asked)
+                    return;
+                Weigh(answer.GetData<Color32>(), width);
+            });
+        }
+
+        void Weigh(NativeArray<Color32> pixels, int width)
+        {
+            glanceWidth = width;
+            if (brightness == null || brightness.Length != pixels.Length)
+                brightness = new float[pixels.Length];
+            for (var i = 0; i < pixels.Length; i++)
+                brightness[i] = (pixels[i].r * Luma.x + pixels[i].g * Luma.y + pixels[i].b * Luma.z) / 255f;
+        }
+
         Vector2 SpotAt(Rect area, Vector2 point) => picture != null ? picture.SpotAt(point) : (point - area.min) / Vector2.Max(area.size, Vector2.one);
 
         void LateUpdate()
         {
             if (picture != null)
                 Source = picture.color.a > 0.5f ? picture.Picture : null;
-            if (source != null && (isStale || IsLive))
+            if (source == null)
+                return;
+            if (isStale || IsLive)
                 Soften();
+            if (isWeighed && (IsLive || brightness == null))
+                Glance();
         }
 
         void Soften()

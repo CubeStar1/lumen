@@ -28,7 +28,7 @@ namespace FloorPlanViz.UI
         public void Bind(ChatSummary chat, IReadOnlyList<PlaceLook> rooms, bool isCurrent, Action onPicked, Action onDelete)
         {
             swipe.Close();
-            face.color = isCurrent ? Color.Lerp(Theme.Surface, Theme.Accent, 0.08f) : Theme.Surface;
+            face.color = Theme.Accent.WithAlpha(isCurrent ? 0.12f : 0f);
             titleText.text = chat.Title;
             titleText.fontWeight = isCurrent ? FontWeight.SemiBold : FontWeight.Medium;
             detailText.text = Outcome(chat);

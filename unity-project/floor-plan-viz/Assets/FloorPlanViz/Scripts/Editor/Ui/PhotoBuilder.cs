@@ -23,24 +23,28 @@ namespace FloorPlanViz.Editor
         {
             var (panel, content, scroll) = frames.Tab<PhotoPanel>("PhotoSetup");
             Heading(content, "Style");
-            var styles = Node("Styles", content).gameObject.AddComponent<FlowLayout>();
+            var styleCard = Card("StyleCard", content);
+            Column(styleCard, Pad(12), 0f);
+            var styles = Node("Styles", styleCard).gameObject.AddComponent<FlowLayout>();
             SerializedWiring.Set(styles, "spacing", 8f);
             var tiles = PhotoLook.Styles.Select(style => Tile(styles.transform, style)).ToArray();
-            Spacer(content, 8f);
-            var light = Setting(content, "Light");
-            var quality = Setting(content, "Quality");
+            Heading(content, "Settings");
+            var settings = ListCard("Settings", content);
+            var light = Setting(settings, "Light");
+            var quality = Setting(settings, "Quality");
 
-            var wish = Node("Wish", content);
+            var wish = Node("Wish", settings);
             Size(wish, height: RowHeight);
-            var open = Pressable(wish, HitArea(wish), 0.6f);
+            var open = RowButton(wish);
             Row(wish, Pad(0), 10f);
             SettingName(wish, "Your own touch");
             var value = Ending("Value", wish);
             value.text = "Add";
             value.color = Theme.Accent;
-            var wishes = TextField("Wishes", content, "Green velvet sofa, marble floor, darker walls…", multiline: true, height: 88f, radius: 14f);
+            var wishes = TextField("Wishes", settings, "Green velvet sofa, marble floor, darker walls…", multiline: true, height: 88f);
+            Stretch(wishes.textViewport, 0f, 12f, 0f, 2f);
             wishes.lineType = TMP_InputField.LineType.MultiLineSubmit;
-            wishes.GetComponent<Image>().color = Theme.Background;
+            wishes.GetComponent<Image>().color = Color.clear;
             var strip = Strip(content, "Made so far");
 
             SerializedWiring.Set(panel, "tiles", tiles);
@@ -61,8 +65,8 @@ namespace FloorPlanViz.Editor
             Size(row, height: RowHeight);
             Row(row, Pad(0), 10f);
             SettingName(row, name);
-            var picker = Segmented("Picker", row);
-            Size(picker, width: 176f, height: 34f, flexibleWidth: 0f);
+            var picker = Segmented("Picker", row, Track.Panel);
+            Size(picker, width: 176f, height: SmallButton, flexibleWidth: 0f);
             BottomSeparator(row, 0f);
             return picker;
         }
@@ -78,11 +82,12 @@ namespace FloorPlanViz.Editor
         /// <summary>Where to look from and the button that renders it, at the foot of the picture.</summary>
         public static Shutter Shutter(Transform area)
         {
-            var bar = FootBar("Shutter", area, 60f, Pad(2, 6, 0, 0), 8f);
+            var bar = FootBar("Shutter", area, 60f, Pad(2, 8, 0, 0), 8f);
             var modes = Segmented("Modes", bar, Track.Bar);
             Size(modes, width: 246f, height: 56f);
             var render = FootButton("RenderButton", bar, "Render", 124f, Icons.Camera);
             var (progress, mark, status) = Progress(bar);
+            InkFollows(bar.GetComponent<GlassPanel>());
             var shutter = bar.gameObject.AddComponent<Shutter>();
             SerializedWiring.Set(shutter, "modePicker", modes);
             SerializedWiring.Set(shutter, "renderButton", render);
@@ -97,7 +102,7 @@ namespace FloorPlanViz.Editor
             var (panel, header, content, _) = frames.Cover<PhotoDetailPanel>("PhotoDetail");
             var (caption, _, close) = HeaderBuilder.Cover(header, "Photo", hasBack: true);
             Spacer(content, 2f);
-            var again = TextButton("AgainButton", content, "Render another", ButtonStyle.Tinted, Icons.Camera, 48f);
+            var again = TextButton("AgainButton", content, "Render another", ButtonStyle.Primary, Icons.Camera);
 
             content.GetComponent<VerticalLayoutGroup>().spacing = 10f;
             Note(content, "Made", Icons.Info, "Made by AI from your 3D model. Small details can differ from the plan.");
@@ -118,7 +123,9 @@ namespace FloorPlanViz.Editor
         public static (PhotoFrame frame, RectTransform bar) Frame(Transform area)
         {
             var frame = Page<PhotoFrame>("PhotoFrame", area);
-            Fill(frame, Stage.PlanStage.Paper).raycastTarget = true;
+            // Past the picture's place, as the panel beside it is see-through.
+            const float beyond = 2000f;
+            Fill(Stretch(Node("Paper", frame.transform), -beyond, -beyond, -beyond, -beyond), Stage.PlanStage.Paper).raycastTarget = true;
             var source = Picture("Source", frame.transform, PictureFit.Contain, radius: 0f);
             var photo = Picture("Photo", frame.transform, PictureFit.Contain, radius: 0f);
             var spinner = ActivityIndicator("Spinner", frame.transform, 28f, Theme.SecondaryLabel);
@@ -143,7 +150,7 @@ namespace FloorPlanViz.Editor
         {
             var top = new Vector2(0.5f, 1f);
             var picker = Segmented(name, parent, Track.Glass);
-            Place((RectTransform)picker.transform, top, top, top, new Vector2(0f, -(NavHeight - ControlHeight) / 2f), new Vector2(234f, ControlHeight));
+            Place((RectTransform)picker.transform, top, top, top, new Vector2(0f, -(NavHeight - FloatingControl) / 2f), new Vector2(234f, FloatingControl));
             return picker;
         }
 
@@ -176,15 +183,15 @@ namespace FloorPlanViz.Editor
             var button = Pressable(rect, HitArea(rect), 1f);
             rect.gameObject.AddComponent<PressFeedback>();
             var face = Stretch(Node("Face", rect), bottom: caption);
-            Fill(face, Theme.Fill, 12f);
-            var picture = Picture("Picture", face, PictureFit.Fill, radius: 12f);
+            Fill(face, Theme.Shade, Corner.Card);
+            var picture = Picture("Picture", face, PictureFit.Fill, Corner.Card);
             var name = Label("Name", rect, "", TextStyle.Footnote, Theme.Label, wrap: false);
-            Place(name.rectTransform, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(2f, 4f), new Vector2(-4f, 18f));
+            Place(name.rectTransform, Vector2.zero, Vector2.right, Vector2.zero, new Vector2(CardInset, 4f), new Vector2(-CardInset - 4f, 18f));
             name.gameObject.SetActive(!isSingle);
 
-            var badge = Place(Node("Outdated", face), Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(6f, 6f), Vector2.zero);
-            Fill(badge, Theme.Glass, 9f);
-            Row(badge, Pad(8, 8, 2, 2), 0f, TextAnchor.MiddleCenter);
+            var badge = Place(Node("Outdated", face), Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(8f, 8f), Vector2.zero);
+            Glass(badge, GlassLook.Smoke, Corner.Round);
+            Row(badge, Pad(9, 9, 3, 3), 0f, TextAnchor.MiddleCenter);
             FitContent(badge, horizontal: true, vertical: true);
             Label("Text", badge, "Before last edit", TextStyle.Caption, Theme.OnGlass, wrap: false);
 
@@ -213,7 +220,7 @@ namespace FloorPlanViz.Editor
             var status = Label("Status", progress, "", TextStyle.Footnote, Theme.Label, wrap: false);
             var track = Node("Track", progress);
             Size(track, height: 5f);
-            Fill(track, Theme.Fill, 2.5f);
+            Fill(track, Theme.Shade, 2.5f);
             var bar = Stretch(Node("Bar", track));
             Fill(bar, Theme.Accent, 2.5f);
             progress.gameObject.SetActive(false);
@@ -223,19 +230,15 @@ namespace FloorPlanViz.Editor
         /// <summary>A style by its name and two of its colours.</summary>
         static StyleTile Tile(Transform parent, PhotoStyle style)
         {
-            const float height = 38f;
             var rect = Node(style.ToString(), parent);
-            Size(rect, height: height);
-            var ring = Fill(rect, Theme.Separator, height / 2f);
-            var button = Pressable(rect, ring, 0.9f);
+            Size(rect, height: SmallButton);
+            var background = Fill(rect, Theme.Shade, Corner.Round);
+            var button = Pressable(rect, background, 0.9f);
             rect.gameObject.AddComponent<PressFeedback>();
-            var face = Stretch(Node("Face", rect), 1.6f, 1.6f, 1.6f, 1.6f);
-            face.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Fill(face, Theme.Surface, height / 2f - 1.6f);
-            Row(rect, Pad(10, 15, 0, 0), 8f);
+            Row(rect, Pad(8, 14, 0, 0), 8f);
 
             var colours = PhotoLook.Swatches(style);
-            var disc = Card("Swatches", rect, 10.5f, colours[0], clip: true);
+            var disc = Card("Swatches", rect, Corner.Round, colours[0], clip: true);
             Size(disc, width: 21f, height: 21f);
             var half = Place(Node("Accent", disc), new Vector2(0.5f, 0f), Vector2.one, Middle, Vector2.zero, Vector2.zero);
             Fill(half, colours[1]);
@@ -244,14 +247,14 @@ namespace FloorPlanViz.Editor
             var tile = rect.gameObject.AddComponent<StyleTile>();
             SerializedWiring.Set(tile, "style", (int)style);
             SerializedWiring.Set(tile, "button", button);
-            SerializedWiring.Set(tile, "ring", ring);
+            SerializedWiring.Set(tile, "background", background);
             SerializedWiring.Set(tile, "nameText", name);
             return tile;
         }
 
         static GameObject Note(Transform parent, string name, string glyph, string text)
         {
-            var card = Card(name, parent, 14f, Theme.Background);
+            var card = Card(name, parent);
             Row(card, Pad(14, 14, 12, 12), 10f, TextAnchor.UpperLeft);
             Icon("Icon", card, glyph, 20f, Theme.SecondaryLabel);
             var label = Label("Text", card, text, TextStyle.Subhead, Theme.Label);

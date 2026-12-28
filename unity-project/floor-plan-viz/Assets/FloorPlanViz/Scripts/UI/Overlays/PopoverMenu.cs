@@ -55,9 +55,10 @@ namespace FloorPlanViz.UI
                 var action = actions[i];
                 var row = Instantiate(rowTemplate, list);
                 row.gameObject.SetActive(true);
-                row.Bind(action, i == actions.Length - 1, () =>
+                row.Bind(action, action.Destructive && i > 0, () =>
                 {
-                    SetVisible(false);
+                    // Gone at once, so it isn't in the picture that a dialog takes of the screen.
+                    Cut(false);
                     action.Run();
                 });
             }

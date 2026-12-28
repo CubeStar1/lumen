@@ -11,7 +11,7 @@ namespace FloorPlanViz.UI
     {
         [SerializeField] PhotoStyle style;
         [SerializeField] Button button;
-        [SerializeField] Image ring;
+        [SerializeField] Image background;
         [SerializeField] TMP_Text nameText;
 
         public event Action<PhotoStyle> Picked;
@@ -20,8 +20,10 @@ namespace FloorPlanViz.UI
 
         public void Mark(PhotoStyle chosen)
         {
-            ring.color = chosen == style ? Theme.Accent : Theme.Separator;
-            nameText.fontWeight = chosen == style ? FontWeight.SemiBold : FontWeight.Medium;
+            var isChosen = chosen == style;
+            background.color = isChosen ? Theme.Accent : Theme.Shade;
+            nameText.color = isChosen ? Color.white : Theme.Label;
+            nameText.fontWeight = isChosen ? FontWeight.SemiBold : FontWeight.Medium;
         }
     }
 }

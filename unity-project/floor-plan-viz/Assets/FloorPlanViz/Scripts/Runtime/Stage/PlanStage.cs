@@ -154,7 +154,8 @@ namespace FloorPlanViz.Stage
         /// ground if <paramref name="rises"/>, or else is there at once, as <see cref="Photograph"/> shows it. With
         /// <paramref name="keepsView"/> the camera stays where it is, for a changed version of the model that was there.
         /// </summary>
-        public void ShowPreview(BuildingGeometry shown, int width, int height, bool rises, bool keepsView)
+        /// <param name="clear">The part of the texture that nothing is in front of, as shares of its size.</param>
+        public void ShowPreview(BuildingGeometry shown, int width, int height, Rect clear, bool rises, bool keepsView)
         {
             scenery.SetActive(true);
             var isNew = Load(shown);
@@ -163,6 +164,7 @@ namespace FloorPlanViz.Stage
             Resize(width, height);
             stageCamera.View.targetTexture = preview;
             stageCamera.Raise = 0f;
+            stageCamera.Clear = clear;
             stageCamera.View.enabled = true;
             if (!keepsView)
             {
@@ -174,10 +176,14 @@ namespace FloorPlanViz.Stage
         }
 
         /// <summary>Changes the size of the live picture, for when its place on the page has changed shape.</summary>
-        public void SizePreview(int width, int height)
+        /// <param name="clear">The part of it that nothing is in front of, as shares of its size.</param>
+        public void SizePreview(int width, int height, Rect clear)
         {
             Resize(width, height);
+            stageCamera.Clear = clear;
             Viewer.targetTexture = preview;
+            if (visitor != null)
+                ClearView.Apply(visitor, clear);
         }
 
         /// <summary>
@@ -192,6 +198,7 @@ namespace FloorPlanViz.Stage
             stageCamera.View.targetTexture = null;
             visitor = eyes;
             visitor.targetTexture = preview;
+            ClearView.Apply(visitor, stageCamera.Clear);
             Seat(1f);
             model.BaseVisible = false;
             model.SetOccupant(eyes.transform);
@@ -205,6 +212,7 @@ namespace FloorPlanViz.Stage
             if (visitor == null)
                 return;
             visitor.targetTexture = null;
+            ClearView.Apply(visitor, ClearView.Whole);
             visitor.enabled = false;
             visitor = null;
             Emptied?.Invoke();
@@ -219,18 +227,22 @@ namespace FloorPlanViz.Stage
             Physics.SyncTransforms();
         }
 
-        /// <summary>Takes a picture of just what the live one shows, with about this many pixels, as a JPEG.</summary>
+        /// <summary>Takes a picture of just what the clear part of the live one shows, with about this many pixels, as a JPEG.</summary>
         public async Awaitable<byte[]> Capture(int pixels, CancellationToken cancellation)
         {
             var viewer = Viewer;
-            var shrink = Mathf.Sqrt(pixels / (float)(preview.width * preview.height));
-            var film = Film(Mathf.RoundToInt(preview.width * shrink), Mathf.RoundToInt(preview.height * shrink));
+            var clear = stageCamera.Clear;
+            var size = Vector2.Scale(clear.size, new Vector2(preview.width, preview.height));
+            size *= Mathf.Sqrt(pixels / (size.x * size.y));
+            var film = Film(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y));
             try
             {
                 model.Light.Finish();
                 viewer.targetTexture = film;
+                ClearView.Apply(viewer, ClearView.Whole);
                 RenderPipeline.SubmitRenderRequest(viewer, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
                 viewer.targetTexture = preview;
+                ClearView.Apply(viewer, clear);
                 var picture = await Develop(film, cancellation);
                 var jpeg = picture.EncodeToJPG(CaptureQuality);
                 Destroy(picture);
@@ -524,6 +536,7 @@ namespace FloorPlanViz.Stage
             var view = stageCamera.View;
             view.targetTexture = film;
             stageCamera.Raise = 0f;
+            stageCamera.Clear = ClearView.Whole;
             if (isPortrait)
                 PoseForPortrait();
             else
@@ -571,6 +584,7 @@ namespace FloorPlanViz.Stage
         {
             SetMood(isWorking: true);
             stageCamera.View.targetTexture = null;
+            stageCamera.Clear = ClearView.Whole;
             stageCamera.Raise = 0.09f;
             stageCamera.Drift = WorkingDrift;
             scenery.SetActive(true);

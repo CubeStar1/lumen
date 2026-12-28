@@ -14,6 +14,7 @@ namespace FloorPlanViz.UI
         [SerializeField] Button cancelButton;
         [SerializeField] Button confirmButton;
         [SerializeField] TMP_Text confirmLabel;
+        [SerializeField] Image confirmFill;
 
         Action<string> confirmed;
 
@@ -31,7 +32,7 @@ namespace FloorPlanViz.UI
 
         public void Ask(string title, string value, string confirm, Action<string> onConfirm)
         {
-            Open(title, "", confirm, Theme.Accent, onConfirm);
+            Open(title, "", confirm, isWarning: false, onConfirm);
             field.gameObject.SetActive(true);
             field.text = value;
             Refresh();
@@ -40,18 +41,19 @@ namespace FloorPlanViz.UI
 
         public void Warn(string title, string message, string confirm, Action onConfirm)
         {
-            Open(title, message, confirm, Theme.Red, _ => onConfirm());
+            Open(title, message, confirm, isWarning: true, _ => onConfirm());
             field.gameObject.SetActive(false);
             Refresh();
         }
 
-        void Open(string title, string message, string confirm, Color confirmColour, Action<string> onConfirm)
+        void Open(string title, string message, string confirm, bool isWarning, Action<string> onConfirm)
         {
             titleText.text = title;
             messageText.text = message;
             messageText.gameObject.SetActive(message.Length > 0);
             confirmLabel.text = confirm;
-            confirmLabel.color = confirmColour;
+            confirmLabel.color = isWarning ? Theme.Red : Color.white;
+            confirmFill.color = isWarning ? Theme.Shade : Theme.Accent;
             confirmed = onConfirm;
             SetVisible(true);
         }

@@ -21,13 +21,16 @@ namespace FloorPlanViz.UI
         const float DegreesPerPoint = 0.42f;
         const float TiltPerPoint = 0.24f;
         const float FadeSeconds = 0.5f;
-        const float MaxPixels = 1700f;
+        const float MaxPixels = 2200f;
         const float TapDistance = 12f;
         const float DoubleTapSeconds = 0.24f;
         const float WheelStep = 1.12f;
 
         [SerializeField] PlanStage stage;
         [SerializeField] PageStack stack;
+
+        [Tooltip("The part of the page that nothing is in front of, which the model is framed in. The picture goes on behind the panel.")]
+        [SerializeField] RectTransform clearArea;
 
         readonly Dictionary<int, Vector2> fingers = new();
         RawImage image;
@@ -36,6 +39,7 @@ namespace FloorPlanViz.UI
         Canvas canvas;
         BuildingGeometry wanted;
         Vector2 drawnSize;
+        Rect drawnClear;
         Vector2 pressedAt;
         float speed;
         float? tapWaitsUntil;
@@ -72,7 +76,7 @@ namespace FloorPlanViz.UI
         public void ShowCompass(float? top, Vector2 centre, float covered)
         {
             if (top is { } bearing)
-                stage.ShowCompass(bearing, centre, covered / Mathf.Max(1f, Area.rect.height));
+                stage.ShowCompass(bearing, centre, covered / Mathf.Max(1f, clearArea.rect.height));
             else
                 stage.HideCompass();
         }
@@ -89,7 +93,7 @@ namespace FloorPlanViz.UI
         /// <summary>Lights the model by the sun of a day, where it stands now.</summary>
         /// <param name="covered">How many points of the view are taken up by the controls below the model.</param>
         public void ShowSun(SunReport report, SunPoint now, float covered) =>
-            stage.ShowSun(report, now, covered / Mathf.Max(1f, Area.rect.height));
+            stage.ShowSun(report, now, covered / Mathf.Max(1f, clearArea.rect.height));
 
         public void MoveSun(SunPoint now) => stage.MoveSun(now);
 
@@ -150,6 +154,7 @@ namespace FloorPlanViz.UI
 
         void Update()
         {
+            glass.enabled = !IsCovered;
             if (wanted != null && !stack.IsMoving)
                 Begin();
             if (!image.enabled)
@@ -158,10 +163,10 @@ namespace FloorPlanViz.UI
             var isPaused = stack.IsMoving || IsCovered;
             stage.IsPaused = isPaused;
             glass.IsLive = !isPaused;
-            if (Area.rect.size != drawnSize)
+            if (Area.rect.size != drawnSize || Clear != drawnClear)
             {
                 var (width, height) = Pixels();
-                stage.SizePreview(width, height);
+                stage.SizePreview(width, height, drawnClear);
                 Take();
             }
             if (tapWaitsUntil < Time.unscaledTime)
@@ -174,7 +179,7 @@ namespace FloorPlanViz.UI
         void Begin()
         {
             var (width, height) = Pixels();
-            stage.ShowPreview(wanted, width, height, rises, keepsView);
+            stage.ShowPreview(wanted, width, height, drawnClear, rises, keepsView);
             Take();
             image.enabled = true;
             wanted = null;
@@ -184,9 +189,25 @@ namespace FloorPlanViz.UI
 
         void Take() => image.texture = glass.Source = stage.Preview;
 
+        /// <summary>The part of the picture that is clear, as shares of its size.</summary>
+        public Rect Clear
+        {
+            get
+            {
+                var clear = clearArea.rect;
+                Vector2 min = Area.InverseTransformPoint(clearArea.TransformPoint(clear.min));
+                Vector2 max = Area.InverseTransformPoint(clearArea.TransformPoint(clear.max));
+                (min, max) = (Rect.PointToNormalized(Area.rect, min), Rect.PointToNormalized(Area.rect, max));
+                return Rect.MinMaxRect(Round(min.x), Round(min.y), Round(max.x), Round(max.y));
+            }
+        }
+
+        /// <summary>Steady while the page slides, whose place is never quite the same.</summary>
+        static float Round(float share) => Mathf.Round(share * 1000f) / 1000f;
+
         (int width, int height) Pixels()
         {
-            drawnSize = Area.rect.size;
+            (drawnSize, drawnClear) = (Area.rect.size, Clear);
             var size = drawnSize * canvas.scaleFactor;
             var fit = Mathf.Min(1f, MaxPixels / Mathf.Max(size.x, size.y, 1f));
             return (Mathf.Max(16, Mathf.RoundToInt(size.x * fit)), Mathf.Max(16, Mathf.RoundToInt(size.y * fit)));

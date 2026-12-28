@@ -9,8 +9,7 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds the conversation with the assistant: its messages, the box they are written in, and its form in AR.</summary>
     static class ChatBuilder
     {
-        const float BoxRadius = 24f;
-        const float CardRadius = 19f;
+        const float ComposerHeight = 48f;
         const float ArWidth = 600f;
         const float FullWidth = 4000f;
 
@@ -65,7 +64,7 @@ namespace FloorPlanViz.Editor
             Size(line, flexibleWidth: 1f);
             Size(Node("Margin", line), width: 44f, flexibleWidth: 1f);
             var bubble = Node("Bubble", line);
-            Fill(bubble, ink.Bubble, 18f);
+            Fill(bubble, ink.Bubble, Corner.Card);
             Size(bubble, flexibleWidth: 0f);
             Column(bubble, Pad(15, 15, 10, 10), 0f);
             var text = Label("Text", bubble, "", TextStyle.Body, Color.white);
@@ -107,7 +106,7 @@ namespace FloorPlanViz.Editor
             var retryRow = Node("RetryRow", part);
             Row(retryRow, Pad(0), 0f);
             var retry = LinkButton("RetryButton", retryRow, "Try again", ink);
-            Size(retry, width: 104f, height: 36f);
+            Size(retry, width: 104f, height: SmallButton);
             retry.GetComponent<Image>().color = ink.Tile;
 
             SerializedWiring.Set(entry, "assistantPart", part.gameObject);
@@ -142,9 +141,9 @@ namespace FloorPlanViz.Editor
         {
             var rect = Node("Option", parent);
             Size(rect, height: 46f);
-            var button = Pressable(rect, Fill(rect, ink.Tile, 14f), 0.9f);
+            var button = Pressable(rect, Fill(rect, ink.Tile, Corner.Round), 0.9f);
             rect.gameObject.AddComponent<PressFeedback>();
-            Row(rect, Pad(15, 10, 0, 0), 8f);
+            Row(rect, Pad(18, 12, 0, 0), 8f);
             var label = Label("Label", rect, "", TextStyle.Subhead, ink.Text, wrap: false);
             label.fontWeight = FontWeight.Medium;
             Size(label, width: 0f, flexibleWidth: 1f);
@@ -169,16 +168,16 @@ namespace FloorPlanViz.Editor
             FoldedChanges(root, changes, ink);
 
             var card = Node("Card", root);
-            Surface(card, ink);
+            Fill(card, ink.Tile, Corner.Card);
             Column(card, Pad(0), 0f);
             SerializedWiring.Set(changes, "slider", Slider(card));
 
             var groups = Node("Groups", card);
             Column(groups, Pad(14, 14, 13, 13), 14f);
             var buttons = Node("Buttons", card);
-            Row(buttons, Pad(14, 14, 0, 14), 9f, TextAnchor.MiddleCenter);
-            var compare = CardButton("CompareButton", buttons, Icons.Compare, "Compare", ink, ink.IsGlass ? ink.Link : Theme.Accent, Theme.AccentTint);
-            var version = CardButton("VersionButton", buttons, Icons.Undo, "Undo", ink, ink.Text, ink.Tile);
+            Row(buttons, Pad(CardInset, CardInset, 0, CardInset), 8f, TextAnchor.MiddleCenter);
+            var compare = CardButton("CompareButton", buttons, Icons.Compare, "Compare", ink);
+            var version = CardButton("VersionButton", buttons, Icons.Undo, "Undo", ink);
             if (ink.IsGlass)
                 compare.gameObject.SetActive(false);
 
@@ -192,28 +191,16 @@ namespace FloorPlanViz.Editor
             return changes;
         }
 
-        /// <summary>A white card with a hairline round it, or a lighter patch of the glass.</summary>
-        static Image Surface(RectTransform card, ChatInk ink)
-        {
-            if (ink.IsGlass)
-                return Fill(card, ink.Tile, CardRadius);
-            var edge = Fill(card, Theme.Separator, CardRadius);
-            var face = Stretch(Node("Face", card), 1f, 1f, 1f, 1f);
-            face.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Fill(face, Theme.Surface, CardRadius - 1f);
-            return edge;
-        }
-
         static void FoldedChanges(Transform parent, ChangeCard changes, ChatInk ink)
         {
             var line = Node("Line", parent);
-            var button = Pressable(line, Surface(line, ink), 0.92f);
+            var button = Pressable(line, Fill(line, ink.Tile, Corner.Card), 0.92f);
             Size(line, height: 64f);
             Row(line, Pad(8, 14, 0, 0), 12f);
             var frame = Node("Frame", line);
             Size(frame, width: 48f, height: 48f);
-            Fill(frame, Theme.Fill, 11f);
-            var picture = Picture("Picture", frame, PictureFit.Fill, 11f);
+            Fill(frame, Theme.Shade, Corner.Tile);
+            var picture = Picture("Picture", frame, PictureFit.Fill, Corner.Tile);
             var copy = Node("Copy", line);
             Size(copy, width: 0f, flexibleWidth: 1f);
             Column(copy, Pad(0), 0f, TextAnchor.MiddleLeft);
@@ -243,8 +230,8 @@ namespace FloorPlanViz.Editor
             var rect = Node("Slider", card);
             Size(rect, height: height);
             HitArea(rect);
-            Fill(Stretch(Node("Empty", rect), 1f, 0f, 1f, 1f), Theme.Background, CardRadius - 1f);
-            var after = UnderGlass(Shot(Stretch(Node("After", rect), 1f, 0f, 1f, 1f)));
+            Fill(Stretch(Node("Empty", rect)), Theme.Background, Corner.Card);
+            var after = UnderGlass(Shot(Stretch(Node("After", rect))));
             var window = Place(Node("Window", rect), Vector2.zero, new Vector2(0.33f, 1f), Vector2.zero, Vector2.zero, Vector2.zero);
             window.gameObject.AddComponent<RectMask2D>();
             var before = Shot(Place(Node("Before", window), Vector2.zero, Vector2.up, Vector2.zero, Vector2.zero, Vector2.zero));
@@ -262,7 +249,7 @@ namespace FloorPlanViz.Editor
             var handle = Place(Node("Handle", controls), new Vector2(0.33f, 0f), new Vector2(0.33f, 1f), middle, Vector2.zero, new Vector2(2.5f, 0f));
             Fill(handle, Color.white);
             var disc = Place(Node("Grip", handle), middle, middle, middle, Vector2.zero, Vector2.one * grip);
-            Glass(disc, GlassLook.Lens, Round);
+            Glass(disc, GlassLook.Lens, Corner.Round);
             var arrows = Icon("Icon", disc, Icons.UnfoldMore, 20f, Theme.Brand);
             Stretch(arrows.rectTransform);
             arrows.rectTransform.localEulerAngles = Vector3.forward * 90f;
@@ -284,7 +271,7 @@ namespace FloorPlanViz.Editor
             var picture = rect.gameObject.AddComponent<RoundedPicture>();
             picture.raycastTarget = false;
             SerializedWiring.Set(picture, "fit", (int)PictureFit.Fill);
-            SerializedWiring.Set(picture, "radius", CardRadius - 1f);
+            SerializedWiring.Set(picture, "radius", Corner.Card);
             SerializedWiring.Set(picture, "squareBottom", true);
             return picture;
         }
@@ -293,7 +280,7 @@ namespace FloorPlanViz.Editor
         {
             var corner = new Vector2(side, 0f);
             var label = Place(Node(words, parent), corner, corner, corner, new Vector2(side > 0f ? -10f : 10f, 9f), new Vector2(0f, 22f));
-            Fill(label, Theme.Brand.WithAlpha(0.55f), 9f);
+            Glass(label, GlassLook.Smoke, Corner.Round);
             Row(label, Pad(9, 9, 0, 0), 0f, TextAnchor.MiddleCenter);
             FitContent(label, horizontal: true, vertical: false);
             Label("Text", label, words, TextStyle.Caption, Color.white, wrap: false).fontWeight = FontWeight.SemiBold;
@@ -306,7 +293,7 @@ namespace FloorPlanViz.Editor
             Column(rect, Pad(0), 11f);
             var head = Node("Head", rect);
             Row(head, Pad(0), 11f);
-            var (badge, icon) = HeaderBuilder.Badge(head, 34f, 20f, 10f);
+            var (badge, icon) = HeaderBuilder.Badge(head, 34f, 20f);
             var copy = Node("Copy", head);
             Size(copy, width: 0f, flexibleWidth: 1f);
             Column(copy, Pad(0), 0f, TextAnchor.MiddleLeft);
@@ -324,16 +311,17 @@ namespace FloorPlanViz.Editor
             return group;
         }
 
-        static Button CardButton(string name, Transform parent, string glyph, string words, ChatInk ink, Color text, Color background)
+        static Button CardButton(string name, Transform parent, string glyph, string words, ChatInk ink)
         {
-            var rect = Node(name, parent);
-            Size(rect, width: 0f, height: 42f, flexibleWidth: 1f);
-            var button = Pressable(rect, Fill(rect, background, 12f), 0.88f);
-            rect.gameObject.AddComponent<PressFeedback>();
-            Row(rect, Pad(6, 6, 0, 0), 7f, TextAnchor.MiddleCenter);
-            Icon("Icon", rect, glyph, 19f, text);
-            var label = Label("Label", rect, words, TextStyle.Subhead, text, wrap: false);
-            (label.fontSize, label.fontWeight) = (14.5f, FontWeight.SemiBold);
+            var button = TextButton(name, parent, words, ButtonStyle.Secondary, glyph, FloatingControl);
+            Size(button, width: 0f, height: FloatingControl, flexibleWidth: 1f);
+            var written = button.GetComponentsInChildren<TMP_Text>();
+            written[1].fontSize = 15f;
+            if (!ink.IsGlass)
+                return button;
+            button.GetComponent<Image>().color = ink.Tile;
+            foreach (var text in written)
+                text.color = ink.Link;
             return button;
         }
 
@@ -342,7 +330,7 @@ namespace FloorPlanViz.Editor
         {
             var rect = Node("Chip", parent);
             Size(rect, height: height);
-            var background = Fill(rect, ink.Tile, height * 0.3f);
+            var background = Fill(rect, ink.Tile, Corner.Round);
             Row(rect, Pad((int)(height * 0.25f), (int)(height * 0.33f), 0, 0), height * 0.17f, TextAnchor.MiddleCenter);
             var icon = Icon("Icon", rect, Icons.Add, textSize * 1.27f, ink.Text);
             var label = Label("Label", rect, "", TextStyle.Footnote, ink.Text, wrap: false);
@@ -358,7 +346,7 @@ namespace FloorPlanViz.Editor
         static Button LinkButton(string name, Transform parent, string title, ChatInk ink)
         {
             var rect = Node(name, parent);
-            var button = Pressable(rect, Fill(rect, Color.clear, 18f), 0.8f);
+            var button = Pressable(rect, Fill(rect, Color.clear, Corner.Round), 0.8f);
             rect.gameObject.AddComponent<PressFeedback>();
             var label = Label("Label", rect, title, TextStyle.Subhead, ink.Link, TextAlignmentOptions.Center, wrap: false);
             label.fontWeight = FontWeight.Medium;
@@ -370,8 +358,8 @@ namespace FloorPlanViz.Editor
         public static (ChatComposer composer, Button history) Composer(Transform parent, ChatInk ink)
         {
             var box = Node("Composer", parent);
-            Graphic shape = ink.IsGlass ? Fill(box, ink.Box, BoxRadius) : Glass(box, GlassLook.Field, BoxRadius);
-            shape.raycastTarget = true;
+            // It grows with what is written, so its ends are round only while that is one line.
+            Glass(box, ink.IsGlass ? GlassLook.SmokePanel : GlassLook.Field, ComposerHeight / 2f).raycastTarget = true;
             Row(box, Pad(ink.IsGlass ? 18 : 8, 6, 6, 6), ink.IsGlass ? 8f : 4f);
             var history = ink.IsGlass ? null : IconButton("ChatsButton", box, Icons.History, 36f, 22f, Theme.SecondaryLabel, Color.clear);
             if (!ink.IsGlass)
@@ -405,8 +393,8 @@ namespace FloorPlanViz.Editor
             Responsive(host, ArWidth, 14);
             FitContent(host, horizontal: false, vertical: true);
 
-            var whole = Card("Whole", host, BoxRadius, ink.Box);
-            whole.GetComponent<Image>().raycastTarget = true;
+            var whole = Node("Whole", host);
+            Glass(whole, GlassLook.SmokePanel, Corner.Panel).raycastTarget = true;
             var wholeSize = Size(whole, height: 300f);
             var log = Log(Stretch(Node("Log", whole), top: 46f), ink, 18);
             var title = Label("Title", whole, Theme.AppName, TextStyle.Headline, ink.Text, wrap: false);
@@ -424,7 +412,7 @@ namespace FloorPlanViz.Editor
             Row(row, Pad(0), 10f, TextAnchor.LowerCenter);
             var (composer, _) = Composer(row, ink);
             Size(composer, width: 0f, flexibleWidth: 1f);
-            var close = IconButton("CloseButton", row, Icons.Close, 46f, 22f, ink.Text, ink.Box);
+            var close = SmokeButton("CloseButton", row, Icons.Close, LargeButton, 22f);
 
             var view = screen.gameObject.AddComponent<ChatView>();
             SerializedWiring.Set(view, "log", log);
@@ -443,8 +431,8 @@ namespace FloorPlanViz.Editor
 
         static GameObject Latest(Transform parent, ChatInk ink, ArChat screen)
         {
-            var card = Card("Latest", parent, BoxRadius, ink.Box);
-            var open = Pressable(card, card.GetComponent<Image>(), 0.85f);
+            var card = Node("Latest", parent);
+            var open = Pressable(card, Glass(card, GlassLook.SmokePanel, Corner.Panel), 0.85f);
             Row(card, Pad(18, 12, 13, 13), 12f);
             var spinner = ActivityIndicator("Spinner", card, 20f, ink.Link);
             var copy = Node("Copy", card);

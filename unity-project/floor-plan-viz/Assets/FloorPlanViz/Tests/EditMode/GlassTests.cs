@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using FloorPlanViz.Stage;
 using FloorPlanViz.UI;
 using NUnit.Framework;
 using UnityEngine;
@@ -17,6 +18,32 @@ namespace FloorPlanViz.Tests
 
             Assert.That(recipes.Distinct().Count(), Is.EqualTo(looks.Count));
             Assert.That(recipes, Has.All.Matches<GlassRecipe>(r => r.Bevel > 0f && r.Solid is > 0f and <= 1f && r.Wash is >= 0f and <= 1f));
+        }
+
+        [Test]
+        public void TheClearPartOfAPictureLooksLikeAWholeOne()
+        {
+            var clear = new Rect(0f, 0.25f, 0.6f, 0.75f);
+            var place = ClearView.Placement(clear);
+
+            Vector2 Seen(float x, float y)
+            {
+                var at = place * new Vector4(x, y, 0f, 1f);
+                return new Vector2(at.x, at.y) / at.w / 2f + Vector2.one / 2f;
+            }
+
+            Assert.That(Vector2.Distance(Seen(-1f, -1f), clear.min), Is.LessThan(0.0001f));
+            Assert.That(Vector2.Distance(Seen(1f, 1f), clear.max), Is.LessThan(0.0001f));
+            Assert.That(Vector2.Distance(Seen(0f, 0f), clear.center), Is.LessThan(0.0001f));
+        }
+
+        [Test]
+        public void InkTurnsWhiteOnSmokyGlassAndKeepsItsStrength()
+        {
+            var ink = new Color(0.1f, 0.2f, 0.3f, 0.6f);
+
+            Assert.That(GlassInk.Over(ink, 0f), Is.EqualTo(ink));
+            Assert.That(GlassInk.Over(ink, 1f), Is.EqualTo(new Color(1f, 1f, 1f, 0.6f)));
         }
 
         [TestCase(300f, 100f)]

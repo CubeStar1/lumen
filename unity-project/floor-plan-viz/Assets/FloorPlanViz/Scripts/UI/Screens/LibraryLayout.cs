@@ -12,9 +12,9 @@ namespace FloorPlanViz.UI
         public const float PhoneSide = 20f;
 
         const float SwitchWidth = 168f;
-        const float SwitchHeight = 40f;
+        const float SwitchHeight = 44f;
         const float PhoneSwitchWidth = 196f;
-        const float PhoneHeight = 54f;
+        const float PhoneHeight = 48f;
 
         [SerializeField] RectTransform corner;
         [SerializeField] GameObject newPlan;

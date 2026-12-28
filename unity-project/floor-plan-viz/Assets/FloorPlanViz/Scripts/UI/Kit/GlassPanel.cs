@@ -4,8 +4,8 @@ using UnityEngine.UI;
 namespace FloorPlanViz.UI
 {
     /// <summary>
-    /// A sheet of glass with rounded corners. Over a <see cref="GlassBackdrop"/> it frosts and bends the picture there; anywhere else it is a
-    /// plain, slightly see-through sheet with the same rim and shadow.
+    /// A sheet of glass with rounded corners. Over a <see cref="GlassBackdrop"/> it bends the picture there, and some looks turn smoky where that
+    /// is dark, for white ink. Anywhere else it is a plain, slightly see-through sheet with the same rim and shadow.
     /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class GlassPanel : MaskableGraphic
@@ -16,6 +16,17 @@ namespace FloorPlanViz.UI
         /// <summary>How far a single level of the softened picture spreads, in its texels, for each doubling of its size.</summary>
         const float LevelSpread = 0.645f;
 
+        /// <summary>How far the picture is blurred, in points, to even out its contrast.</summary>
+        const float Haze = 18f;
+
+        /// <summary>A picture darker than the first turns the glass smoky, and one lighter than the second clears it again.</summary>
+        const float DarkBelow = 0.46f;
+        const float LightAbove = 0.55f;
+        const float DuskSeconds = 0.25f;
+
+        /// <summary>What the second of two blur levels is multiplied by to go in one number with the first.</summary>
+        const float LevelStep = 16f;
+
         [SerializeField] GlassLook look;
         [SerializeField] float radius = 22f;
         [SerializeField] GlassBackdrop backdrop;
@@ -23,8 +34,13 @@ namespace FloorPlanViz.UI
         Color? tint;
         Texture behind;
         Vector4 spot;
+        bool isDark;
+        bool hasLooked;
 
         public override Texture mainTexture => behind != null ? behind : s_WhiteTexture;
+
+        /// <summary>How far the glass has turned smoky for a dark picture, from 0 to 1.</summary>
+        public float Dusk { get; private set; }
 
         /// <summary>The colour of the glass, instead of the one that goes with its look.</summary>
         public Color Tint
@@ -42,6 +58,7 @@ namespace FloorPlanViz.UI
         {
             base.OnEnable();
             AskForChannels();
+            hasLooked = false;
             Canvas.preWillRenderCanvases += Follow;
         }
 
@@ -76,9 +93,27 @@ namespace FloorPlanViz.UI
                 SetMaterialDirty();
                 SetVerticesDirty();
             }
+            Darken(isOver ? backdrop.Brightness(place, rectTransform.rect.size) : null);
             if (!isOver || place == spot)
                 return;
             spot = place;
+            SetVerticesDirty();
+        }
+
+        /// <summary>Turns smoky over a dark picture, and clear over a light one or none. A sheet that has just come up is right at once.</summary>
+        void Darken(float? brightness)
+        {
+            if (GlassRecipe.For(look).DuskWash <= 0f)
+                return;
+            isDark = brightness is { } light && (isDark ? light < LightAbove : light < DarkBelow);
+            var goal = isDark ? 1f : 0f;
+            if (Dusk == goal)
+            {
+                hasLooked |= brightness != null;
+                return;
+            }
+            Dusk = hasLooked ? Mathf.MoveTowards(Dusk, goal, Time.unscaledDeltaTime / DuskSeconds) : goal;
+            hasLooked = true;
             SetVerticesDirty();
         }
 
@@ -89,8 +124,9 @@ namespace FloorPlanViz.UI
             var rect = rectTransform.rect;
             var half = rect.size / 2f;
             var corner = Mathf.Min(radius, half.x, half.y);
-            var bend = new Vector4(corner, recipe.Bevel, recipe.Bend, behind != null ? BlurLevel(recipe.Frost) : -recipe.Solid);
-            var finish = new Vector4(recipe.Wash, recipe.Shine, recipe.Shadow, Pack(tint ?? recipe.Tint));
+            var bend = new Vector4(corner, recipe.Bevel, recipe.Bend, behind != null ? BlurLevel(recipe.Frost) + LevelStep * BlurLevel(Haze) : -recipe.Solid);
+            var wash = Mathf.Lerp(recipe.Wash, recipe.DuskWash, Dusk);
+            var finish = new Vector4(Pack(wash, recipe.Calm), recipe.Shine, recipe.Shadow, Pack(Color.Lerp(tint ?? recipe.Tint, recipe.DuskTint, Dusk)));
             var reach = half + Vector2.one * Margin;
             for (var i = 0; i < 4; i++)
             {
@@ -116,7 +152,10 @@ namespace FloorPlanViz.UI
             return Mathf.Clamp(Mathf.Round(Mathf.Log(Mathf.Max(texels / LevelSpread, 1f), 2f)), 0f, behind.mipmapCount - 1);
         }
 
-        /// <summary>A colour as one number, for want of room in a vertex.</summary>
+        /// <summary>Two shares as one number, for want of room in a vertex.</summary>
+        static float Pack(float first, float second) => Mathf.Round(first * 255f) + Mathf.Round(second * 255f) * 256f;
+
+        /// <summary>A colour as one number, for the same reason.</summary>
         static float Pack(Color colour)
         {
             Color32 bytes = colour;

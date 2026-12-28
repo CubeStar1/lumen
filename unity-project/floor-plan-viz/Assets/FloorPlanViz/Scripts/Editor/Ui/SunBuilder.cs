@@ -22,18 +22,18 @@ namespace FloorPlanViz.Editor
             var bottom = new Vector2(0.5f, 0f);
             var card = Place(Node("SunClock", parent), bottom, bottom, bottom, new Vector2(0f, 34f), new Vector2(400f, 132f));
             OwnCanvas(card);
-            Glass(card, GlassLook.Bar, 28f).raycastTarget = true;
+            Glass(card, GlassLook.Bar, Corner.Panel).raycastTarget = true;
             Column(card, Pad(16, 16, 12, 12), 10f, TextAnchor.MiddleCenter);
 
             var top = Node("Top", card);
-            Row(top, Pad(0), 8f);
+            Row(top, Pad(0), 4f);
             Size(top, height: 40f);
             var play = IconButton("PlayButton", top, Icons.PlayArrow, 36f, 32f, Theme.Brand, Color.clear);
             var time = Label("Time", top, "", TextStyle.Title3, Theme.Label, wrap: false);
             time.fontSize = 21f;
             Size(time, width: 0f, flexibleWidth: 1f);
             var days = Segmented("Days", top, Track.Bar);
-            Size(days, width: 168f, height: 40f, flexibleWidth: 0f);
+            Size(days, width: 150f, height: 40f, flexibleWidth: 0f);
             foreach (var label in days.GetComponentsInChildren<TMP_Text>(true))
             {
                 label.fontSize = 13f;
@@ -49,7 +49,7 @@ namespace FloorPlanViz.Editor
             HitArea(track).raycastPadding = new Vector4(-KnobSize / 2f, -6f, -KnobSize / 2f, -6f);
             var slider = track.gameObject.AddComponent<DayTrack>();
             var knob = Place(Node("Knob", track), Middle, Middle, Middle, Vector2.zero, Vector2.one * KnobSize);
-            var lens = Glass(knob, GlassLook.Lens, Round);
+            var lens = Glass(knob, GlassLook.Lens, Corner.Round);
             Stretch(Icon("Icon", knob, Icons.Sun, 24f, SunStyle.Bright).rectTransform);
 
             var ends = Node("Ends", card);
@@ -58,6 +58,8 @@ namespace FloorPlanViz.Editor
             Size(sunrise, width: 0f, flexibleWidth: 1f);
             var sunset = Label("Sunset", ends, "", TextStyle.Footnote, Theme.SecondaryLabel, TextAlignmentOptions.Right, wrap: false);
             Size(sunset, width: 0f, flexibleWidth: 1f);
+
+            InkFollows(card.GetComponent<GlassPanel>());
 
             SerializedWiring.Set(slider, "sky", sky);
             var clock = card.gameObject.AddComponent<SunClock>();
@@ -81,15 +83,12 @@ namespace FloorPlanViz.Editor
             var (panel, content, scroll) = frames.Tab<SunPanel>("Sunlight");
             var (headline, detail) = Summary(content);
             var city = Pressable(detail, detail, 0.6f);
-            Spacer(content, 8f);
-
-            var rows = Node("Rooms", content);
-            Column(rows, Pad(0), 0f);
-            var row = Room(rows);
-            Spacer(content, 14f);
-            Label("Note", content, "Direct sun only. Nearby buildings, trees and balconies overhead are not counted.", TextStyle.Footnote, Theme.SecondaryLabel);
             Spacer(content, 12f);
-            var direction = TextButton("DirectionButton", content, "Change direction", ButtonStyle.Gray, Icons.Explore, 44f);
+
+            var rows = ListCard("Rooms", content);
+            var row = Room(rows);
+            Label("Note", Copy("NoteCopy", content, 14, 12), "Direct sun only. Nearby buildings, trees and balconies overhead are not counted.", TextStyle.Footnote, Theme.SecondaryLabel);
+            var direction = TextButton("DirectionButton", content, "Change direction", ButtonStyle.Secondary, Icons.Explore);
 
             SerializedWiring.Set(panel, "headlineText", headline);
             SerializedWiring.Set(panel, "detailText", detail);
@@ -105,7 +104,7 @@ namespace FloorPlanViz.Editor
             var (rect, button, badge, icon, name, separator) = ListItem("SunRow", parent);
             var corner = Vector2.one;
             var dot = Place(Node("SunDot", badge.transform), corner, corner, Middle, new Vector2(-2f, -2f), Vector2.one * 13f);
-            Fill(dot, Theme.Surface, 6.5f);
+            Fill(dot, Color.white, 6.5f);
             Fill(Stretch(Node("Core", dot), 2f, 2f, 2f, 2f), SunStyle.Bright, 4.5f);
             var shade = Ending("Shade", rect);
             var bar = Bar(rect);
@@ -136,24 +135,25 @@ namespace FloorPlanViz.Editor
         {
             var (panel, content, scroll) = frames.Tab<SunRoomPanel>("SunRoom");
             var (when, headline) = Summary(content);
-            Spacer(content, 12f);
-            var bar = Bar(content);
-            Spacer(content, 12f);
-            var reason = Label("Reason", content, "", TextStyle.Subhead, Theme.SecondaryLabel);
-            Spacer(content, 14f);
+            var story = Copy("Story", content, 12, 14);
+            var bar = Bar(story);
+            Spacer(story, 12f);
+            var reason = Label("Reason", story, "", TextStyle.Subhead, Theme.SecondaryLabel);
             var seasons = Node("Seasons", content);
             Row(seasons, Pad(0), 10f, TextAnchor.UpperLeft, expand: true);
             var december = Season(seasons, "December");
             var june = Season(seasons, "June");
 
-            Spacer(content, 22f);
-            Label("YearTitle", content, "Direct sun through the year", TextStyle.Headline, Theme.Label, wrap: false);
-            var hours = Label("Hours", content, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
-            Spacer(content, 10f);
-            var bars = Node("Year", content);
+            Spacer(content, 14f);
+            var yearCard = Card("YearCard", content);
+            Column(yearCard, Pad(CardInset, CardInset, 13, 12), 0f);
+            Label("YearTitle", yearCard, "Direct sun through the year", TextStyle.Headline, Theme.Label, wrap: false);
+            var hours = Label("Hours", yearCard, "", TextStyle.Subhead, Theme.SecondaryLabel, wrap: false);
+            Spacer(yearCard, 10f);
+            var bars = Node("Year", yearCard);
             Size(bars, height: 84f);
             var year = bars.gameObject.AddComponent<YearBars>();
-            var letters = Node("Months", content);
+            var letters = Node("Months", yearCard);
             Row(letters, Pad(0, 0, 4, 0), 0f, TextAnchor.MiddleCenter, expand: true);
             foreach (var month in Enumerable.Range(1, SunClock.MonthCount))
             {
@@ -175,7 +175,7 @@ namespace FloorPlanViz.Editor
 
         static SeasonCard Season(Transform parent, string month)
         {
-            var card = Card(month, parent, 14f, Theme.Background, clip: true);
+            var card = Card(month, parent, clip: true);
             Size(card, width: 0f, flexibleWidth: 1f);
             var button = Pressable(card, card.GetComponent<Image>(), 0.94f);
             Column(card, Pad(0), 0f);
@@ -203,9 +203,9 @@ namespace FloorPlanViz.Editor
             var (panel, header, content, scroll) = frames.Cover<ChoicePanel>("Choices");
             var (hint, _, back) = HeaderBuilder.Cover(header, "", hasBack: true);
 
-            var rect = Node("ChoiceRow", content);
+            var rect = Node("ChoiceRow", ListCard("List", content));
             Size(rect, height: 50f);
-            var button = Pressable(rect, Fill(rect, Theme.Surface), 0.94f);
+            var button = RowButton(rect);
             Row(rect, Pad(0), 10f);
             var label = Label("Label", rect, "", TextStyle.Body, Theme.Label, wrap: false);
             Size(label, width: 0f, flexibleWidth: 1f);

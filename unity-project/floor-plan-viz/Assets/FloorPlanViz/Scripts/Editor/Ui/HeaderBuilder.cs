@@ -9,29 +9,35 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds the top of a plan's page and the headers of the panels that cover it.</summary>
     static class HeaderBuilder
     {
-        public const float Height = 140f;
-        const float Side = PanelFrames.Side;
-        const float TabsHeight = 42f;
+        public const float Height = 148f;
+        const float Side = PanelFrames.TextSide;
+        const float TabsHeight = 40f;
+
+        /// <summary>From the foot of the names to that of the tabs.</summary>
+        const float NamesFoot = TabsHeight + 12f;
         const float TitleSize = 32f;
+
+        /// <summary>A badge's usual size. The corners of others are in proportion.</summary>
+        const float BadgeSize = 34f;
 
         static readonly Vector2 Top = new(0.5f, 1f);
 
         public static PlanHeader Plan(PanelFrames frames)
         {
-            var rect = frames.Handle(frames.Parent, Height);
+            var rect = frames.Header(Height);
             OwnCanvas(rect);
             var header = rect.gameObject.AddComponent<PlanHeader>();
             Home(rect, header);
             Room(rect, header);
-            var tabs = Tabs("Tabs", rect);
-            Place((RectTransform)tabs.transform, Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(-2f * Side, TabsHeight));
+            var tabs = Segmented("Tabs", rect, Track.Panel);
+            Place((RectTransform)tabs.transform, Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(-2f * PanelFrames.Side, TabsHeight));
             SerializedWiring.Set(header, "tabs", tabs);
             return header;
         }
 
         static void Home(Transform parent, PlanHeader header)
         {
-            var home = Stretch(Node("Home", parent), bottom: TabsHeight);
+            var home = Stretch(Node("Home", parent), bottom: NamesFoot);
             var name = Line(home, 18f, 40f, 8f);
             var title = Serif("Name", name, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
             Size(title, width: 0f, flexibleWidth: 1f);
@@ -56,7 +62,7 @@ namespace FloorPlanViz.Editor
 
         static void Room(Transform parent, PlanHeader header)
         {
-            var place = Stretch(Node("Place", parent), bottom: TabsHeight);
+            var place = Stretch(Node("Place", parent), bottom: NamesFoot);
             var back = Link("BackButton", place, "", height: 26f);
             Place((RectTransform)back.transform, Vector2.up, Vector2.one, Top, new Vector2(-3f, -7f), new Vector2(-2f * Side, 26f));
             Icon("Chevron", back.transform, Icons.ChevronLeft, 20f, Theme.Accent).transform.SetAsFirstSibling();
@@ -64,7 +70,7 @@ namespace FloorPlanViz.Editor
             plan.fontSize = 14f;
 
             var line = Line(place, 32f, 40f, 11f);
-            var (badge, icon) = Badge(line, 34f, 21f, 11f);
+            var (badge, icon) = Badge(line, 34f, 21f);
             var name = Serif("Name", line, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
             Size(name, width: 0f, flexibleWidth: 1f);
             var steps = Node("Steps", line);
@@ -98,12 +104,12 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>The tinted square with an icon that stands for a room.</summary>
-        public static (Image badge, TMP_Text icon) Badge(Transform parent, float size, float iconSize, float radius)
+        public static (Image badge, TMP_Text icon) Badge(Transform parent, float size, float iconSize)
         {
             var badge = Node("Badge", parent);
             Size(badge, width: size, height: size);
             badge.sizeDelta = Vector2.one * size;
-            var fill = Fill(badge, Theme.Fill, radius);
+            var fill = Fill(badge, Theme.Fill, size * Corner.Tile / BadgeSize);
             var icon = Icon("Icon", badge, Icons.Category, iconSize, new Color(0f, 0f, 0f, 0.55f));
             Stretch(icon.rectTransform);
             return (fill, icon);

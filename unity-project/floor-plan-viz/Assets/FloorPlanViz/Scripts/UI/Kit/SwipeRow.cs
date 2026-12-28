@@ -13,6 +13,9 @@ namespace FloorPlanViz.UI
         [SerializeField] RectTransform face;
         [SerializeField] float opening = 76f;
 
+        [Tooltip("What is behind the row's end. The row is see-through, so it only shows once there is room for it.")]
+        [SerializeField] CanvasGroup behind;
+
         MomentumScroll list;
         bool isSwiping;
         float goal;
@@ -66,6 +69,11 @@ namespace FloorPlanViz.UI
             Move(Motion.IsSettled(next, goal, speed) ? goal : next);
         }
 
-        void Move(float x) => face.anchoredPosition = new Vector2(x, face.anchoredPosition.y);
+        void Move(float x)
+        {
+            face.anchoredPosition = new Vector2(x, face.anchoredPosition.y);
+            behind.alpha = Mathf.InverseLerp(opening * 0.5f, opening, -x);
+            behind.blocksRaycasts = behind.alpha > 0.5f;
+        }
     }
 }

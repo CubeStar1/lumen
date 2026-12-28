@@ -131,7 +131,7 @@ namespace FloorPlanViz.UI
             var card = detail.ShowsModel ? library.CardWithModelInView(current.Id) : null;
             pages.Pop(fade: card != null);
             if (card != null)
-                flight.Begin(stage.Preview, card.PictureArea, detail.PictureArea);
+                flight.Begin(stage.Preview, card.PictureArea, detail.PictureArea, detail.PicturePart);
             LeavePlan();
         }
 

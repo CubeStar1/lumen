@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>An iOS segmented control: choices on a shared track with a raised thumb that slides to the selected one. A row of tabs is one too, with a thumb that underlines.</summary>
+    /// <summary>The app's one switch between choices, a page's tabs included: a round track with a thumb that slides to the one that is selected.</summary>
     public sealed class SegmentedControl : MonoBehaviour
     {
         const float SlideResponse = 0.32f;
@@ -14,15 +14,27 @@ namespace FloorPlanViz.UI
         [SerializeField] RectTransform track;
         [SerializeField] Button segmentTemplate;
         [SerializeField] RectTransform thumb;
-        [SerializeField] Color idleInk = Color.black;
+        [SerializeField] Color ink = Color.black;
 
         readonly List<(RectTransform rect, TMP_Text label)> segments = new();
         Vector2 speed;
         bool isPlaced;
+        float dusk;
 
         public event Action<int> Changed;
 
         public int Selected { get; private set; }
+
+        /// <summary>How smoky the glass of the track has gone, which its words answer by turning white.</summary>
+        public float Dusk
+        {
+            set
+            {
+                dusk = value;
+                foreach (var (_, label) in segments)
+                    label.color = GlassInk.Over(ink, dusk);
+            }
+        }
 
         public void SetSegments(IReadOnlyList<string> labels, int selected)
         {
@@ -51,8 +63,8 @@ namespace FloorPlanViz.UI
             for (var i = 0; i < segments.Count; i++)
             {
                 var chosen = i == Selected;
-                segments[i].label.color = chosen ? Theme.Label : idleInk;
-                segments[i].label.fontWeight = chosen ? FontWeight.SemiBold : FontWeight.Regular;
+                segments[i].label.color = GlassInk.Over(ink, dusk);
+                segments[i].label.fontWeight = chosen ? FontWeight.SemiBold : FontWeight.Medium;
             }
             if (notify)
                 Changed?.Invoke(Selected);

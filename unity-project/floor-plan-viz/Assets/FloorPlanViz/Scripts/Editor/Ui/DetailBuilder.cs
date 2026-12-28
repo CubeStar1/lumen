@@ -11,7 +11,6 @@ namespace FloorPlanViz.Editor
     static class DetailBuilder
     {
         internal const float NavHeight = 60f;
-        internal const float ControlHeight = 44f;
         internal const float FootHeight = 34f;
         internal const float RowHeight = 50f;
         const float PanelSide = PanelFrames.Side;
@@ -32,16 +31,17 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "backdrop", backdrop);
             SerializedWiring.Set(screen, "layout", layout);
 
+            var standIn = Stretch(Node("StandIn", screen.transform));
+            var picture = Stretch(Node("Preview", screen.transform));
             var area = Stretch(Node("Stage", screen.transform));
             var panel = Stretch(Node("Panel", screen.transform));
             OwnCanvas(panel);
-            var backing = PanelFrames.Backing(panel);
-            DropShadow(backing, 18f, 0.1f);
+            Glass(panel, GlassLook.Panel, Corner.Panel).raycastTarget = true;
             var content = Stretch(Node("Content", panel));
             content.gameObject.AddComponent<KeyboardAvoider>();
             var frames = new PanelFrames(layout, content);
 
-            BuildPicture(area, screen, stage, stack);
+            BuildPicture(standIn, picture, area, screen, stage, stack);
             var doorPill = VastuBuilder.Pill(area);
             var directionBar = VastuBuilder.DirectionBar(area);
             var clock = SunBuilder.Clock(area);
@@ -67,6 +67,8 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "compareBar", compare);
             SerializedWiring.Set(screen, "versionBar", look);
             SerializedWiring.Set(layout, "stage", area);
+            SerializedWiring.Set(layout, "standIn", standIn);
+            SerializedWiring.Set(layout, "picture", picture);
             SerializedWiring.Set(layout, "panel", panel);
             SerializedWiring.Set(layout, "dock", dock);
             SerializedWiring.Set(layout, "stageControls", new[]
@@ -74,7 +76,7 @@ namespace FloorPlanViz.Editor
                 (RectTransform)levels.transform, eye, (RectTransform)doorPill.transform, (RectTransform)directionBar.transform, (RectTransform)shutter.transform,
                 (RectTransform)compare.transform.GetChild(0), (RectTransform)look.transform.GetChild(0), photoBar,
             });
-            frames.Wire(backing);
+            frames.Wire();
             return screen;
         }
 
@@ -115,15 +117,9 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "chatPanel", chat);
             SerializedWiring.Set(screen, "chatsPanel", HistoryBuilder.Chats(frames));
 
-            var dock = Place(Node("Dock", frames.Parent), Vector2.zero, Vector2.right, Bottom, Vector2.zero, Vector2.zero);
+            var dock = Place(Node("Dock", frames.Front), Vector2.zero, Vector2.right, Bottom, Vector2.zero, Vector2.zero);
             OwnCanvas(dock);
-            var shade = Stretch(Node("Shade", dock), top: -10f);
-            shade.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Fade(shade, Theme.Surface);
-            var back = Place(Node("Back", dock), Vector2.zero, Vector2.right, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, Overhang));
-            back.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Fill(back, Theme.Surface);
-            Column(dock, Pad(16, 16, 8, 16), 0f);
+            Column(dock, Pad((int)PanelFrames.Side, (int)PanelFrames.Side, 0, (int)PanelFrames.Side), 0f);
             FitContent(dock, horizontal: false, vertical: true);
             var (composer, history) = ChatBuilder.Composer(dock, ChatInk.OnPaper);
 
@@ -135,9 +131,10 @@ namespace FloorPlanViz.Editor
             return dock;
         }
 
-        static void BuildPicture(RectTransform area, PlanDetailScreen screen, PlanStage stage, PageStack stack)
+        /// <param name="standIn">Where the floor plan and a still of the model go, under the live picture.</param>
+        static void BuildPicture(RectTransform standIn, RectTransform live, RectTransform area, PlanDetailScreen screen, PlanStage stage, PageStack stack)
         {
-            var outline = Stretch(Node("Outline", area), 64f, PlanDetailScreen.OutlineFoot, 64f, 64f).gameObject.AddComponent<PlanOutlineGraphic>();
+            var outline = Stretch(Node("Outline", standIn), 64f, PlanDetailScreen.OutlineFoot, 64f, 64f).gameObject.AddComponent<PlanOutlineGraphic>();
             var outlineGroup = outline.gameObject.AddComponent<CanvasGroup>();
             var name = Label("Name", outline.transform, "", TextStyle.Footnote, Theme.Label, TextAlignmentOptions.Center);
             name.fontWeight = FontWeight.Medium;
@@ -146,13 +143,14 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(labels, "outline", outline);
             SerializedWiring.Set(labels, "template", name);
 
-            var cover = Picture("Cover", area, PictureFit.Height, radius: 0f);
-            var picture = Stretch(Node("Preview", area)).gameObject.AddComponent<RawImage>();
+            var cover = Picture("Cover", standIn, PictureFit.Height, radius: 0f);
+            var picture = live.gameObject.AddComponent<RawImage>();
             picture.enabled = false;
             picture.gameObject.AddComponent<GlassBackdrop>();
             var preview = picture.gameObject.AddComponent<PlanPreview>();
             SerializedWiring.Set(preview, "stage", stage);
             SerializedWiring.Set(preview, "stack", stack);
+            SerializedWiring.Set(preview, "clearArea", area);
             var original = Original(area);
             var photos = screen.gameObject.AddComponent<PhotoView>();
             SerializedWiring.Set(photos, "walkControls", HudBuilder.WalkControls(area, new Vector2(92f, 168f)));
@@ -171,11 +169,11 @@ namespace FloorPlanViz.Editor
             var rect = Place(Node("NavBar", area), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, NavHeight));
             OwnCanvas(rect);
             var right = new Vector2(1f, 0.5f);
-            var back = Floating("BackButton", rect, Icons.ChevronLeft, ControlHeight, 28f, new Vector2(0f, 0.5f), new Vector2(16f, 0f));
+            var back = Floating("BackButton", rect, Icons.ChevronLeft, FloatingControl, 28f, new Vector2(0f, 0.5f), new Vector2(16f, 0f));
             var views = Segmented("Views", rect, Track.Glass);
-            Place((RectTransform)views.transform, Middle, Middle, Middle, Vector2.zero, new Vector2(234f, ControlHeight));
-            var ar = TextButton("ArButton", rect, "View in AR", ButtonStyle.GlassAccent, Icons.ViewInAr, ControlHeight, Round);
-            Place((RectTransform)ar.transform, right, right, right, new Vector2(-16f, 0f), new Vector2(136f, ControlHeight));
+            Place((RectTransform)views.transform, Middle, Middle, Middle, Vector2.zero, new Vector2(234f, FloatingControl));
+            var ar = TextButton("ArButton", rect, "View in AR", ButtonStyle.GlassPrimary, Icons.ViewInAr, FloatingControl);
+            Place((RectTransform)ar.transform, right, right, right, new Vector2(-16f, 0f), new Vector2(136f, FloatingControl));
             var words = ar.GetComponentsInChildren<TMP_Text>()[1];
             words.fontSize = 15f;
             var layout = words.transform.parent.GetComponent<HorizontalLayoutGroup>();
@@ -196,18 +194,19 @@ namespace FloorPlanViz.Editor
             var menu = Page<ModelMenu>("ModelMenu", area);
             var dismiss = Stretch(Node("Dismiss", menu.transform));
             var dismissArea = Pressable(dismiss, HitArea(dismiss), 1f);
-            var card = Place(Node("Card", menu.transform), corner, corner, corner, new Vector2(-16f, FootHeight + 56f), new Vector2(232f, 0f));
-            Fill(card, Theme.Surface, 20f).raycastTarget = true;
-            DropShadow(card, 18f, 0.18f);
-            Column(card, Pad(18, 16, 4, 4), 0f);
+            var card = Place(Node("Card", menu.transform), corner, corner, corner, new Vector2(-16f, FootHeight + 54f), new Vector2(262f, 0f));
+            Glass(card, GlassLook.Popup, Corner.Panel).raycastTarget = true;
+            Column(card, Pad(0, 0, 8, 8), 0f);
             FitContent(card, horizontal: false, vertical: true);
 
-            SerializedWiring.Set(menu, "furniture", Option(card, "Furniture"));
-            SerializedWiring.Set(menu, "roof", Option(card, "Roof"));
-            SerializedWiring.Set(menu, "labels", Option(card, "Room names"));
-            SerializedWiring.Set(menu, "spread", Option(card, "Spread the floors"));
-            var reset = Link("ResetButton", card, "Reset the view", TextStyle.Body, 48f);
-            reset.GetComponentInChildren<TMP_Text>().fontSize = 16f;
+            SerializedWiring.Set(menu, "furniture", Option(card, Icons.Weekend, "Furniture"));
+            SerializedWiring.Set(menu, "roof", Option(card, Icons.Roofing, "Roof"));
+            SerializedWiring.Set(menu, "labels", Option(card, Icons.Label, "Room names"));
+            SerializedWiring.Set(menu, "spread", Option(card, Icons.Layers, "Spread the floors"));
+            Spacer(card, 6f);
+            Separator(card, 18f);
+            Spacer(card, 6f);
+            var reset = OverlayBuilder.MenuItem("ResetButton", card, Icons.RestartAlt, "Reset the view").GetComponent<Button>();
 
             var eye = Floating("EyeButton", area, Icons.Visibility, 44f, 23f, corner, new Vector2(-16f, FootHeight));
             SerializedWiring.Set(menu, "eyeButton", eye);
@@ -219,15 +218,10 @@ namespace FloorPlanViz.Editor
             return (menu, (RectTransform)eye.transform);
         }
 
-        static ToggleSwitch Option(Transform card, string name)
+        static ToggleSwitch Option(Transform card, string glyph, string name)
         {
-            var row = Node(name, card);
-            Size(row, height: 50f);
-            Row(row, Pad(0), 8f);
-            var label = Label("Label", row, name, TextStyle.Body, Theme.Label, wrap: false);
-            label.fontSize = 16f;
-            Size(label, width: 0f, flexibleWidth: 1f);
-            BottomSeparator(row, 0f);
+            var row = OverlayBuilder.MenuLine(name, card);
+            OverlayBuilder.MenuWords(row, glyph, name);
             return Switch("Switch", row);
         }
 
@@ -236,7 +230,7 @@ namespace FloorPlanViz.Editor
         {
             var bar = Place(Node(name, parent), Bottom, Bottom, Bottom, new Vector2(0f, FootHeight), new Vector2(0f, height));
             OwnCanvas(bar);
-            Glass(bar, GlassLook.Bar, Round).raycastTarget = true;
+            Glass(bar, GlassLook.Bar, Corner.Round).raycastTarget = true;
             Row(bar, padding, spacing, TextAnchor.MiddleCenter);
             FitContent(bar, horizontal: true, vertical: false);
             return bar;
@@ -245,8 +239,8 @@ namespace FloorPlanViz.Editor
         /// <summary>A filled button for a bar at the foot of the picture.</summary>
         internal static Button FootButton(string name, Transform bar, string words, float width, string icon = null)
         {
-            var button = TextButton(name, bar, words, ButtonStyle.GlassAccent, icon, 48f, Round);
-            Size(button, width: width, height: 48f);
+            var button = TextButton(name, bar, words, ButtonStyle.GlassPrimary, icon, FloatingControl);
+            Size(button, width: width, height: FloatingControl);
             button.GetComponentsInChildren<TMP_Text>()[^1].fontSize = 15f;
             return button;
         }
@@ -258,6 +252,7 @@ namespace FloorPlanViz.Editor
             var sides = Segmented("Sides", bar, Track.Bar);
             Size(sides, width: 176f, height: 52f, flexibleWidth: 0f);
             var done = Link("DoneButton", bar, "Done", TextStyle.Body, 44f);
+            InkFollows(bar.GetComponent<GlassPanel>());
             SerializedWiring.Set(screen, "slidingPanel", bar);
             SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, -30f));
             SerializedWiring.Set(screen, "sides", sides);
@@ -274,6 +269,7 @@ namespace FloorPlanViz.Editor
             name.fontWeight = FontWeight.SemiBold;
             var back = Link("BackButton", bar, "Back to current", height: 44f);
             var use = FootButton("UseButton", bar, "Use this version", 150f);
+            InkFollows(bar.GetComponent<GlassPanel>());
             SerializedWiring.Set(screen, "slidingPanel", bar);
             SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, -30f));
             SerializedWiring.Set(screen, "nameText", name);
@@ -297,7 +293,7 @@ namespace FloorPlanViz.Editor
             var bottom = new Vector2(0.5f, 0f);
             var bar = Place(Node(name, parent), bottom, bottom, bottom, new Vector2(0f, 34f), Vector2.zero);
             OwnCanvas(bar);
-            Glass(bar, GlassLook.Bar, 30f).raycastTarget = true;
+            Glass(bar, GlassLook.Bar, Corner.Panel).raycastTarget = true;
             Row(bar, Pad(12, 12, 9, 7), 4f, TextAnchor.MiddleCenter);
             FitContent(bar, horizontal: true, vertical: true);
             return bar;
@@ -305,25 +301,24 @@ namespace FloorPlanViz.Editor
 
         static (OverviewPanel panel, PhotoStrip strip) Overview(PanelFrames frames)
         {
-            var rect = Stretch(Node("Overview", frames.Parent));
+            var rect = Stretch(Node("Overview", frames.Layer("Overview")));
+            OwnCanvas(rect);
             var panel = rect.gameObject.AddComponent<OverviewPanel>();
             var (scroll, content) = frames.Body(rect, HeaderBuilder.Height);
 
             var strip = PhotoBuilder.Strip(content, "Renders", limit: 2);
             var count = Heading(content, "Rooms");
-            var rooms = Node("Rooms", content);
-            Column(rooms, Pad(0), 0f);
+            var rooms = ListCard("Rooms", content);
             var room = RoomItem(rooms);
 
             Heading(content, "Furniture");
-            var furniture = Tile("Furniture", content);
-            Row(furniture, Pad(14, 8, 10, 10), 10f);
+            var furniture = Card("Furniture", content);
+            Row(furniture, Pad(CardInset, 8, 8, 8), 10f);
             Icon("Icon", furniture, Icons.Weekend, 22f, Theme.SecondaryLabel);
             var status = Label("Status", furniture, "", TextStyle.Subhead, Theme.Label);
             Size(status, width: 0f, flexibleWidth: 1f);
-            var furnish = TextButton("FurnishButton", furniture, "Furnish", ButtonStyle.Tinted, height: 36f, radius: 18f);
-            Size(furnish, width: 92f, height: 36f);
-            furnish.GetComponentInChildren<TMP_Text>().fontSize = 15f;
+            var furnish = TextButton("FurnishButton", furniture, "Furnish", ButtonStyle.Secondary, height: SmallButton);
+            Size(furnish, width: 92f, height: SmallButton);
             var furnitureMenu = IconButton("MenuButton", furniture, Icons.MoreHoriz, 36f, 22f, Theme.SecondaryLabel, Color.clear);
 
             Spacer(content, 14f);
@@ -342,16 +337,16 @@ namespace FloorPlanViz.Editor
         static (RoomPanel panel, PhotoStrip strip) Room(PanelFrames frames)
         {
             var (panel, content, scroll) = frames.Tab<RoomPanel>("Room");
-            Spacer(content, 6f);
-            var sun = Fact(content, "Sunlight", Icons.Sun, Theme.Hex(0xFFE3A8));
-            var vastu = Fact(content, "Vastu", Icons.Explore, Theme.Hex(0xD9CCF0));
+            Spacer(content, 12f);
+            var facts = ListCard("Facts", content);
+            var sun = Fact(facts, "Sunlight", Icons.Sun, Theme.Hex(0xFFE3A8));
+            var vastu = Fact(facts, "Vastu", Icons.Explore, Theme.Hex(0xD9CCF0));
             var strip = PhotoBuilder.Strip(content, "Renders", limit: 1, link: "New render");
 
             var suggested = Heading(content, "Furniture");
-            var furniture = Node("FurnitureList", content);
-            Column(furniture, Pad(0), 0f);
+            var furniture = ListCard("FurnitureList", content);
             var piece = FurnitureItem(furniture);
-            var empty = Label("Empty", content, "Nothing in this room yet.", TextStyle.Subhead, Theme.SecondaryLabel);
+            var empty = Label("Empty", Copy("EmptyCopy", content), "Nothing in this room yet.", TextStyle.Subhead, Theme.SecondaryLabel);
 
             SerializedWiring.Set(panel, "sunRow", sun);
             SerializedWiring.Set(panel, "vastuRow", vastu);
@@ -375,10 +370,10 @@ namespace FloorPlanViz.Editor
         /// <summary>A line that says the main thing, with a quieter one under it.</summary>
         internal static (TMP_Text headline, TMP_Text detail) Summary(Transform content)
         {
-            Spacer(content, 16f);
-            var headline = Label("Headline", content, "", TextStyle.Headline, Theme.Label);
-            Spacer(content, 3f);
-            var detail = Label("Detail", content, "", TextStyle.Subhead, Theme.SecondaryLabel);
+            var copy = Copy("Summary", content, 14, 0);
+            var headline = Label("Headline", copy, "", TextStyle.Headline, Theme.Label);
+            Spacer(copy, 3f);
+            var detail = Label("Detail", copy, "", TextStyle.Subhead, Theme.SecondaryLabel);
             detail.fontSize = 14f;
             return (headline, detail);
         }
@@ -387,7 +382,7 @@ namespace FloorPlanViz.Editor
         internal static TMP_Text Heading(Transform parent, string title)
         {
             var row = Node(title + "Heading", parent);
-            Row(row, Pad(0, 0, 18, 6), 8f);
+            Row(row, Pad(CardInset, CardInset, 14, 7), 8f);
             var label = Label("Title", row, title, TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
             label.fontSize = 14f;
             Size(label, width: 0f, flexibleWidth: 1f);
@@ -396,16 +391,14 @@ namespace FloorPlanViz.Editor
             return end;
         }
 
-        static RectTransform Tile(string name, Transform parent) => Card(name, parent, 14f, Theme.Background);
-
         /// <summary>One line of a list: a tinted icon and a name, with whatever is added to it at the end.</summary>
         internal static (RectTransform rect, Button button, Image badge, TMP_Text icon, TMP_Text name, GameObject separator) ListItem(string name, Transform parent)
         {
             var rect = Node(name, parent);
             Size(rect, height: RowHeight);
-            var button = Pressable(rect, Fill(rect, Theme.Surface), 0.94f);
+            var button = RowButton(rect);
             Row(rect, Pad(0), 12f);
-            var (badge, icon) = HeaderBuilder.Badge(rect, 34f, 20f, 10f);
+            var (badge, icon) = HeaderBuilder.Badge(rect, 34f, 20f);
             var label = Label("Name", rect, "", TextStyle.Body, Theme.Label, wrap: false);
             label.fontSize = 16f;
             Size(label, width: 0f, flexibleWidth: 1f);
@@ -470,7 +463,7 @@ namespace FloorPlanViz.Editor
 
         static NotesCard Notes(Transform parent)
         {
-            var card = Tile("Notes", parent);
+            var card = Card("Notes", parent);
             Column(card, Pad(0), 0f);
             var line = Node("Line", card);
             Size(line, height: 48f);
@@ -508,7 +501,7 @@ namespace FloorPlanViz.Editor
 
             var corner = Vector2.right;
             var hint = Place(Node("Expand", rect), corner, corner, corner, new Vector2(-16f, 34f), Vector2.one * 36f);
-            Fill(hint, Theme.Glass, 18f);
+            Glass(hint, GlassLook.Smoke, Corner.Round);
             Stretch(Icon("Icon", hint, Icons.OpenInFull, 18f, Theme.OnGlass).rectTransform);
 
             var spinner = ActivityIndicator("Spinner", rect, 28f, Theme.SecondaryLabel);

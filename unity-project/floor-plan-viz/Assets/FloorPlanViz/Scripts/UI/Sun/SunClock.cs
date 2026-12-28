@@ -125,7 +125,7 @@ namespace FloorPlanViz.UI
 
         void Place()
         {
-            timeText.text = $"{SunStyle.Digits(Minute)} <size=60%><color=#8A8A8E>{SunStyle.Half(Minute)}</color></size>";
+            timeText.text = $"{SunStyle.Digits(Minute)} <size=60%><alpha=#99>{SunStyle.Half(Minute)}</size>";
             var share = Mathf.InverseLerp(report.First, report.Last, Minute);
             knob.anchorMin = knob.anchorMax = new Vector2(share, 0.5f);
             lens.Tint = SunStyle.SkyAt(report.At(Minute).Altitude);

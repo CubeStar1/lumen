@@ -26,6 +26,7 @@ namespace FloorPlanViz.UI
         [SerializeField] PictureFit fit;
 
         Texture picture;
+        Rect part = new(0f, 0f, 1f, 1f);
 
         public override Texture mainTexture => picture != null ? picture : s_WhiteTexture;
 
@@ -42,22 +43,32 @@ namespace FloorPlanViz.UI
             }
         }
 
+        /// <summary>The part of the picture to show as if it were all of it, as shares of its size from the bottom left.</summary>
+        public Rect Part
+        {
+            set
+            {
+                part = value;
+                SetVerticesDirty();
+            }
+        }
+
+        float Aspect => picture == null ? 1f : picture.width * part.width / (picture.height * part.height);
+
         /// <summary>Where a spot of the picture is in the frame, given as shares of the picture's width and height from the bottom left.</summary>
         public Vector2 Locate(Vector2 spot)
         {
             var rect = rectTransform.rect;
-            var aspect = picture == null ? 1f : (float)picture.width / picture.height;
-            var part = (spot - Vector2.one * 0.5f) / Crop(rect.width / Mathf.Max(rect.height, 1f), aspect);
-            return rect.center + Vector2.Scale(part, rect.size);
+            var offset = (spot - Vector2.one * 0.5f) / Crop(rect.width / Mathf.Max(rect.height, 1f), Aspect);
+            return rect.center + Vector2.Scale(offset, rect.size);
         }
 
         /// <summary>The spot of the picture that shows at a point of the frame, the other way round from <see cref="Locate"/>.</summary>
         public Vector2 SpotAt(Vector2 point)
         {
             var rect = rectTransform.rect;
-            var aspect = picture == null ? 1f : (float)picture.width / picture.height;
-            var part = (point - rect.center) / Vector2.Max(rect.size, Vector2.one);
-            return Vector2.one * 0.5f + Vector2.Scale(part, Crop(rect.width / Mathf.Max(rect.height, 1f), aspect));
+            var offset = (point - rect.center) / Vector2.Max(rect.size, Vector2.one);
+            return Vector2.one * 0.5f + Vector2.Scale(offset, Crop(rect.width / Mathf.Max(rect.height, 1f), Aspect));
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)
@@ -66,15 +77,15 @@ namespace FloorPlanViz.UI
             if (picture == null)
                 return;
             var rect = rectTransform.rect;
-            var aspect = (float)picture.width / picture.height;
+            var aspect = Aspect;
             if (fit == PictureFit.Contain)
                 rect = Within(rect, aspect);
             var crop = Crop(rect.width / Mathf.Max(rect.height, 1f), aspect);
 
             void Add(Vector2 point)
             {
-                var part = (point - rect.center) / rect.size;
-                vh.AddVert(point, color, new Vector2(0.5f, 0.5f) + Vector2.Scale(part, crop));
+                var offset = Vector2.one * 0.5f + Vector2.Scale((point - rect.center) / rect.size, crop);
+                vh.AddVert(point, color, part.min + Vector2.Scale(offset, part.size));
             }
 
             Add(rect.center);

@@ -36,6 +36,9 @@ namespace FloorPlanViz.Stage
         /// <summary>How far above centre the subject sits, as a share of the view, to leave room for text below.</summary>
         public float Raise { get; set; }
 
+        /// <summary>The part of the picture that nothing is in front of, which the subject is framed in.</summary>
+        public Rect Clear { get; set; } = ClearView.Whole;
+
         /// <summary>Glides to a view; <paramref name="cut"/> jumps there instead.</summary>
         /// <param name="height">How far above the stage to look, for a tall subject.</param>
         public void Frame(float toYaw, float toPitch, float toZoom, bool cut = false, float height = 0f)
@@ -98,9 +101,9 @@ namespace FloorPlanViz.Stage
 
         /// <summary>Looks at a part of the subject until the end of the frame, to take a picture of it.</summary>
         public void Glance(Vector3 point, float radius, float fromYaw, float fromPitch) =>
-            Place(point, fromYaw, fromPitch, radius / SubjectRadius);
+            Place(point, fromYaw, fromPitch, radius / SubjectRadius, ClearView.Whole);
 
-        void Place() => Place(pivot, yaw, pitch, zoom);
+        void Place() => Place(pivot, yaw, pitch, zoom, Clear);
 
         /// <summary>Where <see cref="Glance"/> would have a point in a picture of some shape, as shares of its width and height from the bottom left.</summary>
         public Vector2 Locate(Vector3 point, Vector3 at, float radius, float fromYaw, float fromPitch, float aspect)
@@ -117,9 +120,10 @@ namespace FloorPlanViz.Stage
         float Distance(float reach, float aspect) =>
             SubjectRadius / Mathf.Sin(Mathf.Min(HalfAngle, Mathf.Atan(Mathf.Tan(HalfAngle) * aspect))) * reach;
 
-        void Place(Vector3 at, float turn, float tilt, float reach)
+        void Place(Vector3 at, float turn, float tilt, float reach, Rect clear)
         {
-            var distance = Distance(reach, View.aspect);
+            ClearView.Apply(View, clear);
+            var distance = Distance(reach, ClearView.Aspect(View, clear));
             var rotation = Quaternion.Euler(tilt, turn, 0f);
             var drop = rotation * Vector3.down * (distance * Mathf.Tan(HalfAngle) * 2f * Raise);
             transform.localPosition = at + rotation * Vector3.back * distance + drop;

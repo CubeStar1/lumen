@@ -23,7 +23,7 @@ namespace FloorPlanViz.UI
             iconText.text = icon;
             captionText.text = caption;
             button.interactable = interactable;
-            disc.color = onGlass ? (active ? Theme.GlassActive : Color.white.WithAlpha(0.18f)) : active ? Theme.AccentTint : Theme.Fill;
+            disc.color = onGlass ? Color.white.WithAlpha(active ? 0.95f : 0.18f) : active ? Theme.AccentTint : Theme.Shade;
             iconText.color = onGlass ? (active ? Theme.Label : Theme.OnGlass) : active ? Theme.Accent : Theme.SecondaryLabel;
             var alpha = interactable ? 1f : 0.4f;
             iconText.alpha = alpha;

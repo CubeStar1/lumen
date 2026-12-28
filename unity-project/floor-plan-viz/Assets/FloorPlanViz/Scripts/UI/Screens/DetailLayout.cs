@@ -1,11 +1,12 @@
 using System;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
     /// <summary>
-    /// Divides a plan's page between the model and its details: side by side on a wide screen, one above the other on an upright tablet, and
-    /// on a phone with the details on a sheet that can be pulled up over the model.
+    /// Lays a plan's details over its picture, which fills the screen: on a panel beside the model on a wide screen, below it on an upright
+    /// tablet, and on a phone on a sheet that can be pulled up over it.
     /// </summary>
     public sealed class DetailLayout : MonoBehaviour
     {
@@ -18,30 +19,45 @@ namespace FloorPlanViz.UI
 
         const float WideScreen = 900f;
         const float PanelShare = 0.32f;
-        const float MinPanel = 320f;
+        const float MinPanel = 340f;
         const float MaxPanel = 400f;
         const float StackedStage = 0.54f;
         const float SheetStage = 0.5f;
         const float ChatStage = 0.37f;
-        const float SheetOverlap = 22f;
+        const float SheetOverlap = 14f;
         const float RaisedTop = 58f;
         const float SheetResponse = 0.4f;
         const float FlickSpeed = 500f;
         const float PhoneControls = 0.84f;
 
-        /// <summary>How far the panel's surface runs past the safe area, to the screen's edges.</summary>
-        const float Overhang = 200f;
+        /// <summary>Between the panel and the edges of the screen.</summary>
+        const float Margin = 12f;
+        const float SheetMargin = 8f;
 
+        /// <summary>How far above the message box lists start to fade.</summary>
+        const float DockFade = 6f;
+
+        [Tooltip("The part of the picture that the panel leaves clear, with the controls around it.")]
         [SerializeField] RectTransform stage;
+
+        [Tooltip("What stands in for the live picture in that part, under it.")]
+        [SerializeField] RectTransform standIn;
+
+        [Tooltip("The live picture, which fills the screen.")]
+        [SerializeField] RectTransform picture;
+
         [SerializeField] RectTransform panel;
         [SerializeField] MomentumScroll[] lists;
         [SerializeField] RectTransform dock;
         [SerializeField] GameObject[] grabbers;
-        [SerializeField] RectTransform[] backings;
         [SerializeField] RectTransform[] stageControls;
 
         Canvas canvas;
         Vector2 size;
+
+        /// <summary>How far the page is from the screen's edges, to keep to the safe area.</summary>
+        (float left, float right, float top, float bottom) inset;
+
         Shape shape;
         float raised;
         float goal;
@@ -124,6 +140,7 @@ namespace FloorPlanViz.UI
 
         void Apply()
         {
+            Fill();
             size = ((RectTransform)transform).rect.size;
             shape = size.x >= WideScreen || size.x > size.y ? Shape.Side : Format.IsPhoneWidth(size.x) ? Shape.Sheet : Shape.Stacked;
             var isSheet = shape == Shape.Sheet;
@@ -131,32 +148,37 @@ namespace FloorPlanViz.UI
                 grabber.SetActive(isSheet);
             foreach (var control in stageControls)
                 control.localScale = Vector3.one * (isSheet ? PhoneControls : 1f);
-            foreach (var backing in backings)
-            {
-                backing.offsetMin = new Vector2(shape == Shape.Stacked ? -Overhang : 0f, -Overhang);
-                backing.offsetMax = shape switch
-                {
-                    Shape.Side => new Vector2(Overhang, Overhang),
-                    Shape.Stacked => new Vector2(Overhang, 0f),
-                    _ => Vector2.zero,
-                };
-            }
-
             if (shape == Shape.Side)
             {
                 var width = Mathf.Clamp(size.x * PanelShare, MinPanel, MaxPanel);
-                Divide(stage, 0f, 0f, width, 0f);
-                Divide(panel, size.x - width, 0f, 0f, 0f);
+                var right = Clear(Margin, inset.right);
+                Place(0f, 0f, width + right, 0f);
+                Divide(panel, size.x - width - right, Clear(Margin, inset.top), right, Clear(Margin, inset.bottom));
                 Arranged?.Invoke();
                 return;
             }
             var height = size.y * (isSheet ? StageShare : StackedStage);
-            Divide(stage, 0f, 0f, 0f, size.y - height);
-            Divide(panel, 0f, height, 0f, 0f);
+            Place(0f, 0f, 0f, size.y - height);
+            Divide(panel, Clear(Margin, inset.left), height, Clear(Margin, inset.right), Clear(Margin, inset.bottom));
             if (isSheet)
                 PlaceSheet();
             Arranged?.Invoke();
         }
+
+        /// <summary>Has the picture fill the screen, past the safe area that the page keeps to.</summary>
+        void Fill()
+        {
+            var safe = (RectTransform)transform.parent;
+            var screen = (RectTransform)canvas.transform;
+            Vector2 min = safe.InverseTransformPoint(screen.TransformPoint(screen.rect.min));
+            Vector2 max = safe.InverseTransformPoint(screen.TransformPoint(screen.rect.max));
+            inset = (safe.rect.xMin - min.x, max.x - safe.rect.xMax, max.y - safe.rect.yMax, safe.rect.yMin - min.y);
+            picture.offsetMin = new Vector2(-inset.left, -inset.bottom);
+            picture.offsetMax = new Vector2(inset.right, inset.top);
+        }
+
+        /// <summary>How far into the page a margin from the screen's edge comes. On a phone the sheet goes past the safe area.</summary>
+        static float Clear(float margin, float inset) => Mathf.Max(margin - inset, 0f);
 
         /// <summary>Lets the scrolling lists end clear of the message box, which they run under. It grows with what is typed.</summary>
         void MakeRoomForDock()
@@ -165,10 +187,19 @@ namespace FloorPlanViz.UI
                 return;
             dockHeight = dock.rect.height;
             foreach (var list in lists)
+            {
                 list.EndInset = dockHeight;
+                list.viewport.GetComponent<RectMask2D>().padding = new Vector4(0f, dockHeight - DockFade, 0f, 0f);
+            }
         }
 
-        void PlaceSheet() => Divide(panel, 0f, Mathf.Lerp(LoweredTop, RaisedTop, raised), 0f, 0f);
+        void PlaceSheet() => Divide(panel, SheetMargin, Mathf.Lerp(LoweredTop, RaisedTop, raised), SheetMargin, SheetMargin - inset.bottom);
+
+        void Place(float left, float top, float right, float bottom)
+        {
+            Divide(stage, left, top, right, bottom);
+            Divide(standIn, left, top, right, bottom);
+        }
 
         static void Divide(RectTransform part, float left, float top, float right, float bottom)
         {

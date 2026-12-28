@@ -103,7 +103,7 @@ namespace FloorPlanViz.UI
             if (isPhone)
             {
                 Pin(copy, Vector2.zero, new Vector2(side, 42f), new Vector2(width - 2f * side - 124f, 62f));
-                Pin(open, Vector2.right, new Vector2(-side, 50f), new Vector2(114f, 46f));
+                Pin(open, Vector2.right, new Vector2(-side, 50f), new Vector2(114f, 48f));
                 return;
             }
             Pin(copy, Vector2.zero, new Vector2(side, 160f), new Vector2(Mathf.Min(430f, width * 0.5f), 100f));

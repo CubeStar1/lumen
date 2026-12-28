@@ -15,22 +15,21 @@ namespace FloorPlanViz.Editor
             var rect = (RectTransform)hud.transform;
             var walkControls = WalkControls(rect, new Vector2(100f, 190f));
 
-            var close = IconButton("CloseButton", rect, Icons.Close, 44f, 24f, Theme.OnGlass, Theme.Glass);
+            var close = SmokeButton("CloseButton", rect, Icons.Close, FloatingControl, 24f);
             Place((RectTransform)close.transform, Vector2.up, Vector2.up, Vector2.up, new Vector2(16f, -8f), Vector2.one * 44f);
 
-            var (titlePill, title) = Pill("TitlePill", rect, TextStyle.Headline, new Vector2(0f, -8f), 44f, 22f);
+            var (titlePill, title) = Pill("TitlePill", rect, TextStyle.Headline, new Vector2(0f, -8f), FloatingControl);
             title.text = "Plan";
-            var (hintPill, hint) = Pill("HintPill", rect, TextStyle.Subhead, new Vector2(0f, -62f), -1f, 18f);
+            var (hintPill, hint) = Pill("HintPill", rect, TextStyle.Subhead, new Vector2(0f, -62f), -1f);
             hint.textWrappingMode = TextWrappingModes.Normal;
 
-            var placing = Place(Node("PlacingControls", rect), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(200f, 56f));
+            var placing = Place(Node("PlacingControls", rect), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(190f, LargeButton));
             var placeGroup = placing.gameObject.AddComponent<CanvasGroup>();
-            var place = TextButton("PlaceButton", placing, "Place model", ButtonStyle.Light, Icons.ViewInAr, 56f, 28f);
+            var place = TextButton("PlaceButton", placing, "Place model", ButtonStyle.Primary, Icons.ViewInAr);
             Stretch((RectTransform)place.transform);
-            DropShadow((RectTransform)place.transform, 10f, 0.25f);
 
             var toolbar = Place(Node("Toolbar", rect), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), Vector2.zero);
-            Fill(toolbar, Theme.Glass, 30f).raycastTarget = true;
+            Glass(toolbar, GlassLook.Smoke, Corner.Panel).raycastTarget = true;
             Row(toolbar, Pad(10, 10, 9, 7), 2f, TextAnchor.MiddleCenter);
             FitContent(toolbar, horizontal: true, vertical: true);
             var roof = ToolbarItem(toolbar, "Roof");
@@ -42,7 +41,7 @@ namespace FloorPlanViz.Editor
             var explode = ToolbarItem(toolbar, "Explode");
             var edit = ToolbarItem(toolbar, "Edit");
 
-            var levels = Segmented("Levels", rect, Track.DarkGlass, vertical: true);
+            var levels = Segmented("Levels", rect, Track.Smoke, vertical: true);
             Place((RectTransform)levels.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 40f), Vector2.zero);
 
             SerializedWiring.Set(hud, "chat", ChatBuilder.InAr(rect));
@@ -77,11 +76,11 @@ namespace FloorPlanViz.Editor
             Fill(move, Color.clear).raycastTarget = true;
             var stick = Place(Node("Stick", move), Vector2.zero, Vector2.zero, Vector2.one * 0.5f, rest, Vector2.one * 128f);
             var stickGroup = stick.gameObject.AddComponent<CanvasGroup>();
-            Fill(stick, Theme.Glass, 64f);
+            Glass(stick, GlassLook.Smoke, Corner.Round);
             var ring = Place(Node("Ring", stick), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.one * 96f);
-            Fill(ring, Color.white.WithAlpha(0.12f), 48f);
+            Fill(ring, Color.white.WithAlpha(0.12f), Corner.Round);
             var knob = Place(Node("Knob", stick), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, Vector2.one * 58f);
-            Fill(knob, Theme.GlassActive, 29f);
+            Fill(knob, Color.white.WithAlpha(0.95f), 29f);
             DropShadow(knob, 8f, 0.3f);
             var joystick = move.gameObject.AddComponent<VirtualJoystick>();
             SerializedWiring.Set(joystick, "stick", stick);
@@ -95,10 +94,10 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A dark glass capsule, centred at the top, that sizes itself to its text.</summary>
-        static (GameObject pill, TMP_Text text) Pill(string name, RectTransform parent, TextStyle style, Vector2 position, float height, float radius)
+        static (GameObject pill, TMP_Text text) Pill(string name, RectTransform parent, TextStyle style, Vector2 position, float height)
         {
             var pill = Place(Node(name, parent), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), position, Vector2.zero);
-            Fill(pill, Theme.Glass, radius);
+            Glass(pill, GlassLook.Smoke, height > 0f ? Corner.Round : Corner.Card);
             Row(pill, height > 0f ? Pad(18, 18, 0, 0) : Pad(16, 16, 9, 9), 0f, TextAnchor.MiddleCenter);
             FitContent(pill, horizontal: true, vertical: height <= 0f);
             if (height > 0f)

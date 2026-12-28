@@ -198,9 +198,7 @@ namespace FloorPlanViz.Editor
             var back = PillPart("BackButton", pill);
             Size(back, width: FloatingControl, height: FloatingControl);
             Stretch(Icon("Icon", back.transform, Icons.ChevronLeft, 28f, Theme.Brand).rectTransform);
-            var divider = Node("Divider", pill);
-            Size(divider, width: Hairline, height: 22f);
-            Fill(divider, Theme.Separator);
+            var divider = PillDivider(pill);
             var plan = PillPart("NameButton", pill);
             Size(plan, width: 0f, height: FloatingControl, flexibleWidth: 1f);
             Row(plan, Pad(12, 11, 0, 0), 4f);
@@ -232,15 +230,6 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(bar, "arButton", ar);
             SerializedWiring.Set(bar, "arText", words);
             return bar;
-        }
-
-        /// <summary>One of the things to tap in a pill, which has the glass.</summary>
-        static Button PillPart(string name, Transform pill)
-        {
-            var rect = Node(name, pill);
-            var button = Pressable(rect, HitArea(rect), 1f);
-            rect.gameObject.AddComponent<PressFeedback>();
-            return button;
         }
 
         /// <summary>The eye on the picture and the card of switches it grows into.</summary>
@@ -386,7 +375,7 @@ namespace FloorPlanViz.Editor
 
         static (RoomPanel panel, PhotoStrip strip) Room(PanelFrames frames)
         {
-            var (panel, content, scroll) = frames.Tab<RoomPanel>("Room", HeaderBuilder.PlaceHeight);
+            var (panel, content, scroll) = frames.Tab<RoomPanel>("Room");
             Spacer(content, 12f);
             var facts = ListCard("Facts", content);
             var sun = Fact(facts, "Sunlight", Icons.Sun, Theme.Hex(0xFFE3A8));
@@ -410,7 +399,7 @@ namespace FloorPlanViz.Editor
 
         static NotePanel Note(PanelFrames frames)
         {
-            var (panel, content, _) = frames.Tab<NotePanel>("Note", HeaderBuilder.PlaceHeight);
+            var (panel, content, _) = frames.Tab<NotePanel>("Note");
             var (title, note) = Summary(content);
             SerializedWiring.Set(panel, "titleText", title);
             SerializedWiring.Set(panel, "noteText", note);

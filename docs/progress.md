@@ -3,6 +3,14 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V24: One way back, and calmer dark glass (2026-12-29)
+
+- `UiKit.BackButton`: one round glass button for every page inside the panel (rooms, renders, Versions, Chats, choices),
+  on the same line as the title. `UiKit.StepButtons` joins previous and next in one pill with up and down arrows.
+- `GlassLook.Raised`: glass for buttons that stand on a panel.
+- Edges of glass are half as bright over a dark picture (`GlassRecipe.ShineAt`), blue buttons included.
+- `DuskInk` lightens dark coloured inks; the cards in Versions use the theme's card colour, so they darken too.
+
 ## V23: One layout for every tab (2026-12-28)
 
 - **The plan's name** is in the pill with the back button, and tapping it opens its menu (versions, rename, undo, delete). A phone has it at the top of

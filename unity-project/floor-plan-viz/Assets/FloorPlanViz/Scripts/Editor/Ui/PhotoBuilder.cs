@@ -23,7 +23,7 @@ namespace FloorPlanViz.Editor
 
         public static PhotoPanel Panel(PanelFrames frames)
         {
-            var (panel, content, scroll) = frames.Tab<PhotoPanel>("PhotoSetup", HeaderBuilder.PlaceHeight);
+            var (panel, content, scroll) = frames.Tab<PhotoPanel>("PhotoSetup");
             var actions = Node("Actions", content);
             Row(actions, Pad(0, 0, 14, 8), 0f, TextAnchor.UpperCenter, expand: true);
             foreach (var action in new[] { "Compare", "Save", "Share", "Enlarge", "Delete" })
@@ -37,7 +37,7 @@ namespace FloorPlanViz.Editor
             Spacer(content, 14f);
             var settings = ListCard("Settings", content);
             var light = Setting(settings, "Light");
-            var quality = Setting(settings, "Quality");
+            var quality = Setting(settings, "Quality", last: true);
 
             Heading(content, "Your own touch");
             var wishes = TextField("Wishes", content, "Green velvet sofa, marble floor, darker walls…", multiline: true, height: 72f);
@@ -80,7 +80,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A line with a name and a small switch between two choices.</summary>
-        static SegmentedControl Setting(Transform parent, string name)
+        static SegmentedControl Setting(Transform parent, string name, bool last = false)
         {
             var row = Node(name, parent);
             Size(row, height: RowHeight);
@@ -88,7 +88,8 @@ namespace FloorPlanViz.Editor
             SettingName(row, name);
             var picker = Segmented("Picker", row, Track.Panel);
             Size(picker, width: 176f, height: SmallButton, flexibleWidth: 0f);
-            BottomSeparator(row, 0f);
+            if (!last)
+                BottomSeparator(row, 0f);
             return picker;
         }
 

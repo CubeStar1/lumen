@@ -138,7 +138,7 @@ namespace FloorPlanViz.Editor
 
         public static SunRoomPanel RoomDetail(PanelFrames frames)
         {
-            var (panel, content, scroll) = frames.Tab<SunRoomPanel>("SunRoom", HeaderBuilder.PlaceHeight);
+            var (panel, content, scroll) = frames.Tab<SunRoomPanel>("SunRoom");
             var (when, headline) = Summary(content);
             var story = Copy("Story", content, 12, 14);
             var bar = Bar(story);

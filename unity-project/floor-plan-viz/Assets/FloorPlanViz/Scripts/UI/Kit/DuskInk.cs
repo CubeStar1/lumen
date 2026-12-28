@@ -14,6 +14,11 @@ namespace FloorPlanViz.UI
     {
         static readonly Color PaleAccent = Theme.Hex(0x8CC4FF);
 
+        /// <summary>A coloured ink darker than this is too dim on dark glass, and is lightened by this much.</summary>
+        const float DimBelow = 0.42f;
+        const float Lift = 0.55f;
+        const float LeastColour = 0.3f;
+
         [SerializeField] GlassPanel sheet;
 
         readonly List<Graphic> graphics = new();
@@ -58,7 +63,7 @@ namespace FloorPlanViz.UI
             inked.Clear();
         }
 
-        /// <summary>What stands in for one of the theme's colours on dark glass. Any other colour is its own.</summary>
+        /// <summary>What stands in for one of the theme's colours on dark glass. Any other colour is its own, but for dark inks.</summary>
         public static Color ForDark(Color colour, bool isInk)
         {
             if (Is(colour, Theme.Brand) || Is(colour, Theme.Label))
@@ -71,7 +76,15 @@ namespace FloorPlanViz.UI
                 return PaleAccent.WithAlpha(colour.a);
             if (colour == Theme.Card)
                 return Color.white.WithAlpha(0.1f);
-            return colour == Theme.Raised ? Color.white.WithAlpha(0.26f) : colour;
+            if (colour == Theme.Raised)
+                return Color.white.WithAlpha(0.26f);
+            return isInk && IsDim(colour) ? Color.Lerp(colour, Color.white, Lift).WithAlpha(colour.a) : colour;
+        }
+
+        static bool IsDim(Color ink)
+        {
+            Color.RGBToHSV(ink, out _, out var saturation, out _);
+            return saturation > LeastColour && 0.2126f * ink.r + 0.7152f * ink.g + 0.0722f * ink.b < DimBelow;
         }
 
         static bool Is(Color colour, Color named) => colour.WithAlpha(1f) == named.WithAlpha(1f);

@@ -9,8 +9,12 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds the top of a plan's page and the headers of the panels that cover it.</summary>
     static class HeaderBuilder
     {
-        /// <summary>How much of a panel the name of a place takes up, with the way back over it and the facts under it.</summary>
-        public const float PlaceHeight = 130f;
+        /// <summary>From the sides of a panel to the buttons in its corners, which makes them round about the same middle as those.</summary>
+        const float Corners = PanelFrames.Side;
+
+        /// <summary>From the way back to the name beside it.</summary>
+        const float BackGap = 12f;
+
         const float FactsHeight = 40f;
         const float Side = PanelFrames.TextSide;
         const float TitleSize = 32f;
@@ -23,7 +27,7 @@ namespace FloorPlanViz.Editor
         /// <param name="tabs">The page's tabs, which have a sheet of glass of their own.</param>
         public static PlanHeader Plan(PanelFrames frames, SegmentedControl tabs)
         {
-            var rect = frames.Header(PlaceHeight);
+            var rect = frames.Header(PlanHeader.Height);
             OwnCanvas(rect);
             var header = rect.gameObject.AddComponent<PlanHeader>();
             Home(rect, header);
@@ -64,25 +68,17 @@ namespace FloorPlanViz.Editor
         static void Room(Transform parent, PlanHeader header)
         {
             var place = Stretch(Node("Place", parent));
-            var back = Link("BackButton", place, "", height: 26f);
-            Place((RectTransform)back.transform, Vector2.up, Vector2.one, Top, new Vector2(-3f, -7f), new Vector2(-2f * Side, 26f));
-            Icon("Chevron", back.transform, Icons.ChevronLeft, 20f, Theme.Accent).transform.SetAsFirstSibling();
-            var tab = back.transform.Find("Label").GetComponent<TMP_Text>();
-            tab.fontSize = 14f;
-
-            var line = Line(place, 32f, 42f, 11f);
+            var line = Line(place, Corners, FloatingControl, 10f, Corners);
+            var back = BackButton(line);
             var (badge, icon) = Badge(line, BadgeSize, 21f);
-            var name = Serif("Name", line, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
+            var name = Serif("Name", line, 30f, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
+            (name.enableAutoSizing, name.fontSizeMin, name.fontSizeMax) = (true, 22f, 30f);
             Size(name, width: 0f, flexibleWidth: 1f);
-            var steps = Node("Steps", line);
-            Row(steps, Pad(0), 8f);
-            var previous = IconButton("PreviousButton", steps, Icons.ChevronLeft, SmallButton, 24f, Theme.Brand, Theme.Shade);
-            var next = IconButton("NextButton", steps, Icons.ChevronRight, SmallButton, 24f, Theme.Brand, Theme.Shade);
-            var facts = Facts(place, 82f);
+            var (steps, previous, next) = StepButtons(line);
+            var facts = Facts(place, 67f);
 
             SerializedWiring.Set(header, "place", place.gameObject);
             SerializedWiring.Set(header, "backButton", back);
-            SerializedWiring.Set(header, "backText", tab);
             SerializedWiring.Set(header, "badge", badge);
             SerializedWiring.Set(header, "badgeIcon", icon);
             SerializedWiring.Set(header, "placeName", name);
@@ -132,9 +128,9 @@ namespace FloorPlanViz.Editor
             return facts;
         }
 
-        static RectTransform Line(Transform parent, float top, float height, float spacing)
+        static RectTransform Line(Transform parent, float top, float height, float spacing, float side = Side)
         {
-            var line = Place(Node("Line", parent), Vector2.up, Vector2.one, Top, new Vector2(0f, -top), new Vector2(-2f * Side, height));
+            var line = Place(Node("Line", parent), Vector2.up, Vector2.one, Top, new Vector2(0f, -top), new Vector2(-2f * side, height));
             Row(line, Pad(0), spacing);
             return line;
         }
@@ -155,13 +151,8 @@ namespace FloorPlanViz.Editor
         /// <returns>The line under the title, and where the buttons go.</returns>
         public static (TMP_Text detail, RectTransform buttons, Button back) Cover(Transform header, string title, bool hasBack)
         {
-            var line = Line(header, 16f, 40f, 4f);
-            Button back = null;
-            if (hasBack)
-            {
-                back = IconButton("BackButton", line, Icons.ChevronLeft, 32f, 28f, Theme.Accent, Color.clear);
-                line.offsetMin += Vector2.left * 8f;
-            }
+            var line = hasBack ? Line(header, Corners, FloatingControl, BackGap, Corners) : Line(header, 16f, 40f, 4f);
+            var back = hasBack ? BackButton(line) : null;
             var name = Serif("Title", line, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
             name.text = title;
             Size(name, width: 0f, flexibleWidth: 1f);
@@ -170,7 +161,7 @@ namespace FloorPlanViz.Editor
 
             var under = Line(header, 57f, 20f, 0f);
             if (hasBack)
-                under.offsetMin += Vector2.right * 28f;
+                under.offsetMin += Vector2.right * (Corners + FloatingControl + BackGap - Side);
             var detail = Label("Detail", under, "", TextStyle.Footnote, Theme.SecondaryLabel, wrap: false);
             detail.fontSize = 14f;
             Size(detail, width: 0f, flexibleWidth: 1f);

@@ -22,6 +22,13 @@ namespace FloorPlanViz.Tests
         }
 
         [Test]
+        public void EdgesAreHalfAsBrightInTheDark()
+        {
+            foreach (var recipe in new[] { GlassRecipe.For(GlassLook.Panel), GlassRecipe.For(GlassLook.Accent) })
+                Assert.That(recipe.ShineAt(1f), Is.EqualTo(recipe.ShineAt(0f) / 2f).Within(0.0001f));
+        }
+
+        [Test]
         public void TheClearPartOfAPictureLooksLikeAWholeOne()
         {
             var clear = new Rect(0f, 0.25f, 0.6f, 0.75f);
@@ -58,6 +65,17 @@ namespace FloorPlanViz.Tests
             Assert.That(DuskInk.ForDark(Theme.Accent, isInk: false), Is.EqualTo(Theme.Accent));
             Assert.That(DuskInk.ForDark(Theme.Accent, isInk: true), Is.Not.EqualTo(Theme.Accent));
             Assert.That(DuskInk.ForDark(amber, isInk: true), Is.EqualTo(amber));
+        }
+
+        [Test]
+        public void ADarkColouredInkIsLightenedOnDarkGlass()
+        {
+            var green = new Color(0.13f, 0.5f, 0.23f);
+            var black = new Color(0f, 0f, 0f, 0.55f);
+
+            Assert.That(DuskInk.ForDark(green, isInk: true).grayscale, Is.GreaterThan(green.grayscale + 0.2f));
+            Assert.That(DuskInk.ForDark(green, isInk: false), Is.EqualTo(green));
+            Assert.That(DuskInk.ForDark(black, isInk: true), Is.EqualTo(black));
         }
 
         [Test]

@@ -50,7 +50,6 @@ namespace FloorPlanViz.UI
         [Header("One place in it")]
         [SerializeField] GameObject place;
         [SerializeField] Button backButton;
-        [SerializeField] TMP_Text backText;
         [SerializeField] Image badge;
         [SerializeField] TMP_Text badgeIcon;
         [SerializeField] TMP_Text placeName;
@@ -115,7 +114,6 @@ namespace FloorPlanViz.UI
         {
             tab = open;
             tabs.Select((int)open);
-            backText.text = Tabs[(int)open];
             Title();
         }
 

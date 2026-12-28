@@ -81,7 +81,7 @@ namespace FloorPlanViz.Editor
 
         public static FindingPanel FindingDetail(PanelFrames frames)
         {
-            var (panel, content, scroll) = frames.Tab<FindingPanel>("Finding", HeaderBuilder.PlaceHeight);
+            var (panel, content, scroll) = frames.Tab<FindingPanel>("Finding");
             var said = Copy("Said", content, 14, 12);
             var line = Node("Verdict", said);
             Row(line, Pad(0), 9f, TextAnchor.UpperLeft);
@@ -94,7 +94,7 @@ namespace FloorPlanViz.Editor
 
             var good = Places(zones, "Best", Icons.Check, Theme.Green);
             var fair = Places(zones, "Fine", Icons.RemoveCircle, Theme.Orange);
-            var poor = Places(zones, "Avoid", Icons.Close, Theme.Red);
+            var poor = Places(zones, "Avoid", Icons.Close, Theme.Red, last: true);
             var near = Label("CloseCall", Copy("NearCopy", content, 12), "", TextStyle.Subhead, Theme.Label);
             var actions = Node("Actions", content);
             Column(actions, Pad(0, 0, 14, 0), 8f);
@@ -117,7 +117,7 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>A line that lists the directions with one verdict. Returns the text for them.</summary>
-        static TMP_Text Places(Transform parent, string title, string glyph, Color colour)
+        static TMP_Text Places(Transform parent, string title, string glyph, Color colour, bool last = false)
         {
             var rect = Node(title, parent);
             Row(rect, Pad(0, 0, 8, 8), 12f);
@@ -129,7 +129,8 @@ namespace FloorPlanViz.Editor
             var places = Label("Places", rect, "", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Right);
             places.fontSize = 14.5f;
             Size(places, width: 0f, flexibleWidth: 1f);
-            BottomSeparator(rect, 46f);
+            if (!last)
+                BottomSeparator(rect, 46f);
             return places;
         }
 

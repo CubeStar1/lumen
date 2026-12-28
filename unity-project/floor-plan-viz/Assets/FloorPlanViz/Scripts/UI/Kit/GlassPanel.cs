@@ -134,7 +134,7 @@ namespace FloorPlanViz.UI
             var corner = Mathf.Min(radius, half.x, half.y);
             var bend = new Vector4(corner, recipe.Bevel, recipe.Bend, behind != null ? BlurLevel(recipe.Frost) + LevelStep * BlurLevel(Haze) : -recipe.Solid);
             var wash = Mathf.Lerp(recipe.Wash, recipe.DuskWash, Dusk);
-            var finish = new Vector4(Pack(wash, recipe.Calm), recipe.Shine, recipe.Shadow, Pack(Color.Lerp(tint ?? recipe.Tint, recipe.DuskTint, Dusk)));
+            var finish = new Vector4(Pack(wash, recipe.Calm), recipe.ShineAt(Dusk), recipe.Shadow, Pack(Color.Lerp(tint ?? recipe.Tint, recipe.DuskTint, Dusk)));
             var reach = half + Vector2.one * Margin;
             for (var i = 0; i < 4; i++)
             {

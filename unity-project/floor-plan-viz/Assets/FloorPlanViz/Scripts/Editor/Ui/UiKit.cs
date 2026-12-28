@@ -487,6 +487,47 @@ namespace FloorPlanViz.Editor
             return button;
         }
 
+        /// <summary>The way back from a page inside a panel: a round glass button at its top left.</summary>
+        public static Button BackButton(Transform parent)
+        {
+            var rect = Node("BackButton", parent);
+            return IconButton(rect, Glass(rect, GlassLook.Raised, Corner.Round), Icons.ChevronLeft, FloatingControl, 27f, Theme.Brand, 0.85f);
+        }
+
+        /// <summary>The ways on to the one before and the one after, in one pill of the same glass.</summary>
+        public static (RectTransform pill, Button previous, Button next) StepButtons(Transform parent)
+        {
+            var pill = Node("Steps", parent);
+            Size(pill, width: 2f * FloatingControl, height: FloatingControl, flexibleWidth: 0f);
+            Glass(pill, GlassLook.Raised, Corner.Round).raycastTarget = true;
+            Row(pill, Pad(0), 0f, TextAnchor.MiddleCenter);
+            var previous = PillPart("PreviousButton", pill, Icons.ExpandLess);
+            PillDivider(pill);
+            var next = PillPart("NextButton", pill, Icons.ExpandMore);
+            return (pill, previous, next);
+        }
+
+        /// <summary>One of the things to tap in a pill, which has the glass.</summary>
+        public static Button PillPart(string name, Transform pill, string glyph = null)
+        {
+            var rect = Node(name, pill);
+            var button = Pressable(rect, HitArea(rect), 1f);
+            rect.gameObject.AddComponent<PressFeedback>();
+            if (glyph == null)
+                return button;
+            Size(rect, width: 0f, height: FloatingControl, flexibleWidth: 1f);
+            Stretch(Icon("Icon", rect, glyph, 26f, Theme.Brand).rectTransform);
+            return button;
+        }
+
+        public static RectTransform PillDivider(Transform pill)
+        {
+            var divider = Node("Divider", pill);
+            Size(divider, width: Hairline, height: 22f);
+            Fill(divider, Theme.Separator);
+            return divider;
+        }
+
         /// <summary>The same for the camera's view and other dark places.</summary>
         public static Button SmokeButton(string name, Transform parent, string glyph, float size, float iconSize)
         {

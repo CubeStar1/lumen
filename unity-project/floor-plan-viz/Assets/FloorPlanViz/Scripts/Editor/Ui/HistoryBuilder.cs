@@ -156,7 +156,7 @@ namespace FloorPlanViz.Editor
             var button = Pressable(card, edge, 0.92f);
             var face = Stretch(Node("Face", card), 1.5f, 1.5f, 1.5f, 1.5f);
             face.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-            Fill(face, Color.white.WithAlpha(0.72f), Corner.Card);
+            Fill(face, Theme.Card, Corner.Card);
             Row(card, Pad(9, 11, 0, 0), 12f);
             var frame = Node("Frame", card);
             Size(frame, width: 86f, height: 72f);

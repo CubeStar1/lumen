@@ -25,6 +25,7 @@ namespace FloorPlanViz.Editor
         {
             AssetBuilder.BuildAll();
             RenderingSetup.Configure();
+            StudioBuilder.Build();
             BuildDebugScene();
             BuildMainScene();
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ProjectPaths.MainScene, true) };
@@ -67,11 +68,11 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(estimation, "cameraManager", origin.Camera.GetComponent<ARCameraManager>());
 
             var planes = GetOrAdd<ARPlaneManager>(origin.gameObject);
-            planes.planePrefab = AssetBuilder.PlanePrefab();
             planes.requestedDetectionMode = PlaneDetectionMode.Horizontal;
             var raycasts = GetOrAdd<ARRaycastManager>(origin.gameObject);
             var anchors = GetOrAdd<ARAnchorManager>(origin.gameObject);
-            var reticle = (GameObject)PrefabUtility.InstantiatePrefab(AssetBuilder.ReticlePrefab());
+            var scan = new GameObject("SurfaceScan").AddComponent<SurfaceScan>();
+            scan.GetComponent<MeshRenderer>().sharedMaterial = MaterialFactory.Terraform("Terraform");
 
             var app = new GameObject("App");
             var builder = AddBuilder(app);
@@ -85,7 +86,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(placement, "planeManager", planes);
             SerializedWiring.Set(placement, "anchorManager", anchors);
             SerializedWiring.Set(placement, "viewer", viewer);
-            SerializedWiring.Set(placement, "reticle", reticle.transform);
+            SerializedWiring.Set(placement, "scan", scan);
 
             UiKit.Use(AssetBuilder.Ui());
             var (backdrop, pages, overlays) = AddCanvas();
@@ -182,6 +183,7 @@ namespace FloorPlanViz.Editor
             view.nearClipPlane = 0.05f;
             view.farClipPlane = 300f;
             view.fieldOfView = 70f;
+            view.cullingMask = ~(1 << VirtualRoom.Layer);
             var rendering = view.GetUniversalAdditionalCameraData();
             rendering.renderPostProcessing = true;
             rendering.SetRenderer(RenderingSetup.LifeSizeRenderer);

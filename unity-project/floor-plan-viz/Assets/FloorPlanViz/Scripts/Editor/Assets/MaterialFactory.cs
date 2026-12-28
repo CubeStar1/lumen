@@ -138,6 +138,26 @@ namespace FloorPlanViz.Editor
 
         public static Material GlassPanel(string name) => Save(Load(name, "FloorPlanViz/UI/GlassPanel"));
 
+        public static Material Terraform(string name) => Save(Load(name, "FloorPlanViz/Ar/Terraform"));
+
+        /// <summary>A surface of the virtual room in the look of one of the model's own. Those take their light from the plan on show, and a room has none.</summary>
+        public static Material Room(string name, Material like, Color tint, float smoothness)
+        {
+            var material = Load(name, "Universal Render Pipeline/Lit");
+            material.SetTexture("_BaseMap", like.GetTexture("_BaseMap"));
+            material.SetTextureScale("_BaseMap", like.GetTextureScale("_BaseMap"));
+            material.SetTexture("_BumpMap", like.GetTexture("_BumpMap"));
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Smoothness", smoothness);
+            material.SetFloat("_Cull", like.GetFloat("_Cull"));
+            SetKeyword(material, "_NORMALMAP", like.GetTexture("_BumpMap") != null);
+            var isCutout = like.IsKeywordEnabled("_ALPHATEST_ON");
+            SetKeyword(material, "_ALPHATEST_ON", isCutout);
+            material.SetFloat("_AlphaClip", isCutout ? 1f : 0f);
+            material.renderQueue = like.renderQueue;
+            return Save(material);
+        }
+
         static Material Load(string name, string shaderName)
         {
             var shader = Shader.Find(shaderName) ?? throw new System.InvalidOperationException($"Shader '{shaderName}' not found.");

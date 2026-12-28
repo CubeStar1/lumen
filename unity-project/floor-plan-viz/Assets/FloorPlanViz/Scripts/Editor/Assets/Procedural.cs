@@ -95,24 +95,6 @@ namespace FloorPlanViz.Editor
             return White(ring * Mathf.Lerp(0.1f, 1f, sweep * sweep));
         }
 
-        /// <summary>The AR placement target: a ring with a faint fill and a centre dot.</summary>
-        public static Color Reticle(int x, int y, int size)
-        {
-            var (distance, _) = Polar(x, y, size);
-            var r = distance / (size / 2f);
-            var pixel = 2f / size;
-            var ring = Mathf.Clamp01(1f - Mathf.Abs(r - 0.9f) / 0.045f - pixel);
-            var dot = Mathf.Clamp01((0.06f - r) / pixel);
-            var fill = r < 0.9f ? 0.14f : 0f;
-            return White(Mathf.Max(Mathf.Max(ring, dot), fill));
-        }
-
-        public static Color Dot(int x, int y, int size, float radius)
-        {
-            var (distance, _) = Polar(x, y, size);
-            return White(Mathf.Clamp01(radius + 0.5f - distance) * 0.85f);
-        }
-
         static (float distance, float angle) Polar(int x, int y, int size)
         {
             var dx = x + 0.5f - size / 2f;

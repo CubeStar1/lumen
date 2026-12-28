@@ -25,6 +25,9 @@ namespace FloorPlanViz.AR
 
         public ViewMode Mode { get; private set; }
 
+        /// <summary>How wide a model stands on a table, in metres.</summary>
+        public float TabletopSize => VirtualRoom.Current is { } room ? room.ModelSize : tabletopSize;
+
         /// <summary>Whether the walkthrough is driven by on-screen game controls rather than by walking around for real.</summary>
         public bool FirstPerson => walker.IsActive;
 
@@ -37,7 +40,7 @@ namespace FloorPlanViz.AR
             model.LabelHeight = null;
 
             var target = model.transform;
-            var scale = tabletopSize / model.Footprint;
+            var scale = TabletopSize / model.Footprint;
             target.localRotation = Quaternion.identity;
             target.localPosition = Vector3.up * (model.BaseThickness * scale);
             gestures.SetTarget(target, model.BaseThickness);
@@ -77,8 +80,15 @@ namespace FloorPlanViz.AR
         public void LeaveInterior()
         {
             walker.End();
-            surroundings.ShowStudio();
+            surroundings.ShowRoom();
             reflections.Stop();
+        }
+
+        /// <summary>Gives the light back to the pages of the app.</summary>
+        public void LeaveRoom()
+        {
+            LeaveInterior();
+            surroundings.ShowStudio();
         }
     }
 }

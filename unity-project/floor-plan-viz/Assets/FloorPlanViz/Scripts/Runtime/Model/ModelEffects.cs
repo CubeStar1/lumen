@@ -10,6 +10,7 @@ namespace FloorPlanViz.Model
         const float EdgeWidth = 0.4f;
         const float EdgeGlow = 1.6f;
         const float Overshoot = 0.4f;
+        const float LabelsAt = 0.72f;
 
         /// <summary>How much later the outside is built than the middle, in metres of height per metre. Matches REVEAL_SLOPE in PlanLight.hlsl.</summary>
         const float RevealSlope = 0.35f;
@@ -30,6 +31,9 @@ namespace FloorPlanViz.Model
         float scanStrength;
 
         public bool IsRevealing => revealed < 1f;
+
+        /// <summary>Whether enough of the model has risen for its rooms to be named.</summary>
+        public bool HasWalls => revealed > LabelsAt;
 
         /// <summary>Whether the sweeping band is on. It fades in and out rather than snapping.</summary>
         public bool IsScanning { get; set; }

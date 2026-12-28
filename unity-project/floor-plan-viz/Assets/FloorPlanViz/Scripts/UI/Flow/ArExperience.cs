@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using FloorPlanViz.AR;
 using FloorPlanViz.Data;
+using FloorPlanViz.Lighting;
 using FloorPlanViz.Model;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
@@ -11,7 +12,9 @@ namespace FloorPlanViz.UI
     /// <summary>The AR part of the app: runs the session, places the model and drives the HUD.</summary>
     public sealed class ArExperience : MonoBehaviour
     {
-        const string PlacedHint = "Pinch to resize · Twist to rotate · Tap to move";
+        static string PlacedHint => VirtualRoom.Current != null
+            ? "Drag to turn · Scroll to resize · Click to move"
+            : "Pinch to resize · Twist to rotate · Tap to move";
 
         const float ChangeSeconds = 1.8f;
 
@@ -40,7 +43,7 @@ namespace FloorPlanViz.UI
         {
             placement.Placed += OnPlaced;
             hud.CloseRequested += () => CloseRequested?.Invoke();
-            hud.PlaceRequested += () => placement.PlaceAtReticle();
+            hud.PlaceRequested += () => placement.PlaceAhead();
             hud.RoofToggled += visible =>
             {
                 model.RoofVisible = visible;
@@ -75,7 +78,7 @@ namespace FloorPlanViz.UI
         void Update()
         {
             if (model != null && !placement.IsPlaced && hud.IsVisible)
-                hud.SetPlaceReady(placement.ReticleOnSurface);
+                hud.SetPlaceReady(placement.IsAimed);
         }
 
         public void Enter(PlanDocument document)
@@ -86,14 +89,15 @@ namespace FloorPlanViz.UI
             model = builder.Build(document.Plan.Geometry, null);
             level = model.Levels.Count - 1;
             hud.SetLevels(model.Levels.Select(l => Format.LevelLabel(l.Name)).ToList(), level);
-            placement.Begin(model);
+            viewMode.LeaveInterior();
+            placement.Begin(model, viewMode.TabletopSize);
             hud.ShowPlacing(document.Name);
             hud.Chat.View.ShowIdeas(ChatIdeas.For(document.Plan.Geometry, null));
         }
 
         public void Exit()
         {
-            viewMode.LeaveInterior();
+            viewMode.LeaveRoom();
             placement.Clear();
             if (model != null)
                 Destroy(model.gameObject);
@@ -131,7 +135,7 @@ namespace FloorPlanViz.UI
             hud.SetLevels(model.Levels.Select(l => Format.LevelLabel(l.Name)).ToList(), level);
             if (!wasPlaced)
             {
-                placement.Begin(model);
+                placement.Begin(model, viewMode.TabletopSize);
                 return;
             }
 

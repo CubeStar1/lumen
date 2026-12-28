@@ -3,6 +3,17 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V22: A surface that terraforms, and a studio for the Editor (2026-12-28)
+
+- **Finding a surface.** `SurfaceScan` and `Terraform.shader` replace the dots, outline and target. Hexagonal columns rise where a surface is known, roll
+  like terrain, lie down into a landing pad where the model will stand, and are swept away in a ring when it is placed. Same on a device and in the Editor.
+- **The garden studio.** `StudioBuilder` builds the room that XR Simulation shows in place of its grey test box. `VirtualRoom` carries its sun and the size
+  of model that suits its table, and gives the simulated camera a sky, grading and smooth edges. It is left out of iOS builds with the simulation settings.
+- **Mouse.** Drag turns the model, the wheel resizes it, a click moves it. Right-drag and W A S D move the simulated camera.
+- **Labels** wait until the walls are up, and hide completely when close by.
+
+Checked: 226 EditMode tests, and the whole flow in the Editor at iPad size with a scripted camera. **Not yet tried:** a device, a real mouse, a phone's shape.
+
 ## V21: Glass with something behind it (2026-12-28)
 
 The plan page follows Apple's rules for Liquid Glass: controls are one layer of glass over a picture, never glass on glass. The home page is as it was.

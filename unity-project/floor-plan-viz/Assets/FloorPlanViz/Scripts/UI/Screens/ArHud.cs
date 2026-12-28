@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using FloorPlanViz.AR;
+using FloorPlanViz.Lighting;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -99,7 +100,9 @@ namespace FloorPlanViz.UI
         {
             placeButton.interactable = ready;
             placeGroup.alpha = ready ? 1f : 0.45f;
-            SetHint(ready ? "Tap Place, or tap a spot on the surface." : "Move slowly to find a flat surface.");
+            SetHint(ready ? "Tap Place, or tap a spot on the surface."
+                : VirtualRoom.Current != null ? "Right-drag to look around, W A S D to move."
+                : "Move slowly to find a flat surface.");
         }
 
         /// <param name="furniture">Whether the furniture is showing, or null if the plan has none.</param>

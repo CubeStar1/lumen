@@ -36,8 +36,6 @@ namespace FloorPlanViz.Editor
             ScannedLibraryBuilder.Build();
             Sky();
             LabelPrefab();
-            PlanePrefab();
-            ReticlePrefab();
             ApiSettings();
             AssetDatabase.SaveAssets();
         }
@@ -156,47 +154,6 @@ namespace FloorPlanViz.Editor
             var background = new GameObject("Background", typeof(SpriteRenderer));
             background.transform.SetParent(label, false);
             return background.GetComponent<SpriteRenderer>();
-        }
-
-        public static GameObject PlanePrefab()
-        {
-            var path = $"{ProjectPaths.Prefabs}/ARPlane.prefab";
-            if (AssetDatabase.LoadAssetAtPath<GameObject>(path) == null)
-            {
-                EditorApplication.ExecuteMenuItem("GameObject/XR/AR Default Plane");
-                SaveAsPrefab(Selection.activeGameObject, path);
-            }
-
-            var dots = TextureFactory.Mask("PlaneDots", 64, (x, y, s) => Dot(x, y, s, 3.2f), repeat: true);
-            using (var prefab = new PrefabUtility.EditPrefabContentsScope(path))
-            {
-                var root = prefab.prefabContentsRoot;
-                var surface = root.GetComponent<MeshRenderer>();
-                surface.sharedMaterial = MaterialFactory.Unlit("PlaneDots", new Color(1f, 1f, 1f, 0.75f), dots, 12f);
-                surface.shadowCastingMode = ShadowCastingMode.Off;
-                var outline = root.GetComponent<LineRenderer>();
-                outline.sharedMaterial = MaterialFactory.Unlit("PlaneOutline", new Color(1f, 1f, 1f, 0.6f), null);
-                outline.startWidth = outline.endWidth = 0.004f;
-                outline.startColor = outline.endColor = Color.white;
-            }
-            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
-        }
-
-        public static GameObject ReticlePrefab()
-        {
-            var path = $"{ProjectPaths.Prefabs}/Reticle.prefab";
-            var texture = TextureFactory.Mask("Reticle", 256, Reticle);
-            var root = new GameObject("Reticle");
-            var quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            Object.DestroyImmediate(quad.GetComponent<Collider>());
-            quad.name = "Ring";
-            quad.transform.SetParent(root.transform, false);
-            quad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            quad.transform.localScale = Vector3.one * 0.16f;
-            var renderer = quad.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = MaterialFactory.Unlit("Reticle", Color.white, texture);
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            return SaveAsPrefab(root, path);
         }
 
         public static ApiSettings ApiSettings() =>

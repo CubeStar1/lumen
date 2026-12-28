@@ -31,13 +31,12 @@ namespace FloorPlanViz.Model
         public RoomData Room { get; private set; }
 
         TextMeshPro text;
-        MeshRenderer lettering;
+        bool? isShown;
+        ModelEffects effects;
 
-        void Awake()
-        {
-            text = GetComponent<TextMeshPro>();
-            lettering = GetComponent<MeshRenderer>();
-        }
+        void Awake() => text = GetComponent<TextMeshPro>();
+
+        void Start() => effects = GetComponentInParent<ModelEffects>();
 
         public void Show(RoomData room)
         {
@@ -52,6 +51,7 @@ namespace FloorPlanViz.Model
             var isDot = note != null && note.Words == null;
             text.text = note == null ? $"{TitleCase(Room.Name)}\n<size=70%><color=#6E6E73>{Room.Area:0.#} m²</color></size>"
                 : isDot ? "" : $"<size=165%><size=240%><voffset=-0.09em><color=#{ColorUtility.ToHtmlStringRGB(note.Colour)}>•</color></voffset></size> {note.Words}</size>";
+            isShown = null;
             background.color = isDot ? note.Colour : Color.white;
             background.transform.localScale = Vector3.one;
             if (isDot)
@@ -84,9 +84,18 @@ namespace FloorPlanViz.Model
             var viewer = camera.transform;
             var offset = transform.position - viewer.position;
             transform.rotation = Quaternion.LookRotation(offset, viewer.up);
-            var isVisible = offset.magnitude > ClosestView * transform.lossyScale.x;
-            if (lettering.enabled != isVisible)
-                lettering.enabled = background.enabled = isVisible;
+            var isBuilt = effects == null || effects.HasWalls;
+            var isVisible = isBuilt && offset.magnitude > ClosestView * transform.lossyScale.x;
+            if (isShown != isVisible)
+                SetShown(isVisible);
+        }
+
+        /// <summary>Text that needs more than one page of letters is drawn in several parts, which come and go with the words.</summary>
+        void SetShown(bool value)
+        {
+            isShown = value;
+            foreach (var part in GetComponentsInChildren<Renderer>(true))
+                part.forceRenderingOff = !value;
         }
     }
 }

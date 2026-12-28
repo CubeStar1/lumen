@@ -13,6 +13,7 @@ namespace FloorPlanViz.Lighting
         const float LawnDrop = 0.03f;
         const float IndoorShadowDistance = 24f;
         const float TabletopShadowDistance = 6f;
+        const float RoomShadowDistance = 12f;
 
         /// <summary>The sun is held at least this many degrees up, as shadows would stretch without end below.</summary>
         const float LowestSun = 4f;
@@ -41,7 +42,7 @@ namespace FloorPlanViz.Lighting
         bool studioUsesTemperature;
         float studioBias;
         float studioNormalBias;
-        bool isDaylight;
+        bool isSunlit;
         Color estimate = Color.white;
 
         /// <summary>Whether the garden is showing, so estimates of the real room's light no longer apply.</summary>
@@ -64,14 +65,14 @@ namespace FloorPlanViz.Lighting
             set
             {
                 estimate = value;
-                if (!IsGarden && !isDaylight)
+                if (!IsGarden && !isSunlit)
                     ApplyStudioLight();
             }
         }
 
         public void ShowStudio()
         {
-            IsGarden = isDaylight = false;
+            IsGarden = isSunlit = false;
             lawn.gameObject.SetActive(false);
             grading.enabled = false;
             sun.transform.rotation = studioRotation;
@@ -82,16 +83,30 @@ namespace FloorPlanViz.Lighting
             ApplyStudioLight();
         }
 
+        /// <summary>Lights a model on a table by the light of the room around it, real or virtual.</summary>
+        public void ShowRoom()
+        {
+            ShowStudio();
+            if (VirtualRoom.Current is not { } room)
+                return;
+            isSunlit = true;
+            ShineFrom(room.Sun * Vector3.back);
+            sun.useColorTemperature = false;
+            sun.color = room.SunColour;
+            sun.intensity = room.SunPower;
+            SetShadowDistance(RoomShadowDistance);
+            Shader.SetGlobalVector(TintId, Vector4.one);
+        }
+
         public void ShowGarden(Transform model, PlanLight light)
         {
-            (IsGarden, isDaylight) = (true, false);
+            (IsGarden, isSunlit) = (true, false);
             SetBias(studioBias, studioNormalBias);
             var towardsSun = model.rotation * light.TowardsSun;
-            sun.transform.rotation = Quaternion.LookRotation(-towardsSun);
+            ShineFrom(towardsSun);
             sun.useColorTemperature = false;
             sun.color = light.SunColour / light.SunColour.maxColorComponent;
             sun.intensity = light.SunColour.maxColorComponent;
-            sky.SetFloat(RotationId, Mathf.Repeat(skySunHeading - Mathf.Atan2(towardsSun.x, towardsSun.z) * Mathf.Rad2Deg, 360f));
 
             lawn.gameObject.SetActive(true);
             lawn.SetPositionAndRotation(model.position + Vector3.down * LawnDrop, model.rotation);
@@ -104,7 +119,7 @@ namespace FloorPlanViz.Lighting
         /// <param name="way">The direction the sun is in, on the plan.</param>
         public void ShowDaylight(Transform model, Vector2 way, float altitude)
         {
-            isDaylight = true;
+            isSunlit = true;
             var mood = SunMood.At(altitude);
             var up = Mathf.Max(altitude, LowestSun) * Mathf.Deg2Rad;
             var towardsSun = new Vector3(way.x * Mathf.Cos(up), Mathf.Sin(up), way.y * Mathf.Cos(up));
@@ -116,6 +131,13 @@ namespace FloorPlanViz.Lighting
             SetShadowDistance(SunShadowDistance);
             Shader.SetGlobalVector(TintId, new Vector4(mood.Sky.r, mood.Sky.g, mood.Sky.b, 1f));
             Shader.SetGlobalFloat(ShadeId, 1f - Mathf.Clamp01(altitude / LowestSun));
+        }
+
+        /// <summary>Points the sun, and turns the sky so that its own sun is in the same place.</summary>
+        void ShineFrom(Vector3 towardsSun)
+        {
+            sun.transform.rotation = Quaternion.LookRotation(-towardsSun);
+            sky.SetFloat(RotationId, Mathf.Repeat(skySunHeading - Mathf.Atan2(towardsSun.x, towardsSun.z) * Mathf.Rad2Deg, 360f));
         }
 
         void SetBias(float bias, float normalBias) => (sun.shadowBias, sun.shadowNormalBias) = (bias, normalBias);

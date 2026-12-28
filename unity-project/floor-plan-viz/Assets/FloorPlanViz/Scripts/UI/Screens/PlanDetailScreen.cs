@@ -22,6 +22,11 @@ namespace FloorPlanViz.UI
 
         const float OutlineFade = 2.6f;
 
+        /// <summary>Where the eye is while it is beside the button for AR, and while it is at the foot of the picture.</summary>
+        const float EyeTop = 8f;
+        const float EyeSide = 16f;
+        const float EyeFoot = 34f;
+
         /// <summary>How high above the foot of the page the floor plan starts, to clear the controls there.</summary>
         public const float OutlineFoot = 100f;
 
@@ -44,12 +49,11 @@ namespace FloorPlanViz.UI
         [SerializeField] SegmentedControl levelPicker;
         [SerializeField] PlanPreview preview;
         [SerializeField] ModelMenu modelMenu;
-        [SerializeField] RoundedPicture cover;
+        [SerializeField] PageZoom zoom;
         [SerializeField] PlanOutlineGraphic outline;
         [SerializeField] CanvasGroup outlineGroup;
         [SerializeField] UploadedPicture original;
         [SerializeField] CompassWheel wheel;
-        [SerializeField] Image backdrop;
         [SerializeField] DoorPill doorPill;
 
         [Header("Tabs")]
@@ -67,6 +71,7 @@ namespace FloorPlanViz.UI
         [SerializeField] ChatPanel chatPanel;
         [SerializeField] ChatsPanel chatsPanel;
         [SerializeField] Button chatsButton;
+        [SerializeField] Button talkButton;
         [SerializeField] VersionsPanel versionsPanel;
         [SerializeField] CompareBar compareBar;
         [SerializeField] VersionBar versionBar;
@@ -165,15 +170,15 @@ namespace FloorPlanViz.UI
             ? (levels[pick.level].Index, new RoomRef { Level = levels[pick.level].Index, Id = pick.room.Id, Name = RoomLabel.TitleCase(pick.room.Name) })
             : (shownLevel == AllLevels ? null : levels[shownLevel].Index, null);
 
-        /// <summary>Where the plan's picture is clear to see on the page.</summary>
-        public RectTransform PictureArea => (RectTransform)cover.transform;
-
         /// <summary>The part of the live picture that is there, as shares of its size.</summary>
         public Rect PicturePart => preview.Clear;
 
         public bool ShowsVastu => vastu != null;
 
-        public bool ShowsModel => Selected == View.Model && preview.IsReady && !photos.IsShown;
+        /// <summary>Whether the picture is of the inside of a room, which the page's glass goes dark for.</summary>
+        bool ShowsDarkRoom => Selected == View.Model && preview.IsReady && photos.Current == null;
+
+        public bool ShowsModel => Selected == View.Model && preview.IsReady && photos.Current == null;
 
         /// <summary>How far a control at the foot of the picture reaches up it.</summary>
         static float Top(RectTransform control) => control.anchoredPosition.y + control.rect.height * control.localScale.y;
@@ -208,12 +213,21 @@ namespace FloorPlanViz.UI
                 if (!direction.IsOpen)
                     Pick(room == null ? null : (NearestLevel, room));
             };
-            layout.Arranged += ShowControls;
+            layout.Arranged += () =>
+            {
+                stageBar.Arrange(hasEye: !layout.IsSheet);
+                modelMenu.Place(!layout.IsSheet, layout.IsSheet ? EyeSide : stageBar.Beside, layout.IsSheet ? EyeFoot : EyeTop);
+                ShowControls();
+            };
         }
 
         void WireTabs()
         {
-            header.TabPicked += ShowTab;
+            header.TabPicked += tab =>
+            {
+                Uncover();
+                ShowTab(tab);
+            };
             header.MoreRequested += button => MoreRequested?.Invoke(button);
             header.VersionsRequested += () => VersionsRequested?.Invoke();
             header.BackRequested += () => Pick(null);
@@ -267,11 +281,13 @@ namespace FloorPlanViz.UI
             chatPanel.CloseRequested += CloseChat;
             chatPanel.ChatsRequested += () => ChatsRequested?.Invoke();
             chatPanel.NewRequested += () => NewChatRequested?.Invoke();
+            talkButton.onClick.AddListener(OpenChat);
             chatsButton.onClick.AddListener(() => ChatsRequested?.Invoke());
             chatsPanel.Rooms = summary => summary.Rooms.Select(r => Room(r.Level, r.Id)).Where(r => r != null).Select(r => PlaceLook.Of(r.Value.room)).ToList();
             chatsPanel.BackRequested += () =>
             {
                 chatsPanel.SetVisible(false);
+                layout.IsChatting = chatPanel.IsVisible;
                 ShowSubject();
             };
             chatsPanel.NewRequested += () => NewChatRequested?.Invoke();
@@ -283,12 +299,11 @@ namespace FloorPlanViz.UI
 
         void OnDisable() => original.Release();
 
-        /// <summary>Shows a plan. A picture of its model, if there is one, stands in until the model itself is ready.</summary>
-        public void Show(PlanDocument document, Texture picture = null)
+        /// <summary>Shows a plan. The still that the page opened with, if there is one, stands in for the model until that is ready.</summary>
+        public void Show(PlanDocument document)
         {
-            if (picture != null)
+            if (zoom.Still != null)
                 ViewPicker.Select((int)View.Model);
-            cover.Picture = picture;
             modelMenu.Restore();
             layout.LowerSheet();
             (picked, isAtDoor) = (null, false);
@@ -303,12 +318,13 @@ namespace FloorPlanViz.UI
             layout.IsChatting = false;
             Load(document, document.Plan.Geometry.Levels.Count > 1 ? AllLevels : 0);
             overview.JumpToTop();
+            zoom.IsFilled = true;
         }
 
         /// <summary>Shows a changed plan without losing the user's place.</summary>
         public void Refresh(PlanDocument document)
         {
-            cover.Picture = null;
+            zoom.DropStill();
             if (photos.IsInside)
                 photos.StepOutside();
             var before = picked;
@@ -334,7 +350,7 @@ namespace FloorPlanViz.UI
             if (isChange)
                 preview.Replace(geometry);
             else
-                preview.Show(geometry, makesEntrance: cover.Picture == null);
+                preview.Show(geometry, makesEntrance: zoom.Still == null);
             ShowLevel(level);
             ShowView();
         }
@@ -370,6 +386,15 @@ namespace FloorPlanViz.UI
                     break;
             }
             Redress();
+        }
+
+        /// <summary>Puts away whatever has come up over the tabs' own panels.</summary>
+        void Uncover()
+        {
+            photos.Close();
+            CloseVersions();
+            if (chatsPanel.IsVisible)
+                CloseChat();
         }
 
         void SwitchTo(PlanTab tab)
@@ -493,6 +518,7 @@ namespace FloorPlanViz.UI
         {
             CloseVersions();
             chatsPanel.Show(chats, current);
+            layout.IsChatting = true;
             ShowSubject();
         }
 
@@ -716,10 +742,10 @@ namespace FloorPlanViz.UI
         protected override void Update()
         {
             base.Update();
-            var isCovered = Selected == View.Original || (Selected == View.Model && (preview.IsReady || cover.Picture != null));
+            var isCovered = Selected == View.Original || (Selected == View.Model && (preview.IsReady || zoom.Still != null));
             outlineGroup.alpha = Mathf.MoveTowards(outlineGroup.alpha, isCovered ? 0f : 1f, Time.unscaledDeltaTime * OutlineFade);
             outlineGroup.blocksRaycasts = !isCovered;
-            backdrop.color = ShowsModel ? preview.Backdrop : PlanStage.Paper;
+            preview.IsDark = photos.IsInside && ShowsDarkRoom;
             if (picturesAt < Time.unscaledTime && preview.IsReady)
                 TakePictures();
         }

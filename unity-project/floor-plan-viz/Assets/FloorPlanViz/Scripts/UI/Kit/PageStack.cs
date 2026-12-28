@@ -4,101 +4,121 @@ using UnityEngine;
 namespace FloorPlanViz.UI
 {
     /// <summary>
-    /// Slides one page over another like UINavigationController: the new page comes in from the right while the one beneath drifts left and
-    /// dims, and a drag from the left edge pulls it back. A page can also fade in over the other in place, while a <see cref="PictureFlight"/>
-    /// carries a picture between them.
+    /// Opens one page over another, as iOS zooms into a photo: a <see cref="PageZoom"/> has the new page grow out of what was tapped, while the
+    /// one beneath sinks back and dims. A drag from the left edge takes hold of the page, and letting go sends it back or leaves it open.
     /// </summary>
     public sealed class PageStack : MonoBehaviour
     {
-        const float Response = 0.42f;
-        const float Parallax = 0.3f;
-        const float DimAmount = 0.14f;
+        const float Response = 0.5f;
+        const float DimAmount = 0.22f;
+        const float SunkScale = 0.94f;
         const float FlickSpeed = 500f;
+
+        /// <summary>How far a drag across the whole screen shrinks the page, and how much of the way it follows the finger.</summary>
+        const float DragShrink = 0.6f;
+        const float DragFollow = 0.35f;
 
         [SerializeField] AppScreen root;
         [SerializeField] AppScreen top;
         [SerializeField] CanvasGroup dim;
-        [SerializeField] RectTransform edgeShadow;
 
         float shown;
         float goal;
         float velocity;
+        Vector2 nudgeSpeed;
         bool isHeld;
-        bool isFading;
-        CanvasGroup topGroup;
 
-        /// <summary>The top page has been dragged off the screen by hand.</summary>
+        /// <summary>The top page has been taken hold of, to be dragged away.</summary>
+        public event Action Held;
+
+        /// <summary>The top page has been dragged away by hand.</summary>
         public event Action Popped;
 
-        /// <summary>Whether a page is still sliding.</summary>
+        /// <summary>Whether a page is still opening or closing.</summary>
         public bool IsMoving => isHeld || shown != goal;
 
-        /// <summary>How far the top page has come in, from 0 to 1.</summary>
+        /// <summary>Whether the top page is on its way out, rather than being held or coming back.</summary>
+        public bool IsClosing => !isHeld && goal == 0f;
+
+        /// <summary>How far the top page has opened, from 0 to 1.</summary>
         public float Shown => shown;
+
+        /// <summary>How far a finger has pulled the page out of its way.</summary>
+        public Vector2 Nudge { get; private set; }
+
+        /// <summary>Whether both pages are off the screen.</summary>
+        public bool IsHidden { get; private set; }
 
         float Width => ((RectTransform)transform).rect.width;
 
-        void Awake() => topGroup = top.GetComponent<CanvasGroup>();
+        public void Push(bool animate = true) => Go(1f, animate);
 
-        public void Push(bool animate = true, bool fade = false) => Go(1f, animate, fade);
-
-        public void Pop(bool animate = true, bool fade = false) => Go(0f, animate, fade);
+        public void Pop(bool animate = true) => Go(0f, animate);
 
         /// <summary>Takes both pages off the screen, for the full-screen views.</summary>
         public void HideAll()
         {
             goal = shown;
+            IsHidden = true;
             root.Cut(false);
             top.Cut(false);
-            Dress();
+            Place();
         }
 
         public void Hold()
         {
             isHeld = true;
-            isFading = false;
             velocity = 0f;
+            nudgeSpeed = Vector2.zero;
             root.Cut(true);
+            Held?.Invoke();
         }
 
-        /// <summary>Moves the held page this far from its place, in points.</summary>
-        public void Drag(float offset)
+        /// <summary>Has the held page follow a finger that has moved this far, in points.</summary>
+        public void Drag(Vector2 offset)
         {
-            shown = 1f - Mathf.Clamp01(offset / Width);
+            shown = 1f - Mathf.Clamp01(offset.x / Width) * DragShrink;
+            Nudge = offset * DragFollow;
             Place();
         }
 
+        /// <param name="speed">How fast the finger was going to the right, in points a second.</param>
         public void Release(float speed)
         {
             isHeld = false;
-            velocity = -speed / Width;
-            var leaves = speed > FlickSpeed || (speed > -FlickSpeed && shown < 0.5f);
+            velocity = -speed / Width * DragShrink;
+            var leaves = speed > FlickSpeed || (speed > -FlickSpeed && 1f - shown > DragShrink / 3f);
             goal = leaves ? 0f : 1f;
             if (leaves)
                 Popped?.Invoke();
         }
 
-        void Go(float target, bool animate, bool fade)
+        void Go(float target, bool animate)
         {
             goal = target;
-            isFading = fade;
+            IsHidden = false;
             root.Cut(true);
             top.Cut(true);
-            if (!animate)
-                shown = target;
-            Place();
-            if (!animate)
-                Settle();
+            if (animate)
+            {
+                Place();
+                return;
+            }
+            (shown, Nudge) = (target, Vector2.zero);
+            Settle();
         }
 
         void Update()
         {
             if (isHeld || shown == goal)
                 return;
-            shown = Motion.Spring(shown, goal, ref velocity, Response, Mathf.Min(Time.unscaledDeltaTime, 1f / 30f));
+            var delta = Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+            shown = Motion.Spring(shown, goal, ref velocity, Response, delta);
+            Nudge = new Vector2(Motion.Spring(Nudge.x, 0f, ref nudgeSpeed.x, Response, delta), Motion.Spring(Nudge.y, 0f, ref nudgeSpeed.y, Response, delta));
             if (Motion.IsSettled(shown, goal, velocity, 0.0012f))
                 Settle();
-            Place();
+            else
+                Place();
         }
 
         /// <summary>Once at rest only the page in view stays on, so the hidden one costs nothing.</summary>
@@ -106,6 +126,7 @@ namespace FloorPlanViz.UI
         {
             shown = goal;
             velocity = 0f;
+            Nudge = nudgeSpeed = Vector2.zero;
             root.Cut(goal == 0f);
             top.Cut(goal == 1f);
             Place();
@@ -113,19 +134,9 @@ namespace FloorPlanViz.UI
 
         void Place()
         {
-            var width = isFading ? 0f : Width;
-            ((RectTransform)top.transform).anchoredPosition = new Vector2((1f - shown) * width, 0f);
-            ((RectTransform)root.transform).anchoredPosition = new Vector2(-shown * width * Parallax, 0f);
-            topGroup.alpha = isFading ? Mathf.SmoothStep(0f, 1f, shown) : 1f;
-            Dress();
-        }
-
-        void Dress()
-        {
+            root.transform.localScale = Vector3.one * Mathf.Lerp(1f, SunkScale, shown);
             dim.alpha = shown * DimAmount;
-            dim.gameObject.SetActive(!isFading && top.gameObject.activeSelf && shown is > 0f and < 1f);
-            edgeShadow.gameObject.SetActive(dim.gameObject.activeSelf);
-            edgeShadow.anchoredPosition = new Vector2((1f - shown) * Width, 0f);
+            dim.gameObject.SetActive(!IsHidden && root.gameObject.activeSelf && shown > 0f);
         }
     }
 }

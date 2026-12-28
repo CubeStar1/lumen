@@ -36,7 +36,8 @@ namespace FloorPlanViz.UI
         public event Action SampleRequested;
         public event Action SettingsRequested;
         public event Action RefreshRequested;
-        public event Action<PlanSummary> PlanSelected;
+        /// <summary>A plan is to be opened, out of its card or out of the picture at the top of the page.</summary>
+        public event Action<PlanSummary, IPageSource> PlanSelected;
         public event Action<PlanSummary, RectTransform> PlanMenuRequested;
 
         public event Action<PlanSummary> ArRequested;
@@ -65,7 +66,7 @@ namespace FloorPlanViz.UI
             bannerButton.onClick.AddListener(() => SettingsRequested?.Invoke());
             foreach (var button in newPlanButtons)
                 button.onClick.AddListener(() => NewPlanRequested?.Invoke((RectTransform)button.transform));
-            hero.Opened += plan => PlanSelected?.Invoke(plan);
+            hero.Opened += plan => PlanSelected?.Invoke(plan, hero);
             hero.ArRequested += plan => ArRequested?.Invoke(plan);
             hero.Show(null);
             welcome.NewPlanRequested += button => NewPlanRequested?.Invoke(button);
@@ -143,15 +144,26 @@ namespace FloorPlanViz.UI
 
         public PlanCard Card(string id) => id != null && cards.TryGetValue(id, out var card) ? card : null;
 
-        /// <summary>The card, if its model's picture can be seen on the page.</summary>
-        public PlanCard CardWithModelInView(string id)
+        /// <summary>Where a plan's page goes back into: what it came out of if that can be seen, or else wherever the plan can be.</summary>
+        /// <param name="before">What it came out of, or null.</param>
+        public IPageSource SourceOf(string id, IPageSource before)
         {
             var card = Card(id);
-            if (card == null || card.Cover == null || View != CardView.Model)
-                return null;
-            var centre = scroll.viewport.InverseTransformPoint(card.PictureArea.TransformPoint(card.PictureArea.rect.center));
-            var isInView = centre.y > scroll.viewport.rect.yMin && centre.y < scroll.viewport.rect.yMax;
-            return isInView ? card : null;
+            var places = new IPageSource[] { Latest?.Id == id ? hero : null, card };
+            return places.Where(p => p != null && IsInView(p.Frame)).OrderByDescending(p => p == before).FirstOrDefault();
+        }
+
+        /// <summary>The picture of a plan's model as its page first shows it, or null.</summary>
+        public Texture StillOf(string id)
+        {
+            var card = Card(id);
+            return card != null ? card.Still : null;
+        }
+
+        bool IsInView(RectTransform place)
+        {
+            var centre = scroll.viewport.InverseTransformPoint(place.TransformPoint(place.rect.center));
+            return centre.y > scroll.viewport.rect.yMin && centre.y < scroll.viewport.rect.yMax;
         }
 
         PlanCard Add(string id, int index)
@@ -159,7 +171,7 @@ namespace FloorPlanViz.UI
             var card = Instantiate(cardTemplate, grid);
             card.gameObject.SetActive(true);
             card.View = View;
-            card.Opened += plan => PlanSelected?.Invoke(plan);
+            card.Opened += plan => PlanSelected?.Invoke(plan, card);
             card.MenuRequested += (plan, anchor) => PlanMenuRequested?.Invoke(plan, anchor);
             Appear.Play(card.gameObject, index);
             return cards[id] = card;

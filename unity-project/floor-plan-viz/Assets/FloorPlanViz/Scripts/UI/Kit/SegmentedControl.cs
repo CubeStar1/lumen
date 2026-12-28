@@ -15,8 +15,9 @@ namespace FloorPlanViz.UI
         [SerializeField] Button segmentTemplate;
         [SerializeField] RectTransform thumb;
         [SerializeField] Color ink = Color.black;
+        [SerializeField] Color chosenInk = Color.black;
 
-        readonly List<(RectTransform rect, TMP_Text label)> segments = new();
+        readonly List<(RectTransform rect, TMP_Text label, TMP_Text icon)> segments = new();
         Vector2 speed;
         bool isPlaced;
         float dusk;
@@ -31,15 +32,15 @@ namespace FloorPlanViz.UI
             set
             {
                 dusk = value;
-                foreach (var (_, label) in segments)
-                    label.color = GlassInk.Over(ink, dusk);
+                Colour();
             }
         }
 
-        public void SetSegments(IReadOnlyList<string> labels, int selected)
+        /// <param name="icons">What stands over the words, for a switch whose segments have room for it.</param>
+        public void SetSegments(IReadOnlyList<string> labels, int selected, IReadOnlyList<string> icons = null)
         {
             segmentTemplate.gameObject.SetActive(false);
-            foreach (var (rect, _) in segments)
+            foreach (var (rect, _, _) in segments)
                 Destroy(rect.gameObject);
             segments.Clear();
 
@@ -47,11 +48,14 @@ namespace FloorPlanViz.UI
             {
                 var button = Instantiate(segmentTemplate, track);
                 button.gameObject.SetActive(true);
-                var label = button.GetComponentInChildren<TMP_Text>();
+                var texts = button.GetComponentsInChildren<TMP_Text>();
+                var (label, icon) = (texts[0], texts.Length > 1 ? texts[1] : null);
                 label.text = labels[i];
+                if (icon != null)
+                    icon.text = icons[i];
                 var index = i;
                 button.onClick.AddListener(() => Select(index, notify: true));
-                segments.Add(((RectTransform)button.transform, label));
+                segments.Add(((RectTransform)button.transform, label, icon));
             }
             isPlaced = false;
             Select(selected);
@@ -61,13 +65,21 @@ namespace FloorPlanViz.UI
         {
             Selected = Mathf.Clamp(index, 0, Mathf.Max(0, segments.Count - 1));
             for (var i = 0; i < segments.Count; i++)
-            {
-                var chosen = i == Selected;
-                segments[i].label.color = GlassInk.Over(ink, dusk);
-                segments[i].label.fontWeight = chosen ? FontWeight.SemiBold : FontWeight.Medium;
-            }
+                segments[i].label.fontWeight = i == Selected ? FontWeight.SemiBold : FontWeight.Medium;
+            Colour();
             if (notify)
                 Changed?.Invoke(Selected);
+        }
+
+        void Colour()
+        {
+            for (var i = 0; i < segments.Count; i++)
+            {
+                var colour = GlassInk.Over(i == Selected ? chosenInk : ink, dusk);
+                segments[i].label.color = colour;
+                if (segments[i].icon != null)
+                    segments[i].icon.color = colour;
+            }
         }
 
         void LateUpdate()

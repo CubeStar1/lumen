@@ -27,6 +27,9 @@ namespace FloorPlanViz.Stage
         const float PreviewYaw = 32f;
         const float PreviewPitch = 42f;
         const float PreviewZoom = 1.12f;
+
+        /// <summary>Closer, where there is a panel beside the model for it to run on under.</summary>
+        const float BesideZoom = 0.98f;
         const float TallShare = 0.55f;
         const float RingedTallShare = 0.34f;
         const float CompassMargin = 1.06f;
@@ -84,6 +87,9 @@ namespace FloorPlanViz.Stage
         float covered;
         SunReport sunlight;
         SunPoint sun;
+        SkyTone sky;
+        CancellationTokenSource building;
+        bool isFresh;
 
         /// <summary>The live picture of the model, or null when there is none.</summary>
         public Texture Preview => preview;
@@ -104,13 +110,10 @@ namespace FloorPlanViz.Stage
         /// <summary>The camera the live picture is drawn with.</summary>
         Camera Viewer => visitor != null ? visitor : stageCamera.View;
 
-        /// <summary>The colour behind the model.</summary>
-        public Color Backdrop => stageCamera.View.backgroundColor;
-
         /// <summary>Stops redrawing the preview, so the page can scroll without paying for it.</summary>
         public bool IsPaused
         {
-            set => Viewer.enabled = scenery.activeSelf && !value;
+            set => Viewer.enabled = scenery.activeSelf && model != null && !value;
         }
 
         void Awake() => Hide();
@@ -150,6 +153,30 @@ namespace FloorPlanViz.Stage
         }
 
         /// <summary>
+        /// Builds a plan's model out of sight, a little in each frame, for <see cref="ShowPreview"/> to have it at once. Returns false if the
+        /// stage was needed for something else before it was done.
+        /// </summary>
+        public async Awaitable<bool> PrepareAsync(BuildingGeometry wanted)
+        {
+            if (model != null && ReferenceEquals(geometry, wanted))
+                return true;
+            Discard();
+            geometry = wanted;
+            relief.Hide();
+            stageCamera.View.enabled = false;
+            scenery.SetActive(true);
+            building = new CancellationTokenSource();
+            var built = await builder.BuildAsync(wanted, scenery.transform, building.Token);
+            if (built == null)
+                return false;
+            Receive(built);
+            isFresh = true;
+            while (model == built && !built.Light.IsBaked)
+                await Awaitable.NextFrameAsync(destroyCancellationToken);
+            return model == built;
+        }
+
+        /// <summary>
         /// Draws the plan's model into a texture of this size, building it first if it isn't already on the stage. A new model rises from the
         /// ground if <paramref name="rises"/>, or else is there at once, as <see cref="Photograph"/> shows it. With
         /// <paramref name="keepsView"/> the camera stays where it is, for a changed version of the model that was there.
@@ -158,9 +185,11 @@ namespace FloorPlanViz.Stage
         public void ShowPreview(BuildingGeometry shown, int width, int height, Rect clear, bool rises, bool keepsView)
         {
             scenery.SetActive(true);
-            var isNew = Load(shown);
+            var isNew = Load(shown) || isFresh;
+            isFresh = false;
             relief.Hide();
             SetMood(isWorking: false);
+            SetSky(SkyTone.Day);
             Resize(width, height);
             stageCamera.View.targetTexture = preview;
             stageCamera.Raise = 0f;
@@ -169,7 +198,8 @@ namespace FloorPlanViz.Stage
             if (!keepsView)
             {
                 stageCamera.Drift = PreviewDrift;
-                FramePreview(cut: true);
+                FramePreview(cut: true, PreviewZoom);
+                ResetView();
             }
             if (isNew && rises)
                 model.Effects.Reveal(PreviewRise);
@@ -238,11 +268,15 @@ namespace FloorPlanViz.Stage
             try
             {
                 model.Light.Finish();
+                if (!IsInside)
+                    SetPaper(Paper);
                 viewer.targetTexture = film;
                 ClearView.Apply(viewer, ClearView.Whole);
                 RenderPipeline.SubmitRenderRequest(viewer, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
                 viewer.targetTexture = preview;
                 ClearView.Apply(viewer, clear);
+                if (!IsInside)
+                    SetSky(SkyTone.Day);
                 var picture = await Develop(film, cancellation);
                 var jpeg = picture.EncodeToJPG(CaptureQuality);
                 Destroy(picture);
@@ -302,7 +336,7 @@ namespace FloorPlanViz.Stage
             sun = now;
             surroundings.ShowDaylight(model.transform, Bearing.OnPlan(now.Azimuth, sunlight.Top.Value), now.Altitude);
             sunPath.Move(now);
-            SetPaper(SunMood.At(now.Altitude).Paper);
+            SetSky(SunMood.At(now.Altitude).View);
         }
 
         public void HideSun()
@@ -321,10 +355,24 @@ namespace FloorPlanViz.Stage
             sunlight = null;
             sunPath.Hide();
             surroundings.ShowStudio();
-            SetPaper(Paper);
+            SetSky(SkyTone.Day);
         }
 
-        void SetPaper(Color colour) => stageCamera.View.backgroundColor = RoomFocus.Paper = colour;
+        void SetSky(SkyTone tone)
+        {
+            sky = tone;
+            StageSky.Show(tone);
+            stageCamera.View.clearFlags = CameraClearFlags.Skybox;
+        }
+
+        /// <summary>Has the model stand before one colour, as in stills.</summary>
+        void SetPaper(Color colour)
+        {
+            sky = SkyTone.Plain(colour);
+            StageSky.Show(sky);
+            stageCamera.View.clearFlags = CameraClearFlags.SolidColor;
+            stageCamera.View.backgroundColor = colour;
+        }
 
         /// <summary>Draws one room as it looks with the sun somewhere else. The sun on the stage stays where it was.</summary>
         public void PictureRoom(int level, RoomData room, SunPoint at, RenderTexture film)
@@ -364,15 +412,15 @@ namespace FloorPlanViz.Stage
             ResetView();
         }
 
-        public void ResetView() => FramePreview(cut: false);
+        public void ResetView() => FramePreview(cut: false, stageCamera.Clear.width < 1f ? BesideZoom : PreviewZoom);
 
         /// <summary>The view a finished model is first seen from. A building of several floors is looked at higher up, to sit in the middle.</summary>
-        void FramePreview(bool cut)
+        void FramePreview(bool cut, float closest)
         {
             var top = model.HeightsOf(model.Levels.Count - 1).x;
             var ring = compass.IsShown ? compass.Reach : sunlight != null ? sunPath.Reach : 0f;
             var isRinged = ring > 0f;
-            var zoom = Mathf.Max(PreviewZoom, ring / StageCamera.SubjectRadius * (sunlight != null ? SunMargin : CompassMargin));
+            var zoom = Mathf.Max(closest, ring / StageCamera.SubjectRadius * (sunlight != null ? SunMargin : CompassMargin));
             var yaw = sunlight != null ? SunnyBearing - sunlight.Top.Value : PreviewYaw;
             var height = Mathf.Max(0f, top) * (isRinged ? RingedTallShare : TallShare) * model.transform.localScale.x;
             var lowered = isRinged ? (covered - (sunlight != null ? BarShare : 0f)) * StageCamera.SubjectRadius * zoom / UprightShare : 0f;
@@ -476,7 +524,7 @@ namespace FloorPlanViz.Stage
             var live = model;
             var around = new[] { compass.gameObject, sunPath.gameObject }.Where(o => o.activeSelf).ToList();
             var camera = stageCamera.View;
-            var (screen, paper) = (camera.targetTexture, camera.backgroundColor);
+            var (screen, before) = (camera.targetTexture, sky);
             around.ForEach(o => o.SetActive(false));
             live.gameObject.SetActive(false);
             if (sunlight != null)
@@ -501,7 +549,7 @@ namespace FloorPlanViz.Stage
             {
                 sitter.gameObject.SetActive(false);
                 camera.targetTexture = screen;
-                SetPaper(paper);
+                SetSky(before);
                 Reinstate(live);
                 around.ForEach(o => o.SetActive(true));
                 if (sunlight != null)
@@ -540,7 +588,7 @@ namespace FloorPlanViz.Stage
             if (isPortrait)
                 PoseForPortrait();
             else
-                FramePreview(cut: true);
+                FramePreview(cut: true, PreviewZoom);
             RenderPipeline.SubmitRenderRequest(view, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
             view.targetTexture = null;
             if (!isPortrait)
@@ -608,13 +656,18 @@ namespace FloorPlanViz.Stage
             }
             Discard();
             geometry = wanted;
-            model = builder.Build(wanted, scenery.transform);
-            model.LabelsVisible = false;
-            model.LabelViewer = stageCamera.View;
-            Seat(ScaleOf(geometry));
+            Receive(builder.Build(wanted, scenery.transform));
             if (waitForLight)
                 model.Light.Finish();
             return true;
+        }
+
+        void Receive(FloorPlanModel built)
+        {
+            model = built;
+            model.LabelsVisible = false;
+            model.LabelViewer = stageCamera.View;
+            Seat(ScaleOf(geometry));
         }
 
         /// <summary>Stands the model in the middle of the stage at this scale.</summary>
@@ -636,6 +689,9 @@ namespace FloorPlanViz.Stage
         /// <summary>Switches the old model off at once, as destroying it only takes effect at the end of the frame.</summary>
         void Discard()
         {
+            building?.Cancel();
+            building = null;
+            isFresh = false;
             ComeOut();
             compass.Hide();
             PutOutSun();

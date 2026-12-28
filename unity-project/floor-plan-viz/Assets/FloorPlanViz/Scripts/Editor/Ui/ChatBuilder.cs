@@ -10,6 +10,7 @@ namespace FloorPlanViz.Editor
     static class ChatBuilder
     {
         const float ComposerHeight = 48f;
+        const float PaperComposerHeight = 54f;
         const float ArWidth = 600f;
         const float FullWidth = 4000f;
 
@@ -359,8 +360,11 @@ namespace FloorPlanViz.Editor
         {
             var box = Node("Composer", parent);
             // It grows with what is written, so its ends are round only while that is one line.
-            Glass(box, ink.IsGlass ? GlassLook.SmokePanel : GlassLook.Field, ComposerHeight / 2f).raycastTarget = true;
-            Row(box, Pad(ink.IsGlass ? 18 : 8, 6, 6, 6), ink.IsGlass ? 8f : 4f);
+            var glass = Glass(box, ink.IsGlass ? GlassLook.SmokePanel : GlassLook.Bar, (ink.IsGlass ? ComposerHeight : PaperComposerHeight) / 2f);
+            glass.raycastTarget = true;
+            if (!ink.IsGlass)
+                SerializedWiring.Set(box.gameObject.AddComponent<DuskInk>(), "sheet", glass);
+            Row(box, ink.IsGlass ? Pad(18, 6, 6, 6) : Pad(10, 9, 9, 9), ink.IsGlass ? 8f : 4f);
             var history = ink.IsGlass ? null : IconButton("ChatsButton", box, Icons.History, 36f, 22f, Theme.SecondaryLabel, Color.clear);
             if (!ink.IsGlass)
                 Size(Node("Lead", box), width: 4f);

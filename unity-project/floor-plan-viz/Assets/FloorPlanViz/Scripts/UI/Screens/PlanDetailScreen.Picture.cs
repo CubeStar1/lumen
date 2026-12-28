@@ -14,7 +14,6 @@ namespace FloorPlanViz.UI
             var isModel = Selected == View.Model;
             preview.SetShown(isModel);
             ShowControls();
-            cover.gameObject.SetActive(isModel);
             original.gameObject.SetActive(Selected == View.Original);
             if (Selected != View.Plan)
                 return;
@@ -34,6 +33,7 @@ namespace FloorPlanViz.UI
             stageBar.gameObject.SetActive(photos.Current == null);
             levelPicker.gameObject.SetActive(IsBuilding && photos.Current == null);
             preview.IsCovered = photos.Current != null;
+            zoom.ShowsStill = Selected == View.Model && photos.Current == null;
             sun.IsClockVisible = hasRoom && sun.IsShown && !direction.IsOpen;
             var side = outline.rectTransform.offsetMin.x;
             outline.rectTransform.offsetMin = new Vector2(side, sun.IsShown ? Top(sun.ClockArea) + OutlineGap : OutlineFoot);

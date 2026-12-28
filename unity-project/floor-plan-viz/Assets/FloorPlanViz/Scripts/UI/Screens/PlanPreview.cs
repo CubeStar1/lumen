@@ -20,7 +20,7 @@ namespace FloorPlanViz.UI
     {
         const float DegreesPerPoint = 0.42f;
         const float TiltPerPoint = 0.24f;
-        const float FadeSeconds = 0.5f;
+        const float FadeSeconds = 0.3f;
         const float MaxPixels = 2200f;
         const float TapDistance = 12f;
         const float DoubleTapSeconds = 0.24f;
@@ -38,6 +38,7 @@ namespace FloorPlanViz.UI
         CanvasGroup group;
         Canvas canvas;
         BuildingGeometry wanted;
+        BuildingGeometry prepared;
         Vector2 drawnSize;
         Rect drawnClear;
         Vector2 pressedAt;
@@ -46,6 +47,8 @@ namespace FloorPlanViz.UI
         bool rises;
         bool keepsView;
         bool isTap;
+        bool isShown = true;
+        float strength;
 
         /// <summary>A new model has been built and is about to be seen.</summary>
         public event Action Built;
@@ -81,14 +84,17 @@ namespace FloorPlanViz.UI
                 stage.HideCompass();
         }
 
+        /// <summary>Whether the glass over the picture is dark, as it is inside a room.</summary>
+        public bool IsDark
+        {
+            set => glass.IsDark = value;
+        }
+
         /// <summary>Whether something is over the whole picture, so it needn't be drawn.</summary>
         public bool IsCovered { private get; set; }
 
         /// <summary>Takes a picture of just what is in view, as a JPEG of about this many pixels.</summary>
         public Awaitable<byte[]> Capture(int pixels, CancellationToken cancellation) => stage.Capture(pixels, cancellation);
-
-        /// <summary>The colour behind the model.</summary>
-        public Color Backdrop => stage.Backdrop;
 
         /// <summary>Lights the model by the sun of a day, where it stands now.</summary>
         /// <param name="covered">How many points of the view are taken up by the controls below the model.</param>
@@ -114,7 +120,9 @@ namespace FloorPlanViz.UI
             canvas = GetComponentInParent<Canvas>().rootCanvas;
         }
 
-        void OnDisable()
+        void OnDisable() => LetGo();
+
+        void LetGo()
         {
             fingers.Clear();
             tapWaitsUntil = null;
@@ -129,8 +137,7 @@ namespace FloorPlanViz.UI
             (rises, keepsView) = (makesEntrance, false);
             wanted = geometry;
             image.enabled = false;
-            glass.Source = null;
-            group.alpha = 0f;
+            strength = group.alpha = 0f;
         }
 
         /// <summary>Puts a changed version of the model in place of the one that is up, seen from the same side.</summary>
@@ -145,24 +152,30 @@ namespace FloorPlanViz.UI
             wanted = geometry;
         }
 
-        /// <summary>Puts the model on or off the page. While it is off, nothing is spent on drawing it.</summary>
+        /// <summary>Puts the model on or off the page. While it is off, nothing is spent on drawing it, and glass shows the sky.</summary>
         public void SetShown(bool shown)
         {
-            gameObject.SetActive(shown);
+            if (!shown)
+                LetGo();
+            isShown = group.blocksRaycasts = shown;
             stage.IsPaused = !shown;
         }
 
         void Update()
         {
-            glass.enabled = !IsCovered;
-            if (wanted != null && !stack.IsMoving)
+            if (isShown && wanted != null && prepared != wanted && !stack.IsMoving)
                 Begin();
-            if (!image.enabled)
+            var isSeen = isShown && !IsCovered && image.enabled;
+            glass.Source = isSeen ? image.texture : StageSky.Day;
+            glass.IsLive = isSeen && !stack.IsMoving;
+            if (image.enabled && !stack.IsMoving)
+                strength = Mathf.MoveTowards(strength, 1f, Time.unscaledDeltaTime / FadeSeconds);
+            // While the page moves, the window it is in shows the last picture of the model.
+            group.alpha = isSeen && !stack.IsMoving ? strength : 0f;
+            if (!image.enabled || !isShown)
                 return;
-            group.alpha = Mathf.MoveTowards(group.alpha, 1f, Time.unscaledDeltaTime / FadeSeconds);
             var isPaused = stack.IsMoving || IsCovered;
             stage.IsPaused = isPaused;
-            glass.IsLive = !isPaused;
             if (Area.rect.size != drawnSize || Clear != drawnClear)
             {
                 var (width, height) = Pixels();
@@ -176,8 +189,15 @@ namespace FloorPlanViz.UI
             }
         }
 
-        void Begin()
+        /// <summary>Puts up the model that is wanted. A new one is built out of sight first; a change to the one that is up is made at once.</summary>
+        async void Begin()
         {
+            var subject = prepared = wanted;
+            var isBuilt = keepsView || await stage.PrepareAsync(subject);
+            if (prepared == subject)
+                prepared = null;
+            if (this == null || !isBuilt || wanted != subject || stack.IsMoving || !isShown)
+                return;
             var (width, height) = Pixels();
             stage.ShowPreview(wanted, width, height, drawnClear, rises, keepsView);
             Take();
@@ -187,7 +207,7 @@ namespace FloorPlanViz.UI
             Built?.Invoke();
         }
 
-        void Take() => image.texture = glass.Source = stage.Preview;
+        void Take() => image.texture = stage.Preview;
 
         /// <summary>The part of the picture that is clear, as shares of its size.</summary>
         public Rect Clear

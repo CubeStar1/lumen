@@ -3,6 +3,24 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V21: Glass with something behind it (2026-12-28)
+
+The plan page follows Apple's rules for Liquid Glass: controls are one layer of glass over a picture, never glass on glass. The home page is as it was.
+
+- **The sky.** `StageSky` keeps a strip of colours from the sky to the ground. The stage's camera draws it behind the model, faded rooms blend into
+  it, and the page lays the same sky under the floor plan and photos. `SkyTone` has the colours and `SunMood` moves them with the sun. Stills (covers,
+  portraits, photos for rendering) keep their plain background.
+- **Separate sheets.** Tabs, panel and message box each have their own glass, arranged by `DetailLayout`. On a phone the tabs are at the foot with a round
+  Lumen button; the message box takes their place in a conversation. Beside the panel the model is seen from closer by, so it runs on under it.
+- **One tone a screen.** Inside a room all of the page's glass is dark (`GlassBackdrop.IsDark`). `DuskInk` gives whatever is on a large sheet its
+  colours for the dark, going by the theme's own.
+- **The eye** is beside View in AR, and its card grows out of it.
+- **Opening a plan.** `PageZoom` has the page grow out of what was tapped (`IPageSource`: a card, or the picture at the top) and shrink back into it,
+  in step with `PageStack`. `PagePortal` draws the window, and stays as the page's backdrop. It opens at once and is filled when the plan has come. A
+  drag from the left edge takes hold of the page. `FloorPlanBuilder.BuildAsync` builds the model a little in each frame, behind the still.
+- **Fixed:** the panel was made before the picture it lies over, so it never got it and was plain white. Glass looks for its picture when it is
+  built, so the picture has to come first.
+
 ## V20: One system for every component (2026-12-28)
 
 Everything that floats is the same clear glass, and every part comes in one form. `UiKit` offers nothing else, so screens can't drift apart.

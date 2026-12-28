@@ -22,23 +22,26 @@ namespace FloorPlanViz.Editor
         static readonly Vector2 Middle = Vector2.one * 0.5f;
         static readonly Vector2 Bottom = new(0.5f, 0f);
 
-        public static PlanDetailScreen Build(Transform root, PlanStage stage, PageStack stack)
+        public static PlanDetailScreen Build(Transform root, PlanStage stage, PageStack stack, PageZoom zoom)
         {
             var screen = Page<PlanDetailScreen>("PlanDetail", root);
             var layout = screen.gameObject.AddComponent<DetailLayout>();
-            var backdrop = Fill(Stretch(Node("Back", screen.transform), bottom: -Overhang, top: -Overhang), PlanStage.Paper);
-            backdrop.raycastTarget = true;
-            SerializedWiring.Set(screen, "backdrop", backdrop);
+            HitArea(Stretch(Node("Back", screen.transform), bottom: -Overhang, top: -Overhang));
             SerializedWiring.Set(screen, "layout", layout);
 
             var standIn = Stretch(Node("StandIn", screen.transform));
             var picture = Stretch(Node("Preview", screen.transform));
+            // Before any glass is made, as each sheet looks for the picture it lies over.
+            picture.gameObject.AddComponent<GlassBackdrop>();
             var area = Stretch(Node("Stage", screen.transform));
-            var panel = Stretch(Node("Panel", screen.transform));
+            var column = Stretch(Node("Column", screen.transform));
+            column.gameObject.AddComponent<KeyboardAvoider>();
+            var panel = Stretch(Node("Panel", column));
             OwnCanvas(panel);
-            Glass(panel, GlassLook.Panel, Corner.Panel).raycastTarget = true;
+            var glass = Glass(panel, GlassLook.Panel, Corner.Panel);
+            glass.raycastTarget = true;
+            SerializedWiring.Set(panel.gameObject.AddComponent<DuskInk>(), "sheet", glass);
             var content = Stretch(Node("Content", panel));
-            content.gameObject.AddComponent<KeyboardAvoider>();
             var frames = new PanelFrames(layout, content);
 
             BuildPicture(standIn, picture, area, screen, stage, stack);
@@ -54,8 +57,13 @@ namespace FloorPlanViz.Editor
             var look = VersionBar(area);
             var (photoFrame, photoBar) = PhotoBuilder.Frame(area);
 
-            BuildTabs(frames, screen, directionBar, clock, shutter, photoFrame);
-            var dock = BuildConversation(frames, screen);
+            var tabs = Segmented("Tabs", column, Track.Glass, hasIcons: true);
+            OwnCanvas(tabs);
+            BuildTabs(frames, tabs, screen, directionBar, clock, shutter, photoFrame);
+            var dock = BuildConversation(frames, column, screen);
+            var talk = Floating("TalkButton", column, Icons.AutoAwesome, DetailLayout.TabsHeight, 27f, Vector2.right, Vector2.zero);
+            talk.GetComponentInChildren<TMP_Text>().color = Theme.Accent;
+            SerializedWiring.Set(screen, "talkButton", talk);
 
             var edge = Place(Node("Edge", screen.transform), Vector2.zero, Vector2.up, Vector2.zero, Vector2.zero, new Vector2(EdgeWidth, -NavHeight));
             HitArea(edge);
@@ -69,8 +77,13 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(layout, "stage", area);
             SerializedWiring.Set(layout, "standIn", standIn);
             SerializedWiring.Set(layout, "picture", picture);
+            SerializedWiring.Set(screen, "zoom", zoom);
+            SerializedWiring.Set(zoom, "page", screen.GetComponent<CanvasGroup>());
+            SerializedWiring.Set(zoom, "pictureArea", standIn);
             SerializedWiring.Set(layout, "panel", panel);
+            SerializedWiring.Set(layout, "tabs", (RectTransform)tabs.transform);
             SerializedWiring.Set(layout, "dock", dock);
+            SerializedWiring.Set(layout, "talkButton", (RectTransform)talk.transform);
             SerializedWiring.Set(layout, "stageControls", new[]
             {
                 (RectTransform)levels.transform, eye, (RectTransform)doorPill.transform, (RectTransform)directionBar.transform, (RectTransform)shutter.transform,
@@ -80,7 +93,7 @@ namespace FloorPlanViz.Editor
             return screen;
         }
 
-        static void BuildTabs(PanelFrames frames, PlanDetailScreen screen, GameObject directionBar, SunClock clock, Shutter shutter, PhotoFrame photoFrame)
+        static void BuildTabs(PanelFrames frames, SegmentedControl tabs, PlanDetailScreen screen, GameObject directionBar, SunClock clock, Shutter shutter, PhotoFrame photoFrame)
         {
             var (overview, homeStrip) = Overview(frames);
             var (room, roomStrip) = Room(frames);
@@ -105,21 +118,21 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(screen, "photos", photos);
             SerializedWiring.Set(screen, "direction", VastuBuilder.Question(frames, screen, directionBar));
 
-            SerializedWiring.Set(screen, "header", HeaderBuilder.Plan(frames));
+            SerializedWiring.Set(screen, "header", HeaderBuilder.Plan(frames, tabs));
             SerializedWiring.Set(sunlight, "choices", SunBuilder.Choices(frames));
             SerializedWiring.Set(photos, "detailPanel", PhotoBuilder.Detail(frames));
         }
 
-        static RectTransform BuildConversation(PanelFrames frames, PlanDetailScreen screen)
+        static RectTransform BuildConversation(PanelFrames frames, Transform column, PlanDetailScreen screen)
         {
             SerializedWiring.Set(screen, "versionsPanel", HistoryBuilder.Versions(frames));
             var (chat, log) = HistoryBuilder.Chat(frames);
             SerializedWiring.Set(screen, "chatPanel", chat);
             SerializedWiring.Set(screen, "chatsPanel", HistoryBuilder.Chats(frames));
 
-            var dock = Place(Node("Dock", frames.Front), Vector2.zero, Vector2.right, Bottom, Vector2.zero, Vector2.zero);
+            var dock = Place(Node("Dock", column), Vector2.zero, Vector2.right, Bottom, Vector2.zero, Vector2.zero);
             OwnCanvas(dock);
-            Column(dock, Pad((int)PanelFrames.Side, (int)PanelFrames.Side, 0, (int)PanelFrames.Side), 0f);
+            Column(dock, Pad(0), 0f);
             FitContent(dock, horizontal: false, vertical: true);
             var (composer, history) = ChatBuilder.Composer(dock, ChatInk.OnPaper);
 
@@ -131,7 +144,7 @@ namespace FloorPlanViz.Editor
             return dock;
         }
 
-        /// <param name="standIn">Where the floor plan and a still of the model go, under the live picture.</param>
+        /// <param name="standIn">Where the floor plan goes, under the live picture.</param>
         static void BuildPicture(RectTransform standIn, RectTransform live, RectTransform area, PlanDetailScreen screen, PlanStage stage, PageStack stack)
         {
             var outline = Stretch(Node("Outline", standIn), 64f, PlanDetailScreen.OutlineFoot, 64f, 64f).gameObject.AddComponent<PlanOutlineGraphic>();
@@ -143,10 +156,8 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(labels, "outline", outline);
             SerializedWiring.Set(labels, "template", name);
 
-            var cover = Picture("Cover", standIn, PictureFit.Height, radius: 0f);
             var picture = live.gameObject.AddComponent<RawImage>();
             picture.enabled = false;
-            picture.gameObject.AddComponent<GlassBackdrop>();
             var preview = picture.gameObject.AddComponent<PlanPreview>();
             SerializedWiring.Set(preview, "stage", stage);
             SerializedWiring.Set(preview, "stack", stack);
@@ -157,7 +168,6 @@ namespace FloorPlanViz.Editor
 
             SerializedWiring.Set(screen, "stageBar", Bar(area));
             SerializedWiring.Set(screen, "preview", preview);
-            SerializedWiring.Set(screen, "cover", cover);
             SerializedWiring.Set(screen, "outline", outline);
             SerializedWiring.Set(screen, "outlineGroup", outlineGroup);
             SerializedWiring.Set(screen, "wheel", VastuBuilder.Wheel(outline));
@@ -187,14 +197,15 @@ namespace FloorPlanViz.Editor
             return bar;
         }
 
-        /// <summary>The eye in the corner of the picture and the switches that come up over it.</summary>
+        /// <summary>The eye on the picture and the card of switches it grows into.</summary>
         static (ModelMenu menu, RectTransform eye) Menu(Transform area)
         {
-            var corner = Vector2.right;
+            var eye = Floating("EyeButton", area, Icons.Visibility, FloatingControl, 23f, Vector2.right, Vector2.zero);
             var menu = Page<ModelMenu>("ModelMenu", area);
             var dismiss = Stretch(Node("Dismiss", menu.transform));
             var dismissArea = Pressable(dismiss, HitArea(dismiss), 1f);
-            var card = Place(Node("Card", menu.transform), corner, corner, corner, new Vector2(-16f, FootHeight + 54f), new Vector2(262f, 0f));
+            var corner = Place(Node("Corner", menu.transform), Vector2.right, Vector2.right, Middle, Vector2.zero, Vector2.zero);
+            var card = Place(Node("Card", corner), Middle, Middle, Vector2.right, Vector2.zero, new Vector2(262f, 0f));
             Glass(card, GlassLook.Popup, Corner.Panel).raycastTarget = true;
             Column(card, Pad(0, 0, 8, 8), 0f);
             FitContent(card, horizontal: false, vertical: true);
@@ -208,12 +219,13 @@ namespace FloorPlanViz.Editor
             Spacer(card, 6f);
             var reset = OverlayBuilder.MenuItem("ResetButton", card, Icons.RestartAlt, "Reset the view").GetComponent<Button>();
 
-            var eye = Floating("EyeButton", area, Icons.Visibility, 44f, 23f, corner, new Vector2(-16f, FootHeight));
             SerializedWiring.Set(menu, "eyeButton", eye);
             SerializedWiring.Set(menu, "dismissArea", dismissArea);
             SerializedWiring.Set(menu, "resetButton", reset);
             SerializedWiring.Set(menu, "slidingPanel", card);
-            SerializedWiring.Set(menu, "slideFrom", new Vector2(0f, -14f));
+            SerializedWiring.Set(menu, "scaleFrom", 0.2f);
+            SerializedWiring.Set(menu, "corner", corner);
+            SerializedWiring.Set(menu, "card", card);
             menu.gameObject.SetActive(false);
             return (menu, (RectTransform)eye.transform);
         }

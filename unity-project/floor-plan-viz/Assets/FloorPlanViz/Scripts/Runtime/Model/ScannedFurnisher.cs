@@ -22,21 +22,26 @@ namespace FloorPlanViz.Model
 
         public static bool Fits(ScannedLibrary library, FixtureData fixture) => library != null && PieceFor(library, fixture) != null;
 
-        public void Furnish(LevelGeometry level)
+        /// <summary>Furnishes a level, pausing after each piece.</summary>
+        public IEnumerable<object> Furnish(LevelGeometry level)
         {
             if (library == null)
-                return;
+                yield break;
             foreach (var fixture in level.Fixtures)
             {
                 if (PieceFor(library, fixture) is { } piece)
                     Place(piece, fixture.Position.ToWorld(), FurnitureMeshBuilder.Rotation(fixture), Stretch(piece, ModelSize(fixture)));
                 AddOrnament(fixture);
+                yield return null;
             }
             if (library.Pictures.Count == 0)
-                return;
+                yield break;
             var spots = PicturePlanner.Plan(level);
             for (var i = 0; i < spots.Count; i++)
+            {
                 Place(library.Pictures[i % library.Pictures.Count], spots[i].Position, spots[i].Rotation, Vector3.one);
+                yield return null;
+            }
         }
 
         public void HangPendant(Vector3 ceiling)

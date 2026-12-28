@@ -3,7 +3,7 @@ using UnityEngine.EventSystems;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>An invisible strip down the left edge of a page that drags the page away to go back.</summary>
+    /// <summary>An invisible strip down the left edge of a page that takes hold of the page to drag it away and go back.</summary>
     public sealed class EdgeSwipe : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
         [SerializeField] PageStack stack;
@@ -23,7 +23,7 @@ namespace FloorPlanViz.UI
         {
             var step = eventData.delta.x / canvas.scaleFactor / Mathf.Max(Time.unscaledDeltaTime, 0.001f);
             speed = Mathf.Lerp(speed, step, 0.4f);
-            stack.Drag((eventData.position.x - eventData.pressPosition.x) / canvas.scaleFactor);
+            stack.Drag((eventData.position - eventData.pressPosition) / canvas.scaleFactor);
         }
 
         public void OnEndDrag(PointerEventData eventData) => stack.Release(speed);

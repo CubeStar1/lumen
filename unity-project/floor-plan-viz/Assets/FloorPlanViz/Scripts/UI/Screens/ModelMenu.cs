@@ -5,10 +5,16 @@ using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>What of the 3D model is shown: switches that come up over an eye in the picture's corner.</summary>
+    /// <summary>What of the 3D model is shown: switches on a card that an eye on the picture grows into.</summary>
     public sealed class ModelMenu : AppScreen
     {
+        /// <summary>From the side of the picture to the card, and how far the card reaches past the eye, to cover the round ends of what it opens over.</summary>
+        const float Margin = 12f;
+        const float Reach = 4f;
+
         [SerializeField] Button eyeButton;
+        [SerializeField] RectTransform corner;
+        [SerializeField] RectTransform card;
         [SerializeField] Button dismissArea;
         [SerializeField] ToggleSwitch furniture;
         [SerializeField] ToggleSwitch roof;
@@ -19,7 +25,23 @@ namespace FloorPlanViz.UI
         public event Action Changed;
         public event Action ResetRequested;
 
-        public RectTransform Eye => (RectTransform)eyeButton.transform;
+        /// <summary>Puts the eye at the top right or the bottom right of the picture, with its card growing out of it from there.</summary>
+        /// <param name="aside">How far in from the picture's side the eye is.</param>
+        /// <param name="edge">How far it is from the top, or from the bottom.</param>
+        public void Place(bool isAtTop, float aside, float edge)
+        {
+            var eye = (RectTransform)eyeButton.transform;
+            var half = eye.rect.width * eye.localScale.x / 2f;
+            var side = new Vector2(1f, isAtTop ? 1f : 0f);
+            var offset = new Vector2(-aside, isAtTop ? -edge : edge);
+            (eye.anchorMin, eye.anchorMax, eye.pivot, eye.anchoredPosition) = (side, side, side, offset);
+
+            // The card keeps the margin of the picture's other controls, however far in the eye is.
+            var width = card.sizeDelta.x;
+            (corner.anchorMin, corner.anchorMax) = (side, side);
+            corner.anchoredPosition = offset + Vector2.left * half + Vector2.up * (isAtTop ? Reach : -Reach);
+            card.pivot = new Vector2(1f - (aside + half - Margin) / width, side.y);
+        }
 
         /// <summary>Whether the eye is there to be tapped.</summary>
         public bool IsAvailable

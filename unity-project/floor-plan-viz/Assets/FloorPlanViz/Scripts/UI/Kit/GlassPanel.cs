@@ -93,7 +93,10 @@ namespace FloorPlanViz.UI
                 SetMaterialDirty();
                 SetVerticesDirty();
             }
-            Darken(isOver ? backdrop.Brightness(place, rectTransform.rect.size) : null);
+            if (isOver && backdrop.IsDark is { } dark)
+                Darken(dark);
+            else
+                Darken(isOver ? backdrop.Brightness(place, rectTransform.rect.size) : null);
             if (!isOver || place == spot)
                 return;
             spot = place;
@@ -103,13 +106,18 @@ namespace FloorPlanViz.UI
         /// <summary>Turns smoky over a dark picture, and clear over a light one or none. A sheet that has just come up is right at once.</summary>
         void Darken(float? brightness)
         {
+            Darken(brightness is { } light && (isDark ? light < LightAbove : light < DarkBelow), isKnown: brightness != null);
+        }
+
+        void Darken(bool dark, bool isKnown = true)
+        {
             if (GlassRecipe.For(look).DuskWash <= 0f)
                 return;
-            isDark = brightness is { } light && (isDark ? light < LightAbove : light < DarkBelow);
+            isDark = dark;
             var goal = isDark ? 1f : 0f;
             if (Dusk == goal)
             {
-                hasLooked |= brightness != null;
+                hasLooked |= isKnown;
                 return;
             }
             Dusk = hasLooked ? Mathf.MoveTowards(Dusk, goal, Time.unscaledDeltaTime / DuskSeconds) : goal;

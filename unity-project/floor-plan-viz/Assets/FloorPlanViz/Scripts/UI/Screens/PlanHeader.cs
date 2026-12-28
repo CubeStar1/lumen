@@ -18,6 +18,7 @@ namespace FloorPlanViz.UI
     public sealed class PlanHeader : MonoBehaviour
     {
         static readonly string[] Tabs = { "Overview", "Sunlight", "Vastu", "Renders" };
+        static readonly string[] TabIcons = { Icons.Home, Icons.Sun, Icons.Explore, Icons.Camera };
 
         [Header("The whole home")]
         [SerializeField] GameObject home;
@@ -53,7 +54,7 @@ namespace FloorPlanViz.UI
 
         void Awake()
         {
-            tabs.SetSegments(Tabs, 0);
+            tabs.SetSegments(Tabs, 0, TabIcons);
             tabs.Changed += tab => TabPicked?.Invoke((PlanTab)tab);
             moreButton.onClick.AddListener(() => MoreRequested?.Invoke((RectTransform)moreButton.transform));
             versionButton.onClick.AddListener(() => VersionsRequested?.Invoke());

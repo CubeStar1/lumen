@@ -23,6 +23,14 @@ namespace FloorPlanViz.UI
             }
         }
 
+        /// <summary>Whether it is out of its place, while a page that has grown out of it is open.</summary>
+        public bool IsAway
+        {
+            set => Frame.canvasRenderer.SetAlpha(value ? 0f : 1f);
+        }
+
+        public Texture Shown => Frame.Picture;
+
         void Update()
         {
             if (Frame.color.a < 1f)

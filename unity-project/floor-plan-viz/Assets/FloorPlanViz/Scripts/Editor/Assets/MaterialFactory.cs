@@ -134,6 +134,8 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>The glass that controls are made of. How each looks is up to the control.</summary>
+        public static Material Portal(string name) => Save(Load(name, "FloorPlanViz/UI/Portal"));
+
         public static Material GlassPanel(string name) => Save(Load(name, "FloorPlanViz/UI/GlassPanel"));
 
         static Material Load(string name, string shaderName)

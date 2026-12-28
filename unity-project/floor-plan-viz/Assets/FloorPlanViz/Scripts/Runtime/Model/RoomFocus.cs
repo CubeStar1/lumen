@@ -7,7 +7,7 @@ using UnityEngine;
 namespace FloorPlanViz.Model
 {
     /// <summary>
-    /// Picks one room out of the model by fading the rest towards the background. The model's surfaces read a small map of the plan: the
+    /// Picks one room out of the model by fading the rest towards the sky behind it. The model's surfaces read a small map of the plan: the
     /// room shown before in red and the one shown now in green, so that one can fade into the other.
     /// </summary>
     [RequireComponent(typeof(FloorPlanModel))]
@@ -29,7 +29,6 @@ namespace FloorPlanViz.Model
         static readonly int AreaId = Shader.PropertyToID("_PlanFocusArea");
         static readonly int BandId = Shader.PropertyToID("_PlanFocusBand");
         static readonly int FocusId = Shader.PropertyToID("_PlanFocus");
-        static readonly int PaperId = Shader.PropertyToID("_PlanFocusPaper");
         static readonly Vector2 AllHeights = new(-Everywhere, Everywhere);
 
         readonly Color32[] pixels = new Color32[Resolution * Resolution];
@@ -43,12 +42,6 @@ namespace FloorPlanViz.Model
         float blend = 1f;
 
         void Awake() => model = GetComponent<FloorPlanModel>();
-
-        /// <summary>What the rest of the model fades towards.</summary>
-        public static Color Paper
-        {
-            set => Shader.SetGlobalColor(PaperId, value);
-        }
 
         /// <summary>Shows only this room of the level clearly, or all of the model again if there is none.</summary>
         public void Show(int level, RoomData room)

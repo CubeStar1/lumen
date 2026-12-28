@@ -97,13 +97,11 @@ namespace FloorPlanViz.Editor
             UiKit.Fill(dim, Color.black);
             var dimGroup = dim.gameObject.AddComponent<CanvasGroup>();
             dimGroup.blocksRaycasts = false;
-            var shadow = UiKit.EdgeShadow(pages);
-            var detail = DetailBuilder.Build(pages, stage, stack);
-            var flight = AddFlight(pages, stack);
+            var zoom = AddZoom(pages, stack);
+            var detail = DetailBuilder.Build(pages, stage, stack, zoom);
             SerializedWiring.Set(stack, "root", library);
             SerializedWiring.Set(stack, "top", detail);
             SerializedWiring.Set(stack, "dim", dimGroup);
-            SerializedWiring.Set(stack, "edgeShadow", shadow);
             var hud = HudBuilder.Build(pages);
             SerializedWiring.Set(viewMode, "walker", AddWalker("Walker", origin.Camera, hud));
             SerializedWiring.Set(detail.GetComponent<PhotoView>(), "walk", AddStageWalk(stage, detail));
@@ -138,7 +136,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(flow, "samplePlan", AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectPaths.SamplePlan));
             SerializedWiring.Set(flow, "backdrop", backdrop);
             SerializedWiring.Set(flow, "pages", stack);
-            SerializedWiring.Set(flow, "flight", flight);
+            SerializedWiring.Set(flow, "zoom", zoom);
             SerializedWiring.Set(flow, "stage", stage);
             SerializedWiring.Set(flow, "generation", generation);
             SerializedWiring.Set(flow, "requests", requests);
@@ -235,18 +233,19 @@ namespace FloorPlanViz.Editor
             return (backdrop.gameObject, pages, overlays);
         }
 
-        static PictureFlight AddFlight(Transform pages, PageStack stack)
+        /// <summary>The window that a plan's page opens with, which is behind the page from then on.</summary>
+        static PageZoom AddZoom(Transform pages, PageStack stack)
         {
-            var layer = UiKit.Stretch(UiKit.Node("PictureFlight", pages));
-            layer.gameObject.AddComponent<Canvas>();
-            var middle = Vector2.one * 0.5f;
-            var picture = UiKit.Picture("Picture", layer, PictureFit.Height, radius: 16f);
-            UiKit.Place(picture.rectTransform, middle, middle, middle, Vector2.zero, Vector2.zero);
-            var flight = layer.gameObject.AddComponent<PictureFlight>();
-            SerializedWiring.Set(flight, "stack", stack);
-            SerializedWiring.Set(flight, "picture", picture);
-            layer.gameObject.SetActive(false);
-            return flight;
+            var layer = UiKit.Stretch(UiKit.Node("Portal", pages));
+            UiKit.OwnCanvas(layer);
+            var portal = layer.gameObject.AddComponent<PagePortal>();
+            portal.material = MaterialFactory.Portal("Portal");
+            portal.enabled = false;
+            var zoom = layer.gameObject.AddComponent<PageZoom>();
+            zoom.enabled = false;
+            SerializedWiring.Set(zoom, "stack", stack);
+            SerializedWiring.Set(zoom, "portal", portal);
+            return zoom;
         }
 
         static T GetOrAdd<T>(GameObject host) where T : Component =>

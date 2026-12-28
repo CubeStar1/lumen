@@ -23,7 +23,7 @@ namespace FloorPlanViz.UI
         [SerializeField] TextAsset samplePlan;
         [SerializeField] GameObject backdrop;
         [SerializeField] PageStack pages;
-        [SerializeField] PictureFlight flight;
+        [SerializeField] PageZoom zoom;
         [SerializeField] PlanStage stage;
         [SerializeField] GenerationScreen generation;
         [SerializeField] RequestRunner requests;
@@ -80,6 +80,7 @@ namespace FloorPlanViz.UI
             library.ArRequested += plan => ViewSavedInAr(plan.Id);
 
             detail.BackRequested += ShowLibrary;
+            pages.Held += ShrinkPlan;
             pages.Popped += LeavePlan;
             detail.MoreRequested += ShowPlanActions;
             detail.ArRequested += () => EnterAr(current, fromLibrary: false);
@@ -125,15 +126,16 @@ namespace FloorPlanViz.UI
                 pages.HideAll();
         }
 
-        /// <summary>Back to the library. The model shrinks into its card where both can be seen; otherwise the page slides away.</summary>
         void ShowLibrary()
         {
-            var card = detail.ShowsModel ? library.CardWithModelInView(current.Id) : null;
-            pages.Pop(fade: card != null);
-            if (card != null)
-                flight.Begin(stage.Preview, card.PictureArea, detail.PictureArea, detail.PicturePart);
+            pages.Pop();
+            ShrinkPlan();
             LeavePlan();
         }
+
+        /// <summary>Has the plan's page go back into its card, or into the picture at the top of the library, with the model as it was last seen.</summary>
+        void ShrinkPlan() =>
+            zoom.Close(library.SourceOf(current?.Id, zoom.Source), detail.ShowsModel ? stage.Preview : null, detail.PicturePart);
 
         /// <summary>Back in the library: the plan and its model are let go, and the list is brought up to date where the user left it.</summary>
         void LeavePlan()
@@ -266,26 +268,37 @@ namespace FloorPlanViz.UI
         static WorkProgress Progress(ParseJob job) =>
             new(job.Stage, job.Stages.Count == 0 ? null : job.StagesDone / (float)job.Stages.Count);
 
-        async void OpenSaved(PlanSummary summary)
+        /// <summary>Opens a plan's page at once, out of what was tapped, and fills it when the plan has come.</summary>
+        async void OpenSaved(PlanSummary summary, IPageSource from)
         {
-            await requests.Run("Opening plan", token => api.GetAsync(summary.Id, token),
-                saved => OpenDetail(PlanDocument.From(saved)));
+            if (requests.IsBusy)
+                return;
+            PauseLibrary();
+            pages.Push();
+            zoom.Open(from, library.StillOf(summary.Id));
+            await requests.Run("Opening plan", token => api.GetAsync(summary.Id, token), saved => FillDetail(PlanDocument.From(saved)), () =>
+            {
+                pages.Pop();
+                LeavePlan();
+            });
         }
 
-        /// <summary>Opens a plan's page. Its picture grows out of its card where there is one in view; otherwise the page slides in.</summary>
         void OpenDetail(PlanDocument document, bool animate = true)
         {
             PauseLibrary();
+            pages.Push(animate);
+            zoom.Open(null, null);
+            FillDetail(document);
+        }
+
+        void FillDetail(PlanDocument document)
+        {
             current = document;
-            var card = animate ? library.CardWithModelInView(document.Id) : null;
-            pages.Push(animate, fade: card != null);
-            detail.Show(document, card != null ? card.Cover : null);
+            detail.Show(document);
             assistant.Open(document);
             vastu.Open(document);
             sunlight.Open(document);
             photos.Open(document);
-            if (card != null)
-                flight.Begin(card.Cover, card.PictureArea, detail.PictureArea);
         }
 
         void ShowCardMenu(PlanSummary plan, RectTransform button) =>
@@ -340,6 +353,7 @@ namespace FloorPlanViz.UI
             }, _ =>
             {
                 pages.Pop();
+                zoom.Close(null, null, default);
                 LeavePlan();
                 drawings.Forget(id);
                 covers.Forget(id);

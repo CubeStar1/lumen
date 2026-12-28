@@ -197,6 +197,13 @@ namespace FloorPlanViz.UI
             Tell();
         }
 
+        /// <summary>Puts away a photo that is being looked at.</summary>
+        public void Close()
+        {
+            if (Current != null)
+                Return();
+        }
+
         /// <summary>From a photo back to where it was opened: choosing a view, or the plan.</summary>
         void Return()
         {

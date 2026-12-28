@@ -49,6 +49,7 @@ namespace FloorPlanViz.Editor
             camera.transform.SetParent(parent, false);
             var view = camera.GetComponent<Camera>();
             view.clearFlags = CameraClearFlags.SolidColor;
+            camera.AddComponent<Skybox>().material = MaterialFactory.Stage("Sky");
             view.fieldOfView = 36f;
             view.nearClipPlane = 0.05f;
             view.farClipPlane = 30f;

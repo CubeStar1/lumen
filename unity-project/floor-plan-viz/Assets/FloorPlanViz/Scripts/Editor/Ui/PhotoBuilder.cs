@@ -123,16 +123,17 @@ namespace FloorPlanViz.Editor
         public static (PhotoFrame frame, RectTransform bar) Frame(Transform area)
         {
             var frame = Page<PhotoFrame>("PhotoFrame", area);
-            // Past the picture's place, as the panel beside it is see-through.
-            const float beyond = 2000f;
-            Fill(Stretch(Node("Paper", frame.transform), -beyond, -beyond, -beyond, -beyond), Stage.PlanStage.Paper).raycastTarget = true;
-            var source = Picture("Source", frame.transform, PictureFit.Contain, radius: 0f);
-            var photo = Picture("Photo", frame.transform, PictureFit.Contain, radius: 0f);
+            HitArea(Stretch(Node("Sky", frame.transform)));
+            var source = Picture("Source", frame.transform, PictureFit.Contain, Corner.Card);
+            var photo = Picture("Photo", frame.transform, PictureFit.Contain, Corner.Card);
+            foreach (var picture in new[] { source, photo })
+                Stretch(picture.rectTransform, 16f, 16f, 16f, NavHeight);
             var spinner = ActivityIndicator("Spinner", frame.transform, 28f, Theme.SecondaryLabel);
             Place(spinner.rectTransform, Middle, Middle, Middle, Vector2.zero, Vector2.one * 28f);
             var sides = Picker("Sides", frame.transform);
 
             var bar = ToolbarBar("PhotoBar", frame.transform);
+            LayOver(bar, UnderGlass(photo));
             SerializedWiring.Set(frame, "source", source);
             SerializedWiring.Set(frame, "photo", photo);
             SerializedWiring.Set(frame, "sides", sides);

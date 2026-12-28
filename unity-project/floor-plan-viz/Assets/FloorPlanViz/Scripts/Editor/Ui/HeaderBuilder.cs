@@ -9,12 +9,8 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds the top of a plan's page and the headers of the panels that cover it.</summary>
     static class HeaderBuilder
     {
-        public const float Height = 148f;
+        public const float Height = 96f;
         const float Side = PanelFrames.TextSide;
-        const float TabsHeight = 40f;
-
-        /// <summary>From the foot of the names to that of the tabs.</summary>
-        const float NamesFoot = TabsHeight + 12f;
         const float TitleSize = 32f;
 
         /// <summary>A badge's usual size. The corners of others are in proportion.</summary>
@@ -22,22 +18,21 @@ namespace FloorPlanViz.Editor
 
         static readonly Vector2 Top = new(0.5f, 1f);
 
-        public static PlanHeader Plan(PanelFrames frames)
+        /// <param name="tabs">The page's tabs, which have a sheet of glass of their own.</param>
+        public static PlanHeader Plan(PanelFrames frames, SegmentedControl tabs)
         {
             var rect = frames.Header(Height);
             OwnCanvas(rect);
             var header = rect.gameObject.AddComponent<PlanHeader>();
             Home(rect, header);
             Room(rect, header);
-            var tabs = Segmented("Tabs", rect, Track.Panel);
-            Place((RectTransform)tabs.transform, Vector2.zero, Vector2.right, new Vector2(0.5f, 0f), Vector2.zero, new Vector2(-2f * PanelFrames.Side, TabsHeight));
             SerializedWiring.Set(header, "tabs", tabs);
             return header;
         }
 
         static void Home(Transform parent, PlanHeader header)
         {
-            var home = Stretch(Node("Home", parent), bottom: NamesFoot);
+            var home = Stretch(Node("Home", parent));
             var name = Line(home, 18f, 40f, 8f);
             var title = Serif("Name", name, TitleSize, Theme.Brand, TextAlignmentOptions.Left, wrap: false);
             Size(title, width: 0f, flexibleWidth: 1f);
@@ -62,7 +57,7 @@ namespace FloorPlanViz.Editor
 
         static void Room(Transform parent, PlanHeader header)
         {
-            var place = Stretch(Node("Place", parent), bottom: NamesFoot);
+            var place = Stretch(Node("Place", parent));
             var back = Link("BackButton", place, "", height: 26f);
             Place((RectTransform)back.transform, Vector2.up, Vector2.one, Top, new Vector2(-3f, -7f), new Vector2(-2f * Side, 26f));
             Icon("Chevron", back.transform, Icons.ChevronLeft, 20f, Theme.Accent).transform.SetAsFirstSibling();

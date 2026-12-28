@@ -49,6 +49,11 @@ namespace FloorPlanViz.UI
         /// <summary>Whether the picture changes all the time, and has to be softened anew for every frame.</summary>
         public bool IsLive { private get; set; }
 
+        /// <summary>
+        /// Whether all glass over the picture is smoky, so a page keeps to one tone, or null for each sheet to go by what is behind it.
+        /// </summary>
+        public bool? IsDark { get; set; }
+
         /// <summary>The picture with its blurred levels, or null.</summary>
         public Texture Softened => isActiveAndEnabled && source != null && !isStale ? softened : null;
 

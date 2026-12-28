@@ -1,5 +1,6 @@
 using System;
 using FloorPlanViz.Data;
+using FloorPlanViz.Stage;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -13,7 +14,7 @@ namespace FloorPlanViz.UI
     }
 
     /// <summary>One saved plan in the library: a picture of its 3D model over the drawing it came from, with its name on a strip of glass.</summary>
-    public sealed class PlanCard : MonoBehaviour
+    public sealed class PlanCard : MonoBehaviour, IPageSource
     {
         const float FadeSeconds = 0.35f;
         const float WideTitle = 15.5f;
@@ -35,16 +36,34 @@ namespace FloorPlanViz.UI
         CardView view;
         float coverAlpha;
         bool? isCompact;
+        bool isAway;
 
         public event Action<PlanSummary> Opened;
         public event Action<PlanSummary, RectTransform> MenuRequested;
 
         public PlanSummary Plan { get; private set; }
 
-        /// <summary>The picture of the model, or null while there is none.</summary>
-        public Texture Cover => cover.Picture;
+        public RectTransform Frame => this != null ? cover.rectTransform : null;
 
-        public RectTransform PictureArea => cover.rectTransform;
+        /// <summary>The picture of the model, or null while there is none.</summary>
+        public Texture Still => cover.Picture;
+
+        public Color Paper => PlanStage.Paper;
+
+        public float Radius => cover.Radius;
+
+        public bool IsOpen => false;
+
+        public bool IsAway
+        {
+            set
+            {
+                if (isAway == value)
+                    return;
+                isAway = value;
+                GetComponent<CanvasGroup>().alpha = isAway ? 0f : 1f;
+            }
+        }
 
         public CardView View
         {

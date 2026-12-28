@@ -18,7 +18,7 @@ namespace FloorPlanViz.Editor
             var (panel, header) = frames.Blank<ChatPanel>("Chat");
             var body = Stretch(Node("Body", panel.transform), top: PanelFrames.HeaderHeight);
             var log = ChatBuilder.Log(body, ChatInk.OnPaper, Side + 6);
-            frames.Add(body, body.GetComponentInChildren<MomentumScroll>());
+            frames.Soften(body.GetComponentInChildren<MomentumScroll>());
             header.SetAsLastSibling();
             var (subject, buttons, _) = HeaderBuilder.Cover(header, Theme.AppName, hasBack: false);
             var chats = HeaderBuilder.CoverButton("ChatsButton", buttons, Icons.History);

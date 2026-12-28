@@ -14,9 +14,6 @@ namespace FloorPlanViz.UI
         /// <summary>The main thing to do: blue, and nearly solid.</summary>
         Accent,
 
-        /// <summary>Something to write in, on a panel.</summary>
-        Field,
-
         /// <summary>A small label on a picture.</summary>
         Tag,
 
@@ -46,6 +43,7 @@ namespace FloorPlanViz.UI
     public readonly struct GlassRecipe
     {
         static readonly Color SmokeTint = new(0.13f, 0.13f, 0.15f);
+        static readonly Color DarkGrey = new(0.2f, 0.2f, 0.21f);
         static readonly Color Grey = new(0.45f, 0.43f, 0.42f);
 
         /// <summary>How soft the picture behind is.</summary>
@@ -85,11 +83,10 @@ namespace FloorPlanViz.UI
         static readonly GlassRecipe Control = new(0.7f, 0.4f, 20f, 48f, 0.46f, 0.94f, 0.18f, duskWash: 0.42f);
         static readonly GlassRecipe Bar = new(0.7f, 0.4f, 28f, 72f, 0.46f, 0.94f, 0.2f, duskWash: 0.42f);
         static readonly GlassRecipe Accent = new(0.5f, 0.3f, 18f, 44f, 0.8f, 1f, 0.18f, tint: Theme.Accent);
-        static readonly GlassRecipe Field = new(2f, 0.7f, 22f, 44f, 0.86f, 0.94f, 0.14f);
         static readonly GlassRecipe Tag = new(1f, 0.5f, 14f, 30f, 0.6f, 0.86f, 0.1f);
         static readonly GlassRecipe Thumb = new(0.5f, 0.3f, 8f, 5f, 0.72f, 0.94f, 0.1f, 0.5f, 0.62f, duskTint: new Color(0.6f, 0.57f, 0.55f));
         static readonly GlassRecipe Lens = new(0.4f, 0f, 20f, 26f, 0.12f, 1f, 0.28f, 1.2f);
-        static readonly GlassRecipe Panel = new(1.6f, 0.62f, 34f, 84f, 0.58f, 0.94f, 0.18f);
+        static readonly GlassRecipe Panel = new(2.8f, 0.62f, 34f, 92f, 0.5f, 0.94f, 0.2f, 1.2f, 0.52f, duskTint: DarkGrey);
         static readonly GlassRecipe Popup = new(1.4f, 0.6f, 30f, 80f, 0.62f, 0.97f, 0.28f, 1.15f);
         static readonly GlassRecipe Menu = new(3.4f, 0.84f, 30f, 80f, 0.72f, 0.97f, 0.28f, 1.15f);
         static readonly GlassRecipe Smoke = new(0f, 0f, 20f, 0f, 1f, 0.56f, 0.16f, tint: SmokeTint);
@@ -99,7 +96,6 @@ namespace FloorPlanViz.UI
         {
             GlassLook.Bar => Bar,
             GlassLook.Accent => Accent,
-            GlassLook.Field => Field,
             GlassLook.Tag => Tag,
             GlassLook.Thumb => Thumb,
             GlassLook.Lens => Lens,

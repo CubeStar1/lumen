@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using FloorPlanViz.UI;
 using UnityEngine;
 using UnityEngine.UI;
@@ -26,11 +25,13 @@ namespace FloorPlanViz.Editor
         const float FullWidth = 4000f;
 
         /// <summary>How far lists fade out at their ends.</summary>
-        const int Softness = 14;
+        const int Softness = 18;
+
+        /// <summary>How far above the foot of the glass lists end, where its sides are straight enough for the cards on them.</summary>
+        const float Foot = 12f;
 
         readonly DetailLayout layout;
         readonly Transform parent;
-        readonly List<RectTransform> bodies = new();
         readonly List<GameObject> grabbers = new();
         readonly List<CanvasGroup> layers = new();
         CanvasGroup header;
@@ -111,17 +112,17 @@ namespace FloorPlanViz.Editor
         {
             var body = Stretch(Node("Body", host), top: top);
             var (scroll, content) = Scroll("Scroll", body, Pad((int)Side, (int)Side, 0, 24), 0f, FullWidth);
-            Add(body, scroll);
+            Soften(scroll);
             return (scroll, content);
         }
 
-        /// <summary>Has a list end clear of the message box, and fade out before it.</summary>
-        public void Add(RectTransform body, MomentumScroll scroll)
+        /// <summary>Has a list fade out at the panel's ends, clear of its round corners.</summary>
+        public void Soften(MomentumScroll scroll)
         {
             if (!scroll.viewport.TryGetComponent<RectMask2D>(out var mask))
                 mask = scroll.viewport.gameObject.AddComponent<RectMask2D>();
             mask.softness = new Vector2Int(0, Softness);
-            bodies.Add(body);
+            mask.padding = new Vector4(0f, Foot, 0f, 0f);
         }
 
         public void Wire()
@@ -130,7 +131,6 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(deck, "layers", layers.ToArray());
             SerializedWiring.Set(deck, "coversFrom", coversFrom);
             SerializedWiring.Set(deck, "header", header);
-            SerializedWiring.Set(layout, "lists", bodies.Select(b => b.GetComponentInChildren<MomentumScroll>(true)).ToArray());
             SerializedWiring.Set(layout, "grabbers", grabbers.ToArray());
         }
     }

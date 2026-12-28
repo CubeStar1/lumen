@@ -1,6 +1,8 @@
 #ifndef FLOORPLANVIZ_PLAN_LIGHT_INCLUDED
 #define FLOORPLANVIZ_PLAN_LIGHT_INCLUDED
 
+#include "SkyBehind.hlsl"
+
 // Light baked for the plan on show, set for all shaders by PlanLight.cs. Levels are stacked along the texture's y axis.
 #define MAX_PLAN_LEVELS 8
 
@@ -30,7 +32,6 @@ SAMPLER(sampler_PlanFocusMap);
 float4 _PlanFocusArea;      // xy: smallest corner, zw: extent
 float4 _PlanFocusBand;      // xy: heights of the room before, zw: heights of the room now
 float4 _PlanFocus;          // x: 1 while in use, y: how far the change from one to the other has got
-half4 _PlanFocusPaper;
 
 struct PlanLight
 {
@@ -80,7 +81,7 @@ half3 ApplyFocus(half3 colour, float3 positionWS)
     half2 inside = SAMPLE_TEXTURE2D_LOD(_PlanFocusMap, sampler_PlanFocusMap, (position.xz - _PlanFocusArea.xy) / _PlanFocusArea.zw, 0).rg;
     inside.x *= step(_PlanFocusBand.x, position.y) * step(position.y, _PlanFocusBand.y);
     inside.y *= step(_PlanFocusBand.z, position.y) * step(position.y, _PlanFocusBand.w);
-    half3 faded = lerp(dot(colour, half3(0.3, 0.59, 0.11)).xxx, _PlanFocusPaper.rgb, 0.72);
+    half3 faded = lerp(dot(colour, half3(0.3, 0.59, 0.11)).xxx, SkyBehind(positionWS), 0.72);
     return lerp(faded, colour, lerp(inside.x, inside.y, _PlanFocus.y));
 }
 

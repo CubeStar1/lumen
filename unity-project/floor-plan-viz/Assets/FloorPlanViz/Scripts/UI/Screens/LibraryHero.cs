@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace FloorPlanViz.UI
 {
     /// <summary>The top of the home page: the plan that was worked on last, in warm sunlight, with the way back into it.</summary>
-    public sealed class LibraryHero : MonoBehaviour
+    public sealed class LibraryHero : MonoBehaviour, IPageSource
     {
         const float TabletHeight = 462f;
         const float PhoneHeight = 456f;
@@ -43,6 +43,21 @@ namespace FloorPlanViz.UI
         public Texture Picture
         {
             set => picture.Picture = value;
+        }
+
+        public RectTransform Frame => this != null ? (RectTransform)picture.transform : null;
+
+        public Texture Still => picture.Shown;
+
+        public Color Paper => PlanStage.PortraitSky;
+
+        public float Radius => 0f;
+
+        public bool IsOpen => true;
+
+        public bool IsAway
+        {
+            set => picture.IsAway = value;
         }
 
         void Awake()

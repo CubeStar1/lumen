@@ -27,12 +27,12 @@ namespace FloorPlanViz.UI
         public void Cancel() => pending?.Cancel();
 
         /// <summary>A short call, behind a small card.</summary>
-        public Awaitable Run<T>(string title, Func<CancellationToken, Awaitable<T>> call, Action<T> onSuccess) =>
+        public Awaitable Run<T>(string title, Func<CancellationToken, Awaitable<T>> call, Action<T> onSuccess, Action onFailure = null) =>
             Run(overlay, title, null, call, result =>
             {
                 overlay.Close();
                 onSuccess(result);
-            }, null);
+            }, onFailure);
 
         /// <summary>
         /// Long work, with words over the 3D scene. The words stay up on success, for the caller to close once it has shown the result;

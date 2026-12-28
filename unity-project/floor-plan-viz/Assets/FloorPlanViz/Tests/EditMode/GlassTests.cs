@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using FloorPlanViz.Lighting;
 using FloorPlanViz.Stage;
 using FloorPlanViz.UI;
 using NUnit.Framework;
@@ -44,6 +45,27 @@ namespace FloorPlanViz.Tests
 
             Assert.That(GlassInk.Over(ink, 0f), Is.EqualTo(ink));
             Assert.That(GlassInk.Over(ink, 1f), Is.EqualTo(new Color(1f, 1f, 1f, 0.6f)));
+        }
+
+        [Test]
+        public void ThemeColoursHaveAPlaceOnDarkGlassAndOthersStay()
+        {
+            var amber = new Color(0.9f, 0.6f, 0.1f);
+
+            Assert.That(DuskInk.ForDark(Theme.Label, isInk: true), Is.EqualTo(Color.white));
+            Assert.That(DuskInk.ForDark(Theme.Shade, isInk: false).a, Is.EqualTo(Theme.Shade.a));
+            Assert.That(DuskInk.ForDark(Theme.Card, isInk: false).a, Is.LessThan(Theme.Card.a));
+            Assert.That(DuskInk.ForDark(Theme.Accent, isInk: false), Is.EqualTo(Theme.Accent));
+            Assert.That(DuskInk.ForDark(Theme.Accent, isInk: true), Is.Not.EqualTo(Theme.Accent));
+            Assert.That(DuskInk.ForDark(amber, isInk: true), Is.EqualTo(amber));
+        }
+
+        [Test]
+        public void TheSkyGoesFromTheGroundUpToItsTop()
+        {
+            Assert.That(SkyTone.Day.At(0f), Is.EqualTo(SkyTone.Day.Foot));
+            Assert.That(SkyTone.Day.At(1f), Is.EqualTo(SkyTone.Day.Top));
+            Assert.That(SkyTone.Plain(Color.red).At(0.3f), Is.EqualTo(Color.red));
         }
 
         [TestCase(300f, 100f)]

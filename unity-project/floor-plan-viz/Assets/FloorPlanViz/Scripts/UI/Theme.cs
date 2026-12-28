@@ -23,6 +23,9 @@ namespace FloorPlanViz.UI
         /// <summary>A card on a sheet of glass.</summary>
         public static readonly Color Card = new(1f, 1f, 1f, 0.42f);
 
+        /// <summary>The part of a switch that slides, on a card or a sheet of glass.</summary>
+        public static readonly Color Raised = new(1f, 1f, 1f, 0.95f);
+
         public static readonly Color Fill = Hex(0xE9E9EE);
         public static readonly Color Accent = Hex(0x007AFF);
         public static readonly Color AccentTint = new(0f, 0.48f, 1f, 0.12f);

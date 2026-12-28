@@ -306,20 +306,6 @@ namespace FloorPlanViz.Editor
             cover.pixelsPerUnitMultiplier = own.pixelsPerUnitMultiplier;
         }
 
-        /// <summary>The soft shadow a page casts on the one beneath as it slides over it.</summary>
-        public static RectTransform EdgeShadow(Transform parent)
-        {
-            var edge = Stretch(Node("EdgeShadow", parent), bottom: -200f, top: -200f);
-            edge.gameObject.AddComponent<Canvas>();
-            var shade = Place(Node("Shade", edge), Vector2.zero, Vector2.up, new Vector2(1f, 0.5f), new Vector2(26f, 0f), new Vector2(52f, 0f));
-            var image = shade.gameObject.AddComponent<Image>();
-            image.sprite = assets.Shadow;
-            image.type = Image.Type.Sliced;
-            image.color = new Color(0f, 0f, 0f, 0.3f);
-            image.raycastTarget = false;
-            return edge;
-        }
-
         public static RoundedPicture Picture(string name, Transform parent, PictureFit fit, float radius)
         {
             var picture = Stretch(Node(name, parent)).gameObject.AddComponent<RoundedPicture>();
@@ -621,14 +607,15 @@ namespace FloorPlanViz.Editor
         }
 
         /// <summary>The app's one switch between choices. Its segments are made at runtime from a hidden template.</summary>
-        public static SegmentedControl Segmented(string name, Transform parent, Track track, bool vertical = false)
+        /// <param name="hasIcons">Whether each segment has an icon over its words, as a page's tabs do.</param>
+        public static SegmentedControl Segmented(string name, Transform parent, Track track, bool vertical = false, bool hasIcons = false)
         {
             var isGlass = track is Track.Glass or Track.Bar;
             var inset = isGlass || vertical ? 4 : 3;
             var rect = Node(name, parent);
             var sheet = track switch
             {
-                Track.Glass => Glass(rect, GlassLook.Control, vertical ? Corner.Card : Corner.Round),
+                Track.Glass => Glass(rect, hasIcons ? GlassLook.Bar : GlassLook.Control, vertical ? Corner.Card : Corner.Round),
                 Track.Smoke => Glass(rect, GlassLook.Smoke, vertical ? Corner.Card : Corner.Round),
                 _ => null,
             };
@@ -653,7 +640,7 @@ namespace FloorPlanViz.Editor
             if (isGlass)
                 Glass(thumb, GlassLook.Thumb, thumbRadius);
             else
-                Fill(thumb, track == Track.Smoke ? Color.white.WithAlpha(0.26f) : Color.white.WithAlpha(0.95f), thumbRadius);
+                Fill(thumb, track == Track.Smoke ? Color.white.WithAlpha(0.26f) : Theme.Raised, thumbRadius);
 
             var segment = Node("Segment", rect);
             Size(segment, width: vertical ? 76f : 0f, height: vertical ? 38f : 30f, flexibleWidth: vertical ? 0f : 1f);
@@ -661,13 +648,21 @@ namespace FloorPlanViz.Editor
             var label = Label("Label", segment, "", TextStyle.Subhead, Theme.Label, TextAlignmentOptions.Center, wrap: false);
             label.fontSize = 14f;
             Stretch(label.rectTransform, 2f, 0f, 2f, 0f);
+            if (hasIcons)
+            {
+                label.fontSize = 11.5f;
+                Stretch(label.rectTransform, 2f, 6f, 2f, 30f);
+                Stretch(Icon("Icon", segment, "", 24f, Theme.Label).rectTransform, 0f, 18f, 0f, 4f);
+            }
             segment.gameObject.SetActive(false);
 
             var control = rect.gameObject.AddComponent<SegmentedControl>();
             SerializedWiring.Set(control, "track", rect);
             SerializedWiring.Set(control, "segmentTemplate", button);
             SerializedWiring.Set(control, "thumb", thumb);
-            SerializedWiring.Set(control, "ink", track == Track.Smoke ? Theme.OnGlass : Theme.Brand);
+            var ink = track == Track.Smoke ? Theme.OnGlass : Theme.Brand;
+            SerializedWiring.Set(control, "ink", ink);
+            SerializedWiring.Set(control, "chosenInk", hasIcons ? Theme.Accent : ink);
             if (track == Track.Glass)
                 InkFollows(sheet);
             return control;

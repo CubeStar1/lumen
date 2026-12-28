@@ -10,9 +10,6 @@ namespace FloorPlanViz.UI
 
         /// <summary>Shows the whole picture, leaving the rest of the frame empty.</summary>
         Contain,
-
-        /// <summary>As tall as the frame. A wider frame is filled by the picture's own edges, which suits a subject on a plain background.</summary>
-        Height,
     }
 
     /// <summary>A picture in a frame with rounded corners drawn as geometry. Unlike a mask, it batches with its neighbours.</summary>
@@ -26,7 +23,6 @@ namespace FloorPlanViz.UI
         [SerializeField] PictureFit fit;
 
         Texture picture;
-        Rect part = new(0f, 0f, 1f, 1f);
 
         public override Texture mainTexture => picture != null ? picture : s_WhiteTexture;
 
@@ -43,17 +39,9 @@ namespace FloorPlanViz.UI
             }
         }
 
-        /// <summary>The part of the picture to show as if it were all of it, as shares of its size from the bottom left.</summary>
-        public Rect Part
-        {
-            set
-            {
-                part = value;
-                SetVerticesDirty();
-            }
-        }
+        public float Radius => radius;
 
-        float Aspect => picture == null ? 1f : picture.width * part.width / (picture.height * part.height);
+        float Aspect => picture == null ? 1f : picture.width / (float)picture.height;
 
         /// <summary>Where a spot of the picture is in the frame, given as shares of the picture's width and height from the bottom left.</summary>
         public Vector2 Locate(Vector2 spot)
@@ -85,7 +73,7 @@ namespace FloorPlanViz.UI
             void Add(Vector2 point)
             {
                 var offset = Vector2.one * 0.5f + Vector2.Scale((point - rect.center) / rect.size, crop);
-                vh.AddVert(point, color, part.min + Vector2.Scale(offset, part.size));
+                vh.AddVert(point, color, offset);
             }
 
             Add(rect.center);
@@ -108,7 +96,6 @@ namespace FloorPlanViz.UI
         Vector2 Crop(float frame, float aspect) => fit switch
         {
             PictureFit.Contain => Vector2.one,
-            PictureFit.Height => new Vector2(frame / aspect, 1f),
             _ => aspect > frame ? new Vector2(frame / aspect, 1f) : new Vector2(1f, aspect / frame),
         };
 

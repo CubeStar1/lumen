@@ -20,14 +20,27 @@ namespace FloorPlanViz.UI
         public static readonly Color Separator = Brand.WithAlpha(0.2f);
         public static readonly Color Shade = Brand.WithAlpha(0.17f);
 
+        /// <summary>What a page lies on in the dark.</summary>
+        public static readonly Color DarkBackground = Hex(0x4A556A);
+
+        /// <summary>For shapes that paint themselves: a track that isn't filled, and a mark on it, in the look the app has now.</summary>
+        public static Color Track => Appearance.IsDark ? Color.white.WithAlpha(0.13f) : Fill;
+        public static Color Mark => Appearance.IsDark ? Color.white : Brand;
+
         /// <summary>A card on a sheet of glass.</summary>
         public static readonly Color Card = new(1f, 1f, 1f, 0.42f);
 
         /// <summary>The part of a switch that slides, on a card or a sheet of glass.</summary>
         public static readonly Color Raised = new(1f, 1f, 1f, 0.95f);
 
+        /// <summary>The card of a message that lies on a page.</summary>
+        public static readonly Color Notice = new(1f, 1f, 1f, 0.96f);
+
         public static readonly Color Fill = Hex(0xE9E9EE);
         public static readonly Color Accent = Hex(0x007AFF);
+
+        /// <summary>Blue words on something dark.</summary>
+        public static readonly Color PaleAccent = Hex(0x8CC4FF);
         public static readonly Color AccentTint = new(0f, 0.48f, 1f, 0.12f);
         public static readonly Color Green = Hex(0x34C759);
         public static readonly Color Orange = Hex(0xFF9500);

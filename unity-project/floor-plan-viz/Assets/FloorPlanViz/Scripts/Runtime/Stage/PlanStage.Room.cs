@@ -15,7 +15,7 @@ namespace FloorPlanViz.Stage
         const float LargestSize = 6f;
 
         /// <summary>What a model fades towards in AR, where there is no sky behind it.</summary>
-        static SkyTone Pale => SkyTone.Plain(Paper);
+        static SkyTone Pale => SkyTone.Plain(LightPaper);
 
         Camera room;
         Transform spot;
@@ -158,7 +158,7 @@ namespace FloorPlanViz.Stage
                 return;
             }
             ShowPlainLight();
-            SetSky(SkyTone.Day);
+            SetSky(SkyTone.Studio);
         }
 
         /// <summary>The usual light on the model: that of the room it is in, or of the studio.</summary>

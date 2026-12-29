@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FloorPlanViz.UI
 {
-    /// <summary>Turns the words and icons on a sheet of glass white as it goes smoky over a dark picture.</summary>
+    /// <summary>Turns the words and icons on a sheet of glass white, or pale blue, as it goes smoky over a dark picture.</summary>
     public sealed class GlassInk : MonoBehaviour
     {
         [SerializeField] GlassPanel sheet;
@@ -32,6 +32,6 @@ namespace FloorPlanViz.UI
         }
 
         /// <summary>An ink as it is on glass that has gone this smoky.</summary>
-        public static Color Over(Color ink, float dusk) => Color.Lerp(ink, Color.white.WithAlpha(ink.a), dusk);
+        public static Color Over(Color ink, float dusk) => Color.Lerp(ink, (ink == Theme.Accent ? Theme.PaleAccent : Color.white).WithAlpha(ink.a), dusk);
     }
 }

@@ -20,6 +20,7 @@ namespace FloorPlanViz.UI
         static readonly string[] FurnishStages = { "Looking at the empty rooms", "Choosing furniture", "Arranging the rooms" };
 
         [SerializeField] ApiSettings apiSettings;
+        [SerializeField] AppearanceKeeper appearance;
         [SerializeField] TextAsset samplePlan;
         [SerializeField] GameObject backdrop;
         [SerializeField] PageStack pages;
@@ -72,7 +73,7 @@ namespace FloorPlanViz.UI
 
             library.NewPlanRequested += ChooseNewPlan;
             library.SampleRequested += OpenSample;
-            library.SettingsRequested += () => settingsSheet.Show(apiSettings.BaseUrl, connection.state, connection.detail);
+            library.SettingsRequested += () => settingsSheet.Show(appearance.Choice, apiSettings.BaseUrl, connection.state, connection.detail);
             library.RefreshRequested += RefreshLibrary;
             library.PlanSelected += OpenSaved;
             library.PlanMenuRequested += ShowCardMenu;
@@ -99,8 +100,10 @@ namespace FloorPlanViz.UI
             ar.CloseRequested += GoBack;
             ar.Placed += () => detail.IsWaiting = false;
 
+            settingsSheet.LookChosen += choice => appearance.Choice = choice;
             settingsSheet.TestRequested += TestServer;
             settingsSheet.Closed += CloseSettings;
+            Appearance.Changed += ChangeLook;
         }
 
         void Start()
@@ -119,11 +122,20 @@ namespace FloorPlanViz.UI
 
         void OnDestroy()
         {
+            Appearance.Changed -= ChangeLook;
             libraryLoad?.Cancel();
             assistant.Close();
             drawings.Clear();
             covers.Clear();
             portraits.Clear();
+        }
+
+        /// <summary>Has what is a picture, rather than drawn by the page, made anew in the look the app has now.</summary>
+        void ChangeLook()
+        {
+            stage.Repaint();
+            if (backdrop.activeSelf && current == null)
+                RefreshLibrary();
         }
 
         void ShowPages(bool visible)

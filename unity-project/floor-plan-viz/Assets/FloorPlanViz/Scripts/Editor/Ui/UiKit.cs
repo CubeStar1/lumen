@@ -238,6 +238,13 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(ink, "switches", switches);
         }
 
+        /// <summary>Has everything on a large sheet of glass turn to its colours for the dark along with it.</summary>
+        public static GlassPanel Turning(GlassPanel sheet)
+        {
+            SerializedWiring.Set(sheet.gameObject.AddComponent<DuskInk>(), "sheet", sheet);
+            return sheet;
+        }
+
         /// <summary>Lays controls over a picture that isn't beside them.</summary>
         public static void LayOver(Component controls, RoundedPicture picture)
         {

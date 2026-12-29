@@ -31,6 +31,9 @@ namespace FloorPlanViz.Editor
         {
             var (screen, safe, dismiss) = Overlay<SettingsSheet>("SettingsSheet", root, Theme.Scrim);
             var (host, card) = Sheet(safe);
+            Heading(card, "Appearance");
+            var look = Segmented("Look", card, Track.Panel);
+            Spacer(card, 4f);
             Heading(card, "Server", "The computer running the Floor Plan backend. It needs to be on the same Wi-Fi as this device.");
             var field = TextField("ServerField", card, "http://192.168.1.10:8000", multiline: false, height: LargeButton);
             field.keyboardType = TouchScreenKeyboardType.URL;
@@ -38,6 +41,7 @@ namespace FloorPlanViz.Editor
             var (test, done) = ButtonPair(card, "Test connection", "Done", "TestButton", "DoneButton");
 
             Wire(screen, host, new Vector2(0f, SheetSlide));
+            SerializedWiring.Set(screen, "lookSwitch", look);
             SerializedWiring.Set(screen, "serverField", field);
             SerializedWiring.Set(screen, "testButton", test);
             SerializedWiring.Set(screen, "doneButton", done);
@@ -63,7 +67,7 @@ namespace FloorPlanViz.Editor
             var middle = Vector2.one * 0.5f;
             var origin = Place(Node("Origin", safe), middle, middle, middle, Vector2.zero, Vector2.zero);
             var panel = Place(Node("Panel", origin), middle, middle, Vector2.one, Vector2.zero, new Vector2(MenuWidth, 0f));
-            Glass(panel, GlassLook.Menu, Corner.Panel).raycastTarget = true;
+            Turning(Glass(panel, GlassLook.Menu, Corner.Panel)).raycastTarget = true;
             Column(panel, Pad(0, 0, 8, 8), 0f);
             FitContent(panel, horizontal: false, vertical: true);
 
@@ -260,7 +264,7 @@ namespace FloorPlanViz.Editor
             FitContent(host, horizontal: false, vertical: true);
 
             var card = Node("Card", host);
-            Glass(card, GlassLook.Menu, Corner.Panel);
+            Turning(Glass(card, GlassLook.Menu, Corner.Panel));
             Row(card, Pad(16, 8, 8, 8), 10f);
             var icon = Icon("Icon", card, Icons.CheckCircle, 23f, Theme.Green);
             var message = Label("Message", card, "", TextStyle.Subhead, Theme.Label);
@@ -311,7 +315,7 @@ namespace FloorPlanViz.Editor
         {
             var host = BottomHost(safe, SheetWidth, 12);
             var card = Node("Card", host);
-            Glass(card, GlassLook.Popup, Corner.Panel).raycastTarget = true;
+            Turning(Glass(card, GlassLook.Popup, Corner.Panel)).raycastTarget = true;
             Column(card, Pad(16, 16, 20, 16), 12f);
             return (host, card);
         }
@@ -320,18 +324,19 @@ namespace FloorPlanViz.Editor
         static RectTransform Alert(RectTransform safe)
         {
             var card = Place(Node("Card", safe), Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.one * 0.5f, Vector2.zero, new Vector2(AlertWidth, 0f));
-            Glass(card, GlassLook.Popup, Corner.Panel).raycastTarget = true;
+            Turning(Glass(card, GlassLook.Popup, Corner.Panel)).raycastTarget = true;
             Column(card, Pad(16, 16, 22, 16), 16f);
             FitContent(card, horizontal: false, vertical: true);
             return card;
         }
 
-        static void Heading(Transform card, string title, string detail)
+        static void Heading(Transform card, string title, string detail = null)
         {
             var block = Node("Heading", card);
             Column(block, Pad(CardInset, CardInset, 0, 2), 4f);
             Label("Title", block, title, TextStyle.Title3, Theme.Label);
-            Label("Detail", block, detail, TextStyle.Subhead, Theme.SecondaryLabel);
+            if (detail != null)
+                Label("Detail", block, detail, TextStyle.Subhead, Theme.SecondaryLabel);
         }
 
         /// <summary>A dialog's two buttons, side by side.</summary>

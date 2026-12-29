@@ -173,7 +173,7 @@ namespace FloorPlanViz.Editor
             var line = Place(Node("Line", comparison), Vector2.zero, Vector2.up, Middle, Vector2.zero, new Vector2(2f, 0f));
             Fill(line, Color.white);
             var knob = Place(Node("Knob", line), Middle, Middle, Middle, Vector2.zero, Vector2.one * FloatingControl);
-            Glass(knob, GlassLook.Control, Corner.Round);
+            Turning(Glass(knob, GlassLook.Control, Corner.Round));
             var arrows = Icon("Icon", knob, Icons.UnfoldMore, 26f, Theme.Brand);
             Stretch(arrows.rectTransform);
             arrows.rectTransform.localEulerAngles = Vector3.forward * 90f;

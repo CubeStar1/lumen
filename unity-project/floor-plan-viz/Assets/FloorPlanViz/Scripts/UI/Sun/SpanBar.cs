@@ -35,11 +35,11 @@ namespace FloorPlanViz.UI
             var rect = rectTransform.rect;
             var middle = rect.center.y;
             float At(float time) => Mathf.Lerp(rect.xMin + Thickness / 2f, rect.xMax - Thickness / 2f, Mathf.InverseLerp(report.Sunrise, report.Sunset, time));
-            Bar(vh, At(report.Sunrise), At(report.Sunset), middle, Theme.Fill);
+            Bar(vh, At(report.Sunrise), At(report.Sunset), middle, Theme.Track);
             foreach (var span in room.Spans)
                 Bar(vh, At(span.Start), At(span.End), middle, SunStyle.Bright);
             var x = At(minute);
-            ArcShapes.AddLine(vh, new Vector2(x, rect.yMin), new Vector2(x, rect.yMax), MarkWidth, Theme.Brand);
+            ArcShapes.AddLine(vh, new Vector2(x, rect.yMin), new Vector2(x, rect.yMax), MarkWidth, Theme.Mark);
         }
 
         static void Bar(VertexHelper vh, float from, float to, float y, Color colour)

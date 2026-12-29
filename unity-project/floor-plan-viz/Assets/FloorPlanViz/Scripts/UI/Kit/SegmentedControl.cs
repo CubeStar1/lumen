@@ -75,7 +75,7 @@ namespace FloorPlanViz.UI
         {
             for (var i = 0; i < segments.Count; i++)
             {
-                var colour = GlassInk.Over(i == Selected ? chosenInk : ink, dusk);
+                var colour = Color.Lerp(i == Selected ? chosenInk : ink, Color.white, dusk);
                 segments[i].label.color = colour;
                 if (segments[i].icon != null)
                     segments[i].icon.color = colour;

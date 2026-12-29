@@ -224,7 +224,7 @@ namespace FloorPlanViz.UI
                 Begin();
             var isThroughRoom = stage.ShowsRoom;
             var isSeen = isShown && !IsCovered && image.enabled && !isThroughRoom;
-            glass.Source = photo.enabled ? photo.texture : isSeen ? image.texture : isThroughRoom ? ViewCopy.Picture : StageSky.Day;
+            glass.Source = photo.enabled ? photo.texture : isSeen ? image.texture : isThroughRoom ? ViewCopy.Picture : StageSky.Studio;
             glass.IsBusy = isThroughRoom && !photo.enabled;
             glass.IsLive = (isSeen && !stack.IsMoving) || (isThroughRoom && !photo.enabled);
             if (image.enabled && !stack.IsMoving)

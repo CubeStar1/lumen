@@ -52,9 +52,9 @@ namespace FloorPlanViz.UI
             if (own == null)
             {
                 own = new Material(base.material) { name = "Portal of its own" };
-                own.SetTexture(SkyId, StageSky.Day);
                 SetMaterialDirty();
             }
+            own.SetTexture(SkyId, StageSky.Studio);
             Set(UnderId, UnderPlaceId, UnderPaperId, under);
             Set(OverId, OverPlaceId, OverPaperId, over);
             own.SetVector(StrengthId, new Vector4(Strength(under), Strength(over)));

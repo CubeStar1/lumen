@@ -12,16 +12,20 @@ namespace FloorPlanViz.Stage
         static readonly Color32[] Pixels = new Color32[Height];
 
         static Texture2D live;
-        static Texture2D day;
+        static Texture2D studio;
+        static bool isStudioDark;
 
-        /// <summary>The sky of a clear day, for pages to lay behind what isn't the live picture.</summary>
-        public static Texture2D Day
+        /// <summary>The sky of the studio, for pages to lay behind what isn't the live picture.</summary>
+        public static Texture2D Studio
         {
             get
             {
-                if (day == null)
-                    Paint(day = Strip("Day"), SkyTone.Day);
-                return day;
+                if (studio != null && isStudioDark == Appearance.IsDark)
+                    return studio;
+                studio = studio != null ? studio : Strip("Studio sky");
+                isStudioDark = Appearance.IsDark;
+                Paint(studio, SkyTone.Studio);
+                return studio;
             }
         }
 

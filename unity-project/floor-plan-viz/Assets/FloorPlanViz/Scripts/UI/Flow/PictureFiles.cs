@@ -10,6 +10,8 @@ namespace FloorPlanViz.UI
     {
         const int JpegQuality = 90;
 
+        const string DarkMark = "-dark";
+
         readonly string folder;
 
         public PictureFiles(string name)
@@ -17,6 +19,12 @@ namespace FloorPlanViz.UI
             folder = Path.Combine(Application.persistentDataPath, name);
             Directory.CreateDirectory(folder);
         }
+
+        /// <summary>The end of a picture's name that says which look of the app it was taken for.</summary>
+        public static string Tone => Appearance.IsDark ? DarkMark : "";
+
+        /// <summary>The same for the look that the app doesn't have now.</summary>
+        public static string OtherTone => Appearance.IsDark ? "" : DarkMark;
 
         string PathOf(string name) => Path.Combine(folder, $"{name}.jpg");
 
@@ -59,9 +67,10 @@ namespace FloorPlanViz.UI
         }
 
         /// <summary>Deletes every picture that starts like this.</summary>
-        public void Delete(string start)
+        /// <param name="kept">How the ones to keep start, if there are any.</param>
+        public void Delete(string start, string kept = null)
         {
-            foreach (var path in Directory.EnumerateFiles(folder, $"{start}*.jpg").ToList())
+            foreach (var path in Directory.EnumerateFiles(folder, $"{start}*.jpg").Where(p => kept == null || !Path.GetFileName(p).StartsWith(kept)).ToList())
                 File.Delete(path);
         }
     }

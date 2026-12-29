@@ -11,6 +11,15 @@ namespace FloorPlanViz.Tests
 {
     public sealed class GlassTests
     {
+        bool wasDark;
+
+        /// <summary>The Editor keeps the look the app had when it was last played.</summary>
+        [SetUp]
+        public void StartLight() => (wasDark, Appearance.IsDark) = (Appearance.IsDark, false);
+
+        [TearDown]
+        public void PutBack() => Appearance.IsDark = wasDark;
+
         [Test]
         public void EveryLookHasARecipeOfItsOwn()
         {
@@ -22,10 +31,10 @@ namespace FloorPlanViz.Tests
         }
 
         [Test]
-        public void EdgesAreHalfAsBrightInTheDark()
+        public void EdgesAreFarLessBrightInTheDark()
         {
             foreach (var recipe in new[] { GlassRecipe.For(GlassLook.Panel), GlassRecipe.For(GlassLook.Accent) })
-                Assert.That(recipe.ShineAt(1f), Is.EqualTo(recipe.ShineAt(0f) / 2f).Within(0.0001f));
+                Assert.That(recipe.ShineAt(1f), Is.EqualTo(recipe.ShineAt(0f) * 0.375f).Within(0.0001f));
         }
 
         [Test]
@@ -65,6 +74,43 @@ namespace FloorPlanViz.Tests
             Assert.That(DuskInk.ForDark(Theme.Accent, isInk: false), Is.EqualTo(Theme.Accent));
             Assert.That(DuskInk.ForDark(Theme.Accent, isInk: true), Is.Not.EqualTo(Theme.Accent));
             Assert.That(DuskInk.ForDark(amber, isInk: true), Is.EqualTo(amber));
+        }
+
+        [Test]
+        public void AMenuIsDarkOnlyWithTheWholeApp()
+        {
+            foreach (var look in new[] { GlassLook.Menu, GlassLook.Popup, GlassLook.Tag })
+                Assert.That((GlassRecipe.For(look).DuskWash, GlassRecipe.For(look).NightWash > 0.5f), Is.EqualTo((0f, true)));
+        }
+
+        [Test]
+        public void EveryRoomsTileIsDeepWithABrightIconInTheDark()
+        {
+            foreach (var colour in RoomStyle.Types.Select(RoomStyle.Colour))
+            {
+                Assert.That(DuskInk.ForDark(colour, isInk: false), Is.EqualTo(TilePaint.Deep(colour)));
+                Assert.That(TilePaint.Bright(colour).grayscale - TilePaint.Deep(colour).grayscale, Is.GreaterThan(0.3f));
+            }
+        }
+
+        [Test]
+        public void TheAppSaysOnceThatItsLookHasChanged()
+        {
+            var (before, times) = (Appearance.IsDark, 0);
+            void Count() => times++;
+            Appearance.Changed += Count;
+            try
+            {
+                Appearance.IsDark = !before;
+                Appearance.IsDark = !before;
+                Assert.That(times, Is.EqualTo(1));
+                Assert.That(SkyTone.Studio.Top, Is.EqualTo((before ? SkyTone.Day : SkyTone.Slate).Top));
+            }
+            finally
+            {
+                Appearance.Changed -= Count;
+                Appearance.IsDark = before;
+            }
         }
 
         [Test]

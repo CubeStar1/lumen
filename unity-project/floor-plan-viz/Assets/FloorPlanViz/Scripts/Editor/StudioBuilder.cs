@@ -189,6 +189,8 @@ namespace FloorPlanViz.Editor
 
             var scanning = AssetDatabase.LoadMainAssetAtPath(ScanningPath);
             SerializedWiring.Set(scanning, "m_EnvironmentScanParams.m_RaysPerCast", RaysPerCast);
+            // Surfaces are looked for when the view has moved more than this, so less than nothing has them found while it is still too.
+            SerializedWiring.Set(scanning, "m_EnvironmentScanParams.m_DeltaCameraDistanceToRescan", -1f);
             EditorUtility.SetDirty(scanning);
         }
 

@@ -146,7 +146,7 @@ namespace FloorPlanViz.Editor
             Size(badge, width: size, height: size);
             badge.sizeDelta = Vector2.one * size;
             var fill = Fill(badge, Theme.Fill, size * Corner.Tile / BadgeSize);
-            var icon = Icon("Icon", badge, Icons.Category, iconSize, new Color(0f, 0f, 0f, 0.55f));
+            var icon = Icon("Icon", badge, Icons.Category, iconSize, TilePaint.Ink);
             Stretch(icon.rectTransform);
             return (fill, icon);
         }

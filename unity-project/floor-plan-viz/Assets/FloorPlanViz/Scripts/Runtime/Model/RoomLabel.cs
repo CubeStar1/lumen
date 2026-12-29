@@ -24,6 +24,11 @@ namespace FloorPlanViz.Model
 
         const float DotSize = 0.5f;
 
+        /// <summary>The card and its words in the app's dark look.</summary>
+        static readonly Color DarkCard = new(0.17f, 0.195f, 0.25f, 0.94f);
+        const string Faint = "6E6E73";
+        const string PaleFaint = "C4C6CC";
+
         /// <summary>The camera to face, or null for the main one.</summary>
         public Camera Viewer { private get; set; }
 
@@ -31,10 +36,15 @@ namespace FloorPlanViz.Model
         public RoomData Room { get; private set; }
 
         TextMeshPro text;
+        Color ink;
         bool? isShown;
         ModelEffects effects;
 
-        void Awake() => text = GetComponent<TextMeshPro>();
+        void Awake()
+        {
+            text = GetComponent<TextMeshPro>();
+            ink = text.color;
+        }
 
         void Start() => effects = GetComponentInParent<ModelEffects>();
 
@@ -49,10 +59,11 @@ namespace FloorPlanViz.Model
         public void Write(RoomNote note)
         {
             var isDot = note != null && note.Words == null;
-            text.text = note == null ? $"{TitleCase(Room.Name)}\n<size=70%><color=#6E6E73>{Room.Area:0.#} m²</color></size>"
+            text.text = note == null ? $"{TitleCase(Room.Name)}\n<size=70%><color=#{(Appearance.IsDark ? PaleFaint : Faint)}>{Room.Area:0.#} m²</color></size>"
                 : isDot ? "" : $"<size=165%><size=240%><voffset=-0.09em><color=#{ColorUtility.ToHtmlStringRGB(note.Colour)}>•</color></voffset></size> {note.Words}</size>";
             isShown = null;
-            background.color = isDot ? note.Colour : Color.white;
+            background.color = isDot ? note.Colour : Appearance.IsDark ? DarkCard : Color.white;
+            text.color = Appearance.IsDark ? Color.white : ink;
             background.transform.localScale = Vector3.one;
             if (isDot)
             {

@@ -255,7 +255,7 @@ namespace FloorPlanViz.Editor
             var dismissArea = Pressable(dismiss, HitArea(dismiss), 1f);
             var corner = Place(Node("Corner", menu.transform), Vector2.right, Vector2.right, Middle, Vector2.zero, Vector2.zero);
             var card = Place(Node("Card", corner), Middle, Middle, Vector2.right, Vector2.zero, new Vector2(262f, 0f));
-            Glass(card, GlassLook.Popup, Corner.Panel).raycastTarget = true;
+            Turning(Glass(card, GlassLook.Popup, Corner.Panel)).raycastTarget = true;
             Column(card, Pad(0, 0, 8, 8), 0f);
             FitContent(card, horizontal: false, vertical: true);
 
@@ -399,8 +399,8 @@ namespace FloorPlanViz.Editor
             walk.gameObject.SetActive(false);
             Spacer(content, 12f);
             var facts = ListCard("Facts", content);
-            var sun = Fact(facts, "Sunlight", Icons.Sun, Theme.Hex(0xFFE3A8));
-            var vastu = Fact(facts, "Vastu", Icons.Explore, Theme.Hex(0xD9CCF0));
+            var sun = Fact(facts, "Sunlight", Icons.Sun, TilePaint.Sun);
+            var vastu = Fact(facts, "Vastu", Icons.Explore, TilePaint.Vastu);
             var strip = PhotoBuilder.Strip(content, "Renders", limit: 1, link: "New render");
 
             var suggested = Heading(content, "Furniture");
@@ -583,6 +583,7 @@ namespace FloorPlanViz.Editor
             Place(spinner.rectTransform, Middle, Middle, Middle, Vector2.zero, Vector2.one * 28f);
             var failure = Label("Failure", rect, "Couldn't load your drawing.\nTap to try again.", TextStyle.Subhead, Theme.SecondaryLabel, TextAlignmentOptions.Center);
             Stretch(failure.rectTransform, 24f, 0f, 24f, 0f);
+            failure.gameObject.AddComponent<DuskInk>();
 
             var original = rect.gameObject.AddComponent<UploadedPicture>();
             SerializedWiring.Set(original, "image", picture);

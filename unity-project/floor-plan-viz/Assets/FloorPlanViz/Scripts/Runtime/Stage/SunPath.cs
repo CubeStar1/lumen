@@ -24,6 +24,7 @@ namespace FloorPlanViz.Stage
 
         [Tooltip("N, E, S and W.")]
         [SerializeField] TextMeshPro[] letters;
+        CompassInk ink;
 
         [SerializeField] Transform viewer;
 
@@ -56,6 +57,7 @@ namespace FloorPlanViz.Stage
             Reach = radius * LetterClearance * scale;
 
             Draw(horizon, Enumerable.Range(0, RingSteps).Select(i => Sky(i * 360f / RingSteps, 0f)));
+            (ink ??= new CompassInk(letters)).Paint();
             for (var i = 0; i < letters.Length; i++)
             {
                 letters[i].transform.localPosition = Sky(i * 360f / letters.Length, 0f) * LetterClearance;

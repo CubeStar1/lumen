@@ -124,6 +124,7 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(requests, "toast", toast);
 
             var flow = app.AddComponent<AppFlow>();
+            SerializedWiring.Set(flow, "appearance", app.AddComponent<AppearanceKeeper>());
             SerializedWiring.Set(flow, "apiSettings", AssetBuilder.ApiSettings());
             SerializedWiring.Set(flow, "samplePlan", AssetDatabase.LoadAssetAtPath<TextAsset>(ProjectPaths.SamplePlan));
             SerializedWiring.Set(flow, "backdrop", backdrop);
@@ -216,6 +217,7 @@ namespace FloorPlanViz.Editor
 
             var backdrop = UiKit.Stretch(UiKit.Node("Backdrop", canvas.transform));
             UiKit.Fill(backdrop, Theme.Background);
+            backdrop.gameObject.AddComponent<DuskInk>();
             var pages = UiKit.Stretch(UiKit.Node("Pages", canvas.transform));
             pages.gameObject.AddComponent<SafeAreaPanel>();
             var overlays = UiKit.Stretch(UiKit.Node("Overlays", canvas.transform));

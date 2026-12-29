@@ -57,7 +57,7 @@ namespace FloorPlanViz.UI
 
         /// <summary>A bearing as it reads on a bar: "<b>350°</b> North", with the name in a quieter ink.</summary>
         public static string Reading(float bearing) =>
-            $"<b>{Mathf.RoundToInt(bearing) % 360}°</b> <color=#{ColorUtility.ToHtmlStringRGB(Theme.SecondaryLabel)}>{Bearing.Name(bearing)}</color>";
+            $"<b>{Mathf.RoundToInt(bearing) % 360}°</b> <color=#{ColorUtility.ToHtmlStringRGB(Appearance.IsDark ? Theme.TertiaryLabel : Theme.SecondaryLabel)}>{Bearing.Name(bearing)}</color>";
 
         /// <summary>Which way the main door faces, or the top of the drawing where there is none.</summary>
         public static float Facing(VastuReport report) => Bearing.Normal(report.Top.Value + (report.Entrance?.Facing ?? 0f));

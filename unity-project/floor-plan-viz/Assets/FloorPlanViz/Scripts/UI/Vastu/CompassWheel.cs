@@ -16,10 +16,12 @@ namespace FloorPlanViz.UI
         const float SpokeWidth = 1.2f;
         const float LetterShare = 0.44f;
 
-        static readonly Color Major = Theme.Surface;
-        static readonly Color Minor = Theme.Hex(0xF6F6F8);
-        static readonly Color Ink = Theme.Brand.WithAlpha(0.7f);
-        static readonly Color Spoke = Theme.Brand.WithAlpha(0.2f);
+        static readonly Color PaleRing = Theme.Hex(0xF6F6F8);
+
+        static Color Major => Appearance.IsDark ? Color.white.WithAlpha(0.16f) : Theme.Surface;
+        static Color Minor => Appearance.IsDark ? Color.white.WithAlpha(0.11f) : PaleRing;
+        static Color Ink => Theme.Mark.WithAlpha(Appearance.IsDark ? 0.9f : 0.7f);
+        static Color Spoke => Theme.Mark.WithAlpha(0.2f);
         static readonly Color North = Theme.Red;
 
         [SerializeField] PlanOutlineGraphic outline;

@@ -149,7 +149,7 @@ namespace FloorPlanViz.Editor
         {
             var handle = Place(Node("RingHandle", area), Middle, Middle, Middle, Vector2.zero, Vector2.one * FloatingControl);
             OwnCanvas(handle);
-            Glass(handle, GlassLook.Control, Corner.Round);
+            Turning(Glass(handle, GlassLook.Control, Corner.Round));
             var arrows = Icon("Icon", handle, Icons.UnfoldMore, 26f, Theme.Accent);
             Stretch(arrows.rectTransform);
             arrows.rectTransform.localEulerAngles = Vector3.forward * 90f;
@@ -166,7 +166,7 @@ namespace FloorPlanViz.Editor
         static RectTransform Tag(string name, Transform parent, string words, Vector2 offset, float pivot)
         {
             var tag = Place(Node(name, parent), Middle, Middle, new Vector2(0.5f, pivot), offset, new Vector2(0f, 30f));
-            Glass(tag, GlassLook.Tag, Corner.Round);
+            Turning(Glass(tag, GlassLook.Tag, Corner.Round));
             Row(tag, Pad(13, 13, 0, 0), 0f, TextAnchor.MiddleCenter);
             FitContent(tag, horizontal: true, vertical: false);
             var label = Label("Text", tag, words, TextStyle.Footnote, Theme.Label, wrap: false);
@@ -209,7 +209,7 @@ namespace FloorPlanViz.Editor
             Spacer(content, 14f);
             var choices = ListCard("Choices", content);
             var (door, doorName) = Choice(choices, "DoorButton", Icons.DoorFront, Theme.Fill, "Main door");
-            var (compass, _) = Choice(choices, "CompassButton", Icons.Explore, Theme.Hex(0xD9CCF0), "Use this device’s compass");
+            var (compass, _) = Choice(choices, "CompassButton", Icons.Explore, TilePaint.Vastu, "Use this device’s compass");
             var (cancel, _) = Choice(choices, "CancelButton", Icons.Close, Theme.Fill, "Leave it as it was");
             Label("Once", Copy("OnceCopy", content, 12), "You only do this once. Sunlight and Vastu both use it.", TextStyle.Footnote, Theme.SecondaryLabel);
 

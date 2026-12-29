@@ -128,6 +128,7 @@ namespace FloorPlanViz.Model
             };
             model.Initialize(geometry, levels, parts, meshes);
             model.RoofVisible = false;
+            model.IsBoardDark = Appearance.IsDark;
             root.gameObject.AddComponent<ModelEffects>();
             root.gameObject.AddComponent<RoomFocus>();
             site.Model = model;

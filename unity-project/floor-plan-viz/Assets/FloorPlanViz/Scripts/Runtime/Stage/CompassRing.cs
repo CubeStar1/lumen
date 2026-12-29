@@ -19,6 +19,11 @@ namespace FloorPlanViz.Stage
         const float Lift = 0.004f;
         const int Steps = 14;
 
+        /// <summary>The ring in the app's dark look.</summary>
+        static readonly Color DarkMajor = new(0.34f, 0.375f, 0.45f);
+        static readonly Color DarkMinor = new(0.3f, 0.332f, 0.4f);
+        static readonly Color DarkSpoke = new(0.4f, 0.435f, 0.51f);
+
         [SerializeField] TextMeshPro[] letters;
         [SerializeField] Color major;
         [SerializeField] Color minor;
@@ -30,6 +35,7 @@ namespace FloorPlanViz.Stage
         readonly List<Color> colours = new();
         readonly List<int> triangles = new();
         Mesh mesh;
+        CompassInk ink;
         float middle;
 
         public bool IsShown => gameObject.activeSelf;
@@ -68,6 +74,7 @@ namespace FloorPlanViz.Stage
             Reach = outer * (1f + ArrowShare) * scale + new Vector2(transform.localPosition.x, transform.localPosition.z).magnitude;
             middle = (inner + outer) / 2f;
             Draw(top, inner, outer);
+            (ink ??= new CompassInk(letters)).Paint();
             for (var i = 0; i < letters.Length; i++)
             {
                 var way = Bearing.OnPlan(i * Bearing.Sector, top) * (inner + outer) / 2f;
@@ -87,11 +94,12 @@ namespace FloorPlanViz.Stage
             vertices.Clear();
             colours.Clear();
             triangles.Clear();
+            var (even, odd, line) = Appearance.IsDark ? (DarkMajor, DarkMinor, DarkSpoke) : (major, minor, spoke);
             for (var i = 0; i < Bearing.Sectors; i++)
             {
                 var from = (i - 0.5f) * Bearing.Sector + Gap;
                 var to = (i + 0.5f) * Bearing.Sector - Gap;
-                var colour = i % 2 == 0 ? major : minor;
+                var colour = i % 2 == 0 ? even : odd;
                 for (var step = 0; step < Steps; step++)
                 {
                     var a = Bearing.OnPlan(Mathf.Lerp(from, to, step / (float)Steps), top);
@@ -100,7 +108,7 @@ namespace FloorPlanViz.Stage
                 }
                 var edge = Bearing.OnPlan((i + 0.5f) * Bearing.Sector, top);
                 var side = new Vector2(edge.y, -edge.x) * (inner * SpokeShare / 2f);
-                AddQuad(-side, edge * inner - side, edge * inner + side, side, spoke);
+                AddQuad(-side, edge * inner - side, edge * inner + side, side, line);
             }
             var tip = Bearing.OnPlan(0f, top);
             var across = new Vector2(tip.y, -tip.x) * (outer * ArrowShare * 0.55f);

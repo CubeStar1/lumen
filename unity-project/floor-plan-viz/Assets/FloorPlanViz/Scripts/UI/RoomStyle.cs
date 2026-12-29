@@ -6,6 +6,11 @@ namespace FloorPlanViz.UI
     /// <summary>How each room type is shown in 2D: fill colour, display name and icon.</summary>
     public static class RoomStyle
     {
+        public static readonly RoomType[] Types =
+        {
+            RoomType.Living, RoomType.Bedroom, RoomType.Kitchen, RoomType.Bathroom, RoomType.Dining, RoomType.Hallway, RoomType.Balcony, RoomType.Utility, RoomType.Other,
+        };
+
         public static Color Colour(RoomType type) => type.Base() switch
         {
             RoomType.Living => Theme.Hex(0xF6D3A5),

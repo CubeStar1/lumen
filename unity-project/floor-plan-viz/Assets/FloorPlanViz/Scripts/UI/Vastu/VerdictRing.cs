@@ -28,7 +28,7 @@ namespace FloorPlanViz.UI
             var outer = Mathf.Min(rect.width, rect.height) / 2f;
             if (report == null || report.Findings.Count == 0)
             {
-                ArcShapes.AddBand(vh, rect.center, outer - Thickness, outer, 0f, 360f, Theme.Fill);
+                ArcShapes.AddBand(vh, rect.center, outer - Thickness, outer, 0f, 360f, Theme.Track);
                 return;
             }
             var from = 0f;

@@ -92,6 +92,7 @@ namespace FloorPlanViz.UI
 
         async Awaitable<Texture2D> TakeAsync(string name, BuildingGeometry subject, StageView view, CancellationToken token)
         {
+            name += PictureFiles.Tone;
             if (pictures.TryGetValue(name, out var known))
                 return known;
             var file = $"{plan}_{name}_{Look}";

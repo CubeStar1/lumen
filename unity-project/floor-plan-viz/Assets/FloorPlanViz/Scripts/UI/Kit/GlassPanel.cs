@@ -5,7 +5,7 @@ namespace FloorPlanViz.UI
 {
     /// <summary>
     /// A sheet of glass with rounded corners. Over a <see cref="GlassBackdrop"/> it bends the picture there, and some looks turn smoky where that
-    /// is dark, for white ink. Anywhere else it is a plain, slightly see-through sheet with the same rim and shadow.
+    /// is dark, for white ink; all but a few do while the app is in its dark look. Anywhere else it is a plain, slightly see-through sheet with the same rim and shadow.
     /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class GlassPanel : MaskableGraphic
@@ -38,6 +38,7 @@ namespace FloorPlanViz.UI
         Texture behind;
         Vector4 spot;
         bool isDark;
+        bool isNight;
         bool hasLooked;
 
         public override Texture mainTexture => behind != null ? behind : s_WhiteTexture;
@@ -96,7 +97,9 @@ namespace FloorPlanViz.UI
                 SetMaterialDirty();
                 SetVerticesDirty();
             }
-            if (isOver && backdrop.IsDark is { } dark)
+            if (Appearance.IsDark)
+                Darken(true);
+            else if (isOver && backdrop.IsDark is { } dark)
                 Darken(dark);
             else
                 Darken(isOver ? backdrop.Brightness(place, rectTransform.rect.size) : null);
@@ -114,9 +117,15 @@ namespace FloorPlanViz.UI
 
         void Darken(bool dark, bool isKnown = true)
         {
-            if (GlassRecipe.For(look).DuskWash <= 0f)
+            var recipe = GlassRecipe.For(look);
+            if (recipe.DuskWash <= 0f && recipe.NightWash <= 0f)
                 return;
-            isDark = dark;
+            isDark = dark && (Appearance.IsDark || recipe.DuskWash > 0f);
+            if (isDark && isNight != Appearance.IsDark)
+            {
+                isNight = Appearance.IsDark;
+                SetVerticesDirty();
+            }
             var goal = isDark ? 1f : 0f;
             if (Dusk == goal)
             {
@@ -137,8 +146,11 @@ namespace FloorPlanViz.UI
             var corner = Mathf.Min(radius, half.x, half.y);
             var bend = new Vector4(corner, recipe.Bevel, recipe.Bend, behind != null ? BlurLevel(recipe.Frost) + LevelStep * BlurLevel(Haze) : -recipe.Solid);
             var clear = look == GlassLook.Panel && backdrop != null && backdrop.IsBusy ? Mathf.Max(recipe.Wash, BusyWash) : recipe.Wash;
-            var wash = Mathf.Lerp(clear, recipe.DuskWash, Dusk);
-            var finish = new Vector4(Pack(wash, recipe.Calm), recipe.ShineAt(Dusk), recipe.Shadow, Pack(Color.Lerp(tint ?? recipe.Tint, recipe.DuskTint, Dusk)));
+            var (darkWash, darkTint) = isNight ? (recipe.NightWash, recipe.NightTint) : (recipe.DuskWash, recipe.DuskTint);
+            if (isNight && clear > recipe.Wash)
+                darkWash = Mathf.Max(darkWash, BusyWash);
+            var wash = Mathf.Lerp(clear, darkWash, Dusk);
+            var finish = new Vector4(Pack(wash, recipe.Calm), recipe.ShineAt(Dusk), recipe.Shadow, Pack(Color.Lerp(tint ?? recipe.Tint, darkTint, Dusk)));
             var reach = half + Vector2.one * Margin;
             for (var i = 0; i < 4; i++)
             {

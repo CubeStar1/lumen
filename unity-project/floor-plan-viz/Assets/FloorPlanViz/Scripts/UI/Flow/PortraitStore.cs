@@ -6,8 +6,8 @@ using UnityEngine;
 namespace FloorPlanViz.UI
 {
     /// <summary>
-    /// The large picture on the home page: one plan, taken on the stage in warm sunlight. The latest is kept on the device, so
-    /// the page has it at once the next time.
+    /// The large picture on the home page: one plan, taken on the stage in warm sunlight. The latest is kept on the device, for
+    /// each look of the app, so the page has it at once the next time.
     /// </summary>
     public sealed class PortraitStore
     {
@@ -38,15 +38,18 @@ namespace FloorPlanViz.UI
         /// <summary>Builds a model and takes its portrait. Null if the stage was needed for something else meanwhile.</summary>
         public async Awaitable<Texture2D> TakeAsync(string key, BuildingGeometry subject, CancellationToken cancellation)
         {
+            var wanted = FileName(key);
             var taken = await stage.Photograph(subject, Width, Height, cancellation, isPortrait: true);
             if (taken == null)
                 return null;
-            files.Delete("");
-            files.Save(taken, FileName(key));
-            return Keep(taken, FileName(key));
+            files.Delete("", kept: Stem(key));
+            files.Save(taken, wanted);
+            return Keep(taken, wanted);
         }
 
-        static string FileName(string key) => $"{key}_{Look}";
+        static string Stem(string key) => $"{key}_{Look}";
+
+        static string FileName(string key) => Stem(key) + PictureFiles.Tone;
 
         Texture2D Keep(Texture2D taken, string wanted)
         {

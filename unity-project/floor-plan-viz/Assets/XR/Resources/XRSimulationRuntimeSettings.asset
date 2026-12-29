@@ -15,7 +15,7 @@ MonoBehaviour:
   m_EnvironmentLayer: 30
   m_EnvironmentScanParams:
     m_MinimumRescanTime: 0.1
-    m_DeltaCameraDistanceToRescan: 0.025
+    m_DeltaCameraDistanceToRescan: -1
     m_DeltaCameraAngleToRescan: 4
     m_RaysPerCast: 40
     m_MaximumHitDistance: 12

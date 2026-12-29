@@ -63,11 +63,16 @@ namespace FloorPlanViz.Stage
         const float PortraitSunSide = 52f;
 
         static readonly Color Night = new(0.006f, 0.012f, 0.032f);
-        /// <summary>What a finished model stands on.</summary>
-        public static readonly Color Paper = new(0.925f, 0.933f, 0.95f);
 
-        /// <summary>What a model stands before in a portrait: the sky of a warm day.</summary>
-        public static readonly Color PortraitSky = SunMood.At(PortraitSunAltitude).Paper;
+        /// <summary>What a finished model stands on in a still, in either look of the app.</summary>
+        public static readonly Color LightPaper = new(0.925f, 0.933f, 0.95f);
+        public static readonly Color DarkPaper = new(0.341f, 0.392f, 0.482f);
+        public static Color Paper => Appearance.IsDark ? DarkPaper : LightPaper;
+
+        /// <summary>What a model stands before in a portrait: the sky of a warm day, or a slate one.</summary>
+        public static readonly Color LightSky = SunMood.At(PortraitSunAltitude).Paper;
+        public static readonly Color DarkSky = new(0.4f, 0.459f, 0.557f);
+        public static Color PortraitSky => Appearance.IsDark ? DarkSky : LightSky;
 
         [SerializeField] FloorPlanBuilder builder;
         [SerializeField] GameObject scenery;
@@ -194,7 +199,7 @@ namespace FloorPlanViz.Stage
             isFresh = false;
             relief.Hide();
             SetMood(isWorking: false);
-            SetSky(SkyTone.Day);
+            SetSky(SkyTone.Studio);
             Resize(width, height);
             stageCamera.Raise = 0f;
             stageCamera.Clear = clear;
@@ -290,8 +295,12 @@ namespace FloorPlanViz.Stage
             try
             {
                 model.Light.Finish();
+                // A photo is made from this one, so it is taken in the same light whatever the app looks like.
                 if (!IsInside)
-                    SetPaper(Paper);
+                {
+                    SetPaper(LightPaper);
+                    model.IsBoardDark = false;
+                }
                 viewer.targetTexture = film;
                 ClearView.Apply(viewer, ClearView.Whole);
                 if (isThroughRoom)
@@ -300,7 +309,10 @@ namespace FloorPlanViz.Stage
                 viewer.targetTexture = isThroughRoom ? null : preview;
                 ClearView.Apply(viewer, clear);
                 if (!IsInside)
-                    SetSky(SkyTone.Day);
+                {
+                    SetSky(SkyTone.Studio);
+                    model.IsBoardDark = Appearance.IsDark;
+                }
                 var picture = await Develop(film, cancellation);
                 var jpeg = picture.EncodeToJPG(CaptureQuality);
                 Destroy(picture);
@@ -360,7 +372,8 @@ namespace FloorPlanViz.Stage
             sun = now;
             surroundings.ShowDaylight(model.transform, Bearing.OnPlan(now.Azimuth, sunlight.Top.Value), now.Altitude);
             sunPath.Move(now);
-            SetSky(SunMood.At(now.Altitude).View);
+            var view = SunMood.At(now.Altitude).View;
+            SetSky(Appearance.IsDark ? view.Dimmed : view);
         }
 
         public void HideSun()
@@ -379,7 +392,19 @@ namespace FloorPlanViz.Stage
             sunlight = null;
             sunPath.Hide();
             ShowPlainLight();
-            SetSky(SkyTone.Day);
+            SetSky(SkyTone.Studio);
+        }
+
+        /// <summary>Has the sky go with the look of the app, once that has changed.</summary>
+        public void Repaint()
+        {
+            if (model == null || !scenery.activeSelf || grid.activeSelf)
+                return;
+            model.IsBoardDark = Appearance.IsDark;
+            if (sunlight != null)
+                MoveSun(sun);
+            else
+                SetSky(SkyTone.Studio);
         }
 
         void SetSky(SkyTone tone)

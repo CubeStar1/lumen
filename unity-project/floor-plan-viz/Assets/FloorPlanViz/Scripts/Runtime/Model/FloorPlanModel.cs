@@ -43,6 +43,9 @@ namespace FloorPlanViz.Model
     {
         const float ExplodeGap = 0.6f;
 
+        static readonly int ColourId = Shader.PropertyToID("_BaseColor");
+        static readonly Color DarkBoard = new(0.56f, 0.585f, 0.635f);
+
         ModelParts parts;
         List<Mesh> meshes;
         float? labelHeight;
@@ -234,6 +237,23 @@ namespace FloorPlanViz.Model
                     label.Write(note);
             }
             Apply();
+        }
+
+        /// <summary>Whether the board under the plan is grey, as its own white would glare in the app's dark look.</summary>
+        public bool IsBoardDark
+        {
+            set
+            {
+                var board = parts.Base[0].GetComponent<Renderer>();
+                if (!value)
+                {
+                    board.SetPropertyBlock(null);
+                    return;
+                }
+                var paint = new MaterialPropertyBlock();
+                paint.SetColor(ColourId, DarkBoard);
+                board.SetPropertyBlock(paint);
+            }
         }
 
         public bool BaseVisible

@@ -51,6 +51,7 @@ namespace FloorPlanViz.Editor
             dayText.fontWeight = FontWeight.SemiBold;
             var arrows = Icon("Arrows", day, Icons.UnfoldMore, 17f, Theme.Brand);
 
+            InkFollows(face);
             InkFollows(card.GetComponent<GlassPanel>());
 
             SerializedWiring.Set(slider, "sky", sky);

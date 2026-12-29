@@ -36,7 +36,7 @@ namespace FloorPlanViz.UI
             {
                 var height = Mathf.Max(Stub, rect.height * Mathf.Min(1f, months[i] / FullDay));
                 var x = rect.xMin + step * i + (step - Gap) / 2f;
-                var colour = i + 1 == current ? SunStyle.Bright : months[i] > 0f ? SunStyle.Pale : Theme.Fill;
+                var colour = i + 1 == current ? SunStyle.Bright : months[i] > 0f ? SunStyle.Pale : Theme.Track;
                 ArcShapes.AddLine(vh, new Vector2(x, rect.yMin), new Vector2(x, rect.yMin + height), step - Gap, colour);
             }
         }

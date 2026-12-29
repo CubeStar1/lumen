@@ -26,6 +26,7 @@ namespace FloorPlanViz.Editor
         public static LibraryScreen Build(Transform root)
         {
             var screen = Page<LibraryScreen>("Library", root);
+            screen.gameObject.AddComponent<DuskInk>();
             var (scroll, content) = Scroll("Scroll", screen.transform, Pad(PhoneSide, PhoneSide, 0, 104), 16f, MaxWidth, TabletSide);
             var pull = AddPull(scroll);
 
@@ -179,7 +180,7 @@ namespace FloorPlanViz.Editor
         {
             var rect = Stretch(Node("Welcome", screen));
             OwnCanvas(rect);
-            Fill(Stretch(Node("Sky", rect), -Overhang, -Overhang, -Overhang, -Overhang), PlanStage.PortraitSky).raycastTarget = true;
+            Fill(Stretch(Node("Sky", rect), -Overhang, -Overhang, -Overhang, -Overhang), PlanStage.LightSky).raycastTarget = true;
             var portrait = Portrait(rect, rect);
             var copy = Node("Copy", rect);
             Column(copy, Pad(0), 12f);
@@ -217,7 +218,7 @@ namespace FloorPlanViz.Editor
         /// <summary>Says that the server can't be reached, above plans that were loaded while it could.</summary>
         static (GameObject banner, TMP_Text detail, Button settings) Banner(Transform parent)
         {
-            var card = Card("OfflineBanner", parent, colour: Theme.Surface);
+            var card = Card("OfflineBanner", parent, colour: Theme.Notice);
             Row(card, Pad(16, 12, 10, 10), 12f);
             Icon("Icon", card, Icons.CloudOff, 24f, Theme.Orange);
             var copy = Node("Copy", card);
@@ -236,7 +237,7 @@ namespace FloorPlanViz.Editor
             var root = Node("PlanCard", parent);
             root.gameObject.AddComponent<CanvasGroup>();
             var body = Stretch(Node("Body", root));
-            var background = Fill(body, PlanStage.Paper, Corner.Panel);
+            var background = Fill(body, PlanStage.LightPaper, Corner.Panel);
             DropShadow(body, 12f, 0.08f);
             var button = Pressable(body, background, 1f);
             body.gameObject.AddComponent<PressFeedback>();

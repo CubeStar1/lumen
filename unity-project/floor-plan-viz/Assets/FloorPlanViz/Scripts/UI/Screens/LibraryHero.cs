@@ -73,7 +73,7 @@ namespace FloorPlanViz.UI
                 Picture = null;
             plan = shown;
             var hasPlan = plan != null;
-            sky.color = hasPlan ? PlanStage.PortraitSky : Theme.Background;
+            sky.color = hasPlan ? PlanStage.LightSky : Theme.Background;
             foreach (var part in new[] { picture.gameObject, fade, copy.gameObject, openButton.gameObject })
                 part.SetActive(hasPlan);
             if (hasPlan)

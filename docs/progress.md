@@ -3,6 +3,19 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V26: Dark mode (2026-12-29)
+
+- **Look.** `Appearance.IsDark` (Core) says which look the app has. `AppearanceKeeper` remembers the choice in Settings: Automatic (the device's),
+  Light or Dark. `LumenAppearance.mm` reads the device's look and gives the same one to the clock, keyboard and system sheets.
+- **Glass.** `GlassRecipe` has a slate tint for the dark look. Highlights on all dark glass are at 37.5% of the light ones, and what is selected
+  is a smoky pill with white ink, as when standing inside a room.
+- **Colours.** `DuskInk` turns whole pages as well as panels. `TilePaint` has the deep room tiles with bright icons.
+- **Stage.** `SkyTone.Slate` stands in for the day, Sunlight's sky is turned down, and the model's board is grey. Pictures sent to be
+  rendered are still taken in the light look.
+- **Saved pictures** of plans are kept once for each look (`-dark`).
+- **Virtual room.** It looks for surfaces while the view is still too (`StudioBuilder`), so a model can be placed without moving first.
+- **Not verified on a device:** following the iPad's own setting, and the colour of the clock and keyboard.
+
 ## V25: The whole plan page in AR (2026-12-29)
 
 - **One stage, one page.** AR no longer builds a model or screens of its own. `PlanStage` (`PlanStage.Room.cs`) sets its scenery, with the

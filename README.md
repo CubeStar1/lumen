@@ -1,15 +1,126 @@
-# AR Floor Plan Visualizer
+# Lumen
 
-Turn a photo of a 2D floor plan into an interactive 3D model, then place it in the real world with AR.
+Turn a photo of a 2D floor plan into an interactive 3D home, then place it in the real world with AR.
 An OpenAI vision model reads the plan. Python code cleans it up and builds the geometry. A Unity app on
-iPhone or iPad shows the result as a tabletop model or a life-size walkthrough, including multi-storey
+iPhone or iPad shows the result as a model on your table or a life-size walkthrough, including multi-storey
 buildings with stairs.
 
 <p>
-  <img src="docs/images/ipad-library.png" width="32%" />
-  <img src="docs/images/ipad-ar-model.png" width="32%" />
-  <img src="docs/images/ipad-ar-walkthrough.png" width="32%" />
+  <img src="docs/images/ipad/ar-overview.jpg" width="99%" alt="A three-floor house on a table in AR" />
 </p>
+
+<p>
+  <img src="docs/images/ipad/home-light.jpg" width="49%" alt="The home page in light mode" />
+  <img src="docs/images/ipad/home-dark.jpg" width="49%" alt="The home page in dark mode" />
+</p>
+
+## Features
+
+### From drawing to 3D
+
+Take a photo of a single floor, a whole building on one sheet, or one photo per floor. Lumen finds the walls,
+doors, windows, stairs and rooms, and builds a furnished model.
+
+<p>
+  <img src="docs/images/ipad/original.jpg" width="32%" alt="The original drawing" />
+  <img src="docs/images/ipad/reading.jpg" width="32%" alt="Lumen reading the plan" />
+  <img src="docs/images/ipad/villa-dark.jpg" width="32%" alt="The finished 3D model" />
+</p>
+
+### Explore every floor
+
+Switch between the 3D model, a coloured floor plan and the original drawing. Look at one floor at a time or
+spread them apart, put the roof on, and tap a room for its size, sunlight, Vastu, renders and furniture.
+
+<p>
+  <img src="docs/images/ipad/overview-light.jpg" width="49%" alt="Overview of a three-floor house" />
+  <img src="docs/images/ipad/floors-spread.jpg" width="49%" alt="Its floors spread apart" />
+</p>
+
+<p>
+  <img src="docs/images/ipad/plan.jpg" width="49%" alt="The coloured floor plan" />
+  <img src="docs/images/ipad/room-dark.jpg" width="49%" alt="A closer look at one bedroom" />
+</p>
+
+### Sunlight
+
+Drag the sun through the day, for any month and a choice of cities. Lumen lists which rooms are in the sun, and shows how
+each room does through the year.
+
+<p>
+  <img src="docs/images/ipad/sunlight-light.jpg" width="49%" alt="Afternoon sun over the house" />
+  <img src="docs/images/ipad/sunlight-room.jpg" width="49%" alt="Sunlight in one bedroom through the year" />
+</p>
+
+### Vastu
+
+Set which way the home faces, and every room is checked against Vastu, with what to look at first.
+
+<p>
+  <img src="docs/images/ipad/vastu-light.jpg" width="49%" alt="Vastu with the compass around the house" />
+  <img src="docs/images/ipad/vastu-dark.jpg" width="49%" alt="The same in dark mode" />
+</p>
+
+### AI renders
+
+Choose a view from above or stand inside a room, pick a style, and get a realistic picture of it. Drag the
+line to compare it with the 3D model.
+
+<p>
+  <img src="docs/images/ipad/render-kerala.jpg" width="49%" alt="A Kerala-style render of the whole home" />
+  <img src="docs/images/ipad/render-bedroom.jpg" width="49%" alt="A render of a bedroom" />
+</p>
+
+<p>
+  <img src="docs/images/ipad/render-compare.jpg" width="49%" alt="Comparing the 3D model with its render" />
+  <img src="docs/images/ipad/stand-inside.jpg" width="49%" alt="Standing inside a room to choose a view" />
+</p>
+
+### Ask Lumen
+
+Ask about the home or have it changed in plain words. Each change comes with a before and after, and can be
+compared or undone. Every version and chat is kept.
+
+<p>
+  <img src="docs/images/ipad/chat.jpg" width="49%" alt="The kitchen made bigger from the chat" />
+  <img src="docs/images/ipad/versions.jpg" width="49%" alt="All the versions of a plan" />
+</p>
+
+### In your room, with AR
+
+Scan a surface, place the model, and use everything above on it, or walk in at life size.
+
+<p>
+  <img src="docs/images/ipad/ar-find-surface.jpg" width="49%" alt="Finding a surface to place the model on" />
+  <img src="docs/images/ipad/ar-sunlight.jpg" width="49%" alt="Sunlight in AR" />
+</p>
+
+<p>
+  <img src="docs/images/ipad/ar-floors-spread.jpg" width="49%" alt="The floors spread apart in AR" />
+  <img src="docs/images/ipad/ar-walk-in.jpg" width="49%" alt="Walking through the house in AR" />
+</p>
+
+### Liquid glass, light and dark
+
+Every bar, panel and button is one reusable glass component that blurs and bends what is behind it.
+
+<p>
+  <img src="docs/images/glass-close-up.jpg" width="99%" alt="Close-ups of the glass controls" />
+</p>
+
+### On iPhone
+
+<p>
+  <img src="docs/images/iphone/home-light.jpg" width="15%" alt="Home" />
+  <img src="docs/images/iphone/overview-light.jpg" width="15%" alt="Overview" />
+  <img src="docs/images/iphone/sunlight-light.jpg" width="15%" alt="Sunlight" />
+  <img src="docs/images/iphone/vastu-dark.jpg" width="15%" alt="Vastu" />
+  <img src="docs/images/iphone/render-home-dark.jpg" width="15%" alt="A render of the home" />
+  <img src="docs/images/iphone/render-bedroom-dark.jpg" width="15%" alt="A render of a bedroom" />
+</p>
+
+<sub>Screenshots are from the Unity Editor at iPad and iPhone sizes. The AR ones use its simulated room, not a
+real camera. More are in [docs/images](docs/images/).</sub>
 
 ## How it fits together
 
@@ -92,9 +203,9 @@ uv run eval --help                               # accuracy eval against hand-tr
 Play mode uses **XR Simulation**, so no device is needed.
 
 1. Start the backend.
-2. Press Play. Open server settings on the home screen and enter `http://127.0.0.1:8000`.
-3. Tap **Try sample plan**, or pick an image to parse, then tap **View in AR**. Place the model and toggle
-   the roof, labels and walkthrough.
+2. Press Play. Open Settings on the home screen and enter `http://127.0.0.1:8000` as the server.
+3. Tap **New plan**, then **Try the sample plan** or an image of your own, then tap **View in AR**. Place the
+   model, switch between its tabs, or tap **Walk in**.
 
 The `PlanDebug` scene renders a plan without AR, which is handy for checking geometry.
 
@@ -126,7 +237,7 @@ not in the scene files.
      DEVELOPMENT_TEAM=<TEAM_ID> CODE_SIGN_STYLE=Automatic build
    ```
 
-3. Open the app, then enter `http://<laptop-lan-ip>:8000` in server settings. The phone and the laptop must
+3. Open the app, then enter `http://<laptop-lan-ip>:8000` as the server in Settings. The phone and the laptop must
    be on the same Wi-Fi network.
 
 Don't accept Xcode's "Update to recommended settings" prompt. The next Unity export overwrites those

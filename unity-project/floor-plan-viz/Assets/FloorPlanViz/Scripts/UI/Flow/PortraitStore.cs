@@ -15,7 +15,7 @@ namespace FloorPlanViz.UI
         public const int Height = 1028;
 
         /// <summary>Goes up when portraits are to be taken differently, so that one already kept is taken again.</summary>
-        const int Look = 3;
+        const int Look = 4;
 
         readonly PlanStage stage;
         readonly PictureFiles files = new("Portraits");

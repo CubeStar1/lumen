@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
-using FloorPlanViz.Model;
 using UnityEngine;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 
 namespace FloorPlanViz.AR
 {
-    /// <summary>Places a model on a detected plane, shows the surfaces it could land on, and keeps it anchored.</summary>
+    /// <summary>Finds a surface to put something down on, shows the ones there are, and keeps the spot that is chosen anchored to the real room.</summary>
     public sealed class PlacementController : MonoBehaviour
     {
         static readonly List<ARRaycastHit> Hits = new();
@@ -15,48 +14,45 @@ namespace FloorPlanViz.AR
         const float EyeHeight = 1.4f;
         const float MinDropBelowEyes = 0.8f;
 
+        /// <summary>How wide the pad that is shown is, for what will stand on it.</summary>
+        const float PadShare = 0.42f;
+
         [SerializeField] ARRaycastManager raycastManager;
         [SerializeField] ARPlaneManager planeManager;
         [SerializeField] ARAnchorManager anchorManager;
         [SerializeField] Transform viewer;
         [SerializeField] SurfaceScan scan;
 
-        FloorPlanModel model;
+        Camera view;
         GameObject anchor;
-
-        /// <summary>Holds the model and follows the anchor. AR can drop an anchor at any time, and the model must not go with it.</summary>
-        Transform spot;
+        ARPlane surface;
 
         public event Action Placed;
 
-        public bool IsPlaced => model != null && model.gameObject.activeSelf;
+        /// <summary>The chosen spot. It follows the anchor, which AR can drop at any time without the spot going too.</summary>
+        public Transform Spot { get; private set; }
 
-        /// <summary>Whether the middle of the view is on a surface the model could stand on.</summary>
+        public bool IsPlaced { get; private set; }
+
+        /// <summary>Whether the middle of the view is on a surface that will do.</summary>
         public bool IsAimed { get; private set; }
-
-        /// <summary>Whether a tap on the camera view moves the placed model.</summary>
-        public bool TapToMove { get; set; } = true;
 
         static Vector2 ScreenCentre => new(Screen.width / 2f, Screen.height / 2f);
 
         void Awake()
         {
             ScreenInput.Enable();
-            spot = new GameObject("Placement").transform;
+            view = viewer.GetComponent<Camera>();
+            Spot = new GameObject("Placement").transform;
         }
 
-        /// <param name="size">How wide the model will stand, in metres.</param>
-        public void Begin(FloorPlanModel target, float size)
+        /// <param name="size">How wide what will stand there is, in metres.</param>
+        public void Begin(float size)
         {
-            model = target;
-            model.gameObject.SetActive(false);
-            TapToMove = true;
-            scan.PadRadius = size * 0.42f;
+            IsPlaced = false;
+            scan.PadRadius = size * PadShare;
             enabled = true;
         }
-
-        /// <summary>Carries on with a changed model in the place of the last one.</summary>
-        public void Replace(FloorPlanModel changed) => model = changed;
 
         public bool PlaceAhead() => TryPlace(ScreenCentre);
 
@@ -79,34 +75,57 @@ namespace FloorPlanViz.AR
         public void Clear()
         {
             ReleaseAnchor();
-            model = null;
-            IsAimed = false;
+            (IsPlaced, IsAimed) = (false, false);
             scan.Hide();
             enabled = false;
         }
 
+        /// <summary>Slides the spot over its surface as a finger goes from one place on the screen to another.</summary>
+        public void Slide(Vector2 from, Vector2 to)
+        {
+            if (!IsPlaced || !OnSurface(from, out var start) || !OnSurface(to, out var end))
+                return;
+            ReleaseAnchor();
+            Spot.position += end - start;
+        }
+
+        /// <summary>Anchors the spot where it has been slid to.</summary>
+        public void Settle()
+        {
+            if (IsPlaced && anchor == null)
+                Attach(new Pose(Spot.position, Spot.rotation));
+        }
+
+        /// <summary>Where on the plane of the surface, which goes on without end, a place on the screen is.</summary>
+        bool OnSurface(Vector2 screenPosition, out Vector3 point)
+        {
+            var ray = view.ScreenPointToRay(screenPosition);
+            var isOn = new Plane(Vector3.up, Spot.position).Raycast(ray, out var distance);
+            point = ray.GetPoint(distance);
+            return isOn;
+        }
+
         void Update()
         {
+            if (IsPlaced)
+                return;
             LookForSurface();
-            if (model != null && (TapToMove || !IsPlaced) && ScreenInput.TryGetTap(out var position))
+            if (ScreenInput.TryGetTap(out var position))
                 TryPlace(position);
         }
 
         void LateUpdate()
         {
             if (anchor != null)
-                spot.SetPositionAndRotation(anchor.transform.position, anchor.transform.rotation);
+                Spot.SetPositionAndRotation(anchor.transform.position, anchor.transform.rotation);
         }
 
         void LookForSurface()
         {
-            IsAimed = false;
-            if (model == null || IsPlaced)
-                return;
             IsAimed = Raycast(ScreenCentre, out var hit);
-            var surface = IsAimed ? planeManager.GetPlane(hit.trackableId) : Largest();
-            if (surface != null)
-                scan.Show(surface, IsAimed ? hit.pose.position : null);
+            var found = IsAimed ? planeManager.GetPlane(hit.trackableId) : Largest();
+            if (found != null)
+                scan.Show(found, IsAimed ? hit.pose.position : null);
         }
 
         ARPlane Largest()
@@ -120,18 +139,15 @@ namespace FloorPlanViz.AR
 
         bool TryPlace(Vector2 screenPosition)
         {
-            if (model == null || !Raycast(screenPosition, out var hit))
+            if (!Raycast(screenPosition, out var hit))
                 return false;
 
             var pose = new Pose(hit.pose.position, FacingViewer(hit.pose.position));
             ReleaseAnchor();
-            anchor = CreateAnchor(hit, pose);
-            spot.SetPositionAndRotation(pose.position, pose.rotation);
-
-            model.transform.SetParent(spot, false);
-            model.transform.localPosition = Vector3.zero;
-            model.transform.localRotation = Quaternion.identity;
-            model.gameObject.SetActive(true);
+            surface = planeManager.GetPlane(hit.trackableId);
+            Spot.SetPositionAndRotation(pose.position, pose.rotation);
+            Attach(pose);
+            (IsPlaced, IsAimed) = (true, false);
             scan.Burst(pose.position);
             Placed?.Invoke();
             return true;
@@ -150,11 +166,10 @@ namespace FloorPlanViz.AR
             return facing.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(facing) : Quaternion.identity;
         }
 
-        GameObject CreateAnchor(ARRaycastHit hit, Pose pose)
+        void Attach(Pose pose)
         {
-            var plane = planeManager.GetPlane(hit.trackableId);
-            var attached = plane != null ? anchorManager.AttachAnchor(plane, pose) : null;
-            return attached != null ? attached.gameObject : null;
+            var attached = surface != null ? anchorManager.AttachAnchor(surface, pose) : null;
+            anchor = attached != null ? attached.gameObject : null;
         }
 
         void ReleaseAnchor()

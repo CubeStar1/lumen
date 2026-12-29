@@ -31,7 +31,6 @@ namespace FloorPlanViz.UI
 
         [SerializeField] LibraryScreen library;
         [SerializeField] PlanDetailScreen detail;
-        [SerializeField] ArHud hud;
         [SerializeField] SettingsSheet settingsSheet;
         [SerializeField] PopoverMenu menu;
         [SerializeField] PromptDialog promptDialog;
@@ -65,7 +64,7 @@ namespace FloorPlanViz.UI
             portraits = new PortraitStore(stage);
             art = new LibraryArt(library, pages, covers, drawings, api, portraits, () => Sample().Geometry);
             changePictures = new ChangePictures(api, stage);
-            assistant = new AssistantFlow(api, requests, detail, ar, stage, changePictures, promptDialog, toast);
+            assistant = new AssistantFlow(api, requests, detail, stage, changePictures, promptDialog, toast);
             direction = new DirectionFlow(api, requests, detail, compass, menu);
             vastu = new VastuFlow(api, requests, detail, direction, assistant);
             sunlight = new SunFlow(api, requests, detail, direction, assistant, menu, toast);
@@ -79,18 +78,26 @@ namespace FloorPlanViz.UI
             library.PlanMenuRequested += ShowCardMenu;
             library.ArRequested += plan => ViewSavedInAr(plan.Id);
 
-            detail.BackRequested += ShowLibrary;
+            detail.BackRequested += GoBack;
             pages.Held += ShrinkPlan;
             pages.Popped += LeavePlan;
             detail.MenuRequested += ShowPlanActions;
-            detail.ArRequested += () => EnterAr(current, fromLibrary: false);
+            detail.ArRequested += () =>
+            {
+                if (ar.IsActive)
+                    ExitAr(toPlan: true);
+                else
+                    EnterAr(current, fromLibrary: false);
+            };
+            detail.Handling = ar;
             detail.FurnishRequested += FurnishLevel;
             detail.FurnitureMenuRequested += button =>
                 menu.Show(button, new MenuAction("Remove suggested furniture", Icons.Delete, RemoveSuggestedFurniture, destructive: true));
             detail.LoadPicture = api.ImageAsync;
             detail.PictureOpened += picture => pictureViewer.Show(picture, current.Name);
 
-            ar.CloseRequested += ExitAr;
+            ar.CloseRequested += GoBack;
+            ar.Placed += () => detail.IsWaiting = false;
 
             settingsSheet.TestRequested += TestServer;
             settingsSheet.Closed += CloseSettings;
@@ -124,6 +131,15 @@ namespace FloorPlanViz.UI
             backdrop.SetActive(visible);
             if (!visible)
                 pages.HideAll();
+        }
+
+        /// <summary>Back to where the user came from: out of AR, or from a plan to the library.</summary>
+        void GoBack()
+        {
+            if (ar.IsActive)
+                ExitAr(toPlan: !isArFromLibrary);
+            else
+                ShowLibrary();
         }
 
         void ShowLibrary()
@@ -355,9 +371,14 @@ namespace FloorPlanViz.UI
                 return true;
             }, _ =>
             {
-                pages.Pop();
-                zoom.Close(null, null, default);
-                LeavePlan();
+                if (ar.IsActive)
+                    ExitAr(toPlan: false);
+                else
+                {
+                    pages.Pop();
+                    zoom.Close(null, null, default);
+                    LeavePlan();
+                }
                 drawings.Forget(id);
                 covers.Forget(id);
                 changePictures.Forget(id);
@@ -371,13 +392,25 @@ namespace FloorPlanViz.UI
                 return;
             var document = current;
             var before = document.Furniture.Suggested;
+            void Tell() => ToastWithUndo($"{FurnitureSummary.Pieces(document.Furniture.Suggested - before)} added", document);
+            if (ar.IsActive)
+            {
+                await requests.Run("Furnishing the rooms", token => api.FurnishAsync(document.Id, level, token), saved =>
+                {
+                    document.Take(saved);
+                    detail.Refresh(document);
+                    assistant.Open(document);
+                    Tell();
+                });
+                return;
+            }
             ShowPages(false);
             stage.Rework(document.Plan.Geometry);
             await requests.Generate("Furnishing the rooms", FurnishStages, (token, _) => api.FurnishAsync(document.Id, level, token), async saved =>
             {
                 document.Take(saved);
                 await Unveil(document);
-                ToastWithUndo($"{FurnitureSummary.Pieces(document.Furniture.Suggested - before)} added", document);
+                Tell();
             }, () =>
             {
                 ShowPages(true);
@@ -399,27 +432,34 @@ namespace FloorPlanViz.UI
             });
         }
 
+        /// <summary>Has the plan's page over the camera's view, once there is a surface for the model to stand on.</summary>
         void EnterAr(PlanDocument document, bool fromLibrary)
         {
             PauseLibrary();
-            current = document;
             isArFromLibrary = fromLibrary;
-            photos.Close();
             ShowPages(false);
-            stage.Clear();
-            hud.SetVisible(true);
-            ar.Enter(current);
-            assistant.Open(current);
+            detail.Cut(true);
+            detail.SetInAr(true);
+            ar.Enter(document.Name);
+            detail.IsWaiting = true;
+            if (!fromLibrary)
+                return;
+            zoom.DropStill();
+            FillDetail(document);
         }
 
-        void ExitAr()
+        /// <param name="toPlan">Whether to go on to the plan's page, rather than to the library.</param>
+        void ExitAr(bool toPlan)
         {
+            detail.SetInAr(false);
             ar.Exit();
-            hud.Cut(false);
+            detail.IsWaiting = false;
             ShowPages(true);
-            if (!isArFromLibrary)
+            if (toPlan)
             {
-                OpenDetail(current, animate: false);
+                pages.Push(animate: false);
+                zoom.Open(null, null);
+                zoom.IsFilled = true;
                 return;
             }
             pages.Pop(animate: false);

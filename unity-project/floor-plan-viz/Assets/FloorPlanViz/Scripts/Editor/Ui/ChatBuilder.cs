@@ -9,9 +9,7 @@ namespace FloorPlanViz.Editor
     /// <summary>Builds the conversation with the assistant: its messages, the box they are written in, and its form in AR.</summary>
     static class ChatBuilder
     {
-        const float ComposerHeight = 48f;
-        const float PaperComposerHeight = 54f;
-        const float ArWidth = 600f;
+        const float ComposerHeight = 54f;
         const float FullWidth = 4000f;
 
         static readonly Vector2 Bottom = new(0.5f, 0f);
@@ -36,9 +34,7 @@ namespace FloorPlanViz.Editor
             var column = Node("Welcome", parent);
             Column(column, Pad(0, 0, 10, 0), 8f);
             Label("Title", column, "What would you like to change?", TextStyle.Title3, ink.Text);
-            var hint = ink.IsGlass
-                ? "Ask in your own words. Every change can be undone."
-                : "Ask in your own words, and tap a room to talk about it. Every change can be undone.";
+            const string hint = "Ask in your own words, and tap a room to talk about it. Every change can be undone.";
             Label("Hint", column, hint, TextStyle.Subhead, ink.Faint);
             Spacer(column, 6f);
             return (column.gameObject, Option(column, ink));
@@ -179,8 +175,6 @@ namespace FloorPlanViz.Editor
             Row(buttons, Pad(CardInset, CardInset, 0, CardInset), 8f, TextAnchor.MiddleCenter);
             var compare = CardButton("CompareButton", buttons, Icons.Compare, "Compare", ink);
             var version = CardButton("VersionButton", buttons, Icons.Undo, "Undo", ink);
-            if (ink.IsGlass)
-                compare.gameObject.SetActive(false);
 
             var words = version.GetComponentsInChildren<TMP_Text>();
             SerializedWiring.Set(changes, "card", card.gameObject);
@@ -316,13 +310,7 @@ namespace FloorPlanViz.Editor
         {
             var button = TextButton(name, parent, words, ButtonStyle.Secondary, glyph, FloatingControl);
             Size(button, width: 0f, height: FloatingControl, flexibleWidth: 1f);
-            var written = button.GetComponentsInChildren<TMP_Text>();
-            written[1].fontSize = 15f;
-            if (!ink.IsGlass)
-                return button;
-            button.GetComponent<Image>().color = ink.Tile;
-            foreach (var text in written)
-                text.color = ink.Link;
+            button.GetComponentsInChildren<TMP_Text>()[1].fontSize = 15f;
             return button;
         }
 
@@ -340,7 +328,6 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(chip, "background", background);
             SerializedWiring.Set(chip, "iconText", icon);
             SerializedWiring.Set(chip, "labelText", label);
-            SerializedWiring.Set(chip, "onGlass", ink.IsGlass);
             return chip;
         }
 
@@ -355,19 +342,17 @@ namespace FloorPlanViz.Editor
             return button;
         }
 
-        /// <summary>The message box, in one line that grows. On paper it starts with a way back to earlier chats.</summary>
+        /// <summary>The message box, in one line that grows. It starts with a way back to earlier chats.</summary>
         public static (ChatComposer composer, Button history) Composer(Transform parent, ChatInk ink)
         {
             var box = Node("Composer", parent);
             // It grows with what is written, so its ends are round only while that is one line.
-            var glass = Glass(box, ink.IsGlass ? GlassLook.SmokePanel : GlassLook.Bar, (ink.IsGlass ? ComposerHeight : PaperComposerHeight) / 2f);
+            var glass = Glass(box, GlassLook.Bar, ComposerHeight / 2f);
             glass.raycastTarget = true;
-            if (!ink.IsGlass)
-                SerializedWiring.Set(box.gameObject.AddComponent<DuskInk>(), "sheet", glass);
-            Row(box, ink.IsGlass ? Pad(18, 6, 6, 6) : Pad(10, 9, 9, 9), ink.IsGlass ? 8f : 4f);
-            var history = ink.IsGlass ? null : IconButton("ChatsButton", box, Icons.History, 36f, 22f, Theme.SecondaryLabel, Color.clear);
-            if (!ink.IsGlass)
-                Size(Node("Lead", box), width: 4f);
+            SerializedWiring.Set(box.gameObject.AddComponent<DuskInk>(), "sheet", glass);
+            Row(box, Pad(10, 9, 9, 9), 4f);
+            var history = IconButton("ChatsButton", box, Icons.History, 36f, 22f, Theme.SecondaryLabel, Color.clear);
+            Size(Node("Lead", box), width: 4f);
             var field = GrowingTextField("Message", box, ink.Text, ink.Faint);
             Size(field, flexibleWidth: 1f);
             foreach (var words in new[] { field.textComponent, (TMP_Text)field.placeholder })
@@ -381,79 +366,9 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(composer, "sendButton", send);
             SerializedWiring.Set(composer, "sendDisc", send.GetComponent<Image>());
             SerializedWiring.Set(composer, "sendIcon", send.GetComponentInChildren<TMP_Text>());
-            SerializedWiring.Set(composer, "idleDisc", ink.IsGlass ? ink.Tile : Theme.TertiaryLabel);
+            SerializedWiring.Set(composer, "idleDisc", Theme.TertiaryLabel);
             SerializedWiring.Set(composer, "stopDisc", ink.StopDisc);
             return (composer, history);
-        }
-
-        public static ArChat InAr(Transform parent)
-        {
-            var ink = ChatInk.OnGlass;
-            var screen = Page<ArChat>("ArChat", parent);
-            var safe = Stretch(Node("Safe", screen.transform));
-            safe.gameObject.AddComponent<KeyboardAvoider>();
-            var host = Place(Node("Host", safe), Vector2.zero, Vector2.right, Bottom, Vector2.zero, Vector2.zero);
-            Column(host, Pad(14, 14, 0, 16), 8f);
-            Responsive(host, ArWidth, 14);
-            FitContent(host, horizontal: false, vertical: true);
-
-            var whole = Node("Whole", host);
-            Glass(whole, GlassLook.SmokePanel, Corner.Panel).raycastTarget = true;
-            var wholeSize = Size(whole, height: 300f);
-            var log = Log(Stretch(Node("Log", whole), top: 46f), ink, 18);
-            var title = Label("Title", whole, Theme.AppName, TextStyle.Headline, ink.Text, wrap: false);
-            Place(title.rectTransform, Vector2.up, Vector2.one, new Vector2(0.5f, 1f), new Vector2(0f, -12f), new Vector2(-36f, 24f));
-            var fold = IconButton("FoldButton", whole, Icons.ExpandMore, 34f, 24f, ink.Text, Color.clear);
-            Place((RectTransform)fold.transform, Vector2.one, Vector2.one, Vector2.one, new Vector2(-8f, -7f), Vector2.one * 34f);
-
-            var start = IconButton("NewButton", whole, Icons.AddComment, 34f, 19f, ink.Text, Color.clear);
-            Place((RectTransform)start.transform, Vector2.one, Vector2.one, Vector2.one, new Vector2(-48f, -7f), Vector2.one * 34f);
-            SerializedWiring.Set(screen, "newButton", start);
-
-            var latest = Latest(host, ink, screen);
-
-            var row = Node("Row", host);
-            Row(row, Pad(0), 10f, TextAnchor.LowerCenter);
-            var (composer, _) = Composer(row, ink);
-            Size(composer, width: 0f, flexibleWidth: 1f);
-            var close = SmokeButton("CloseButton", row, Icons.Close, LargeButton, 22f);
-
-            var view = screen.gameObject.AddComponent<ChatView>();
-            SerializedWiring.Set(view, "log", log);
-            SerializedWiring.Set(view, "composer", composer);
-            SerializedWiring.Set(screen, "view", view);
-            SerializedWiring.Set(screen, "closeButton", close);
-            SerializedWiring.Set(screen, "composerRow", row);
-            SerializedWiring.Set(screen, "latest", latest);
-            SerializedWiring.Set(screen, "whole", wholeSize);
-            SerializedWiring.Set(screen, "foldButton", fold);
-            SerializedWiring.Set(screen, "slidingPanel", host);
-            SerializedWiring.Set(screen, "slideFrom", new Vector2(0f, -80f));
-            screen.gameObject.SetActive(false);
-            return screen;
-        }
-
-        static GameObject Latest(Transform parent, ChatInk ink, ArChat screen)
-        {
-            var card = Node("Latest", parent);
-            var open = Pressable(card, Glass(card, GlassLook.SmokePanel, Corner.Panel), 0.85f);
-            Row(card, Pad(18, 12, 13, 13), 12f);
-            var spinner = ActivityIndicator("Spinner", card, 20f, ink.Link);
-            var copy = Node("Copy", card);
-            Size(copy, width: 0f, flexibleWidth: 1f);
-            Column(copy, Pad(0), 3f);
-            var question = Label("Question", copy, "", TextStyle.Footnote, ink.Faint, wrap: false);
-            var answer = Label("Answer", copy, "", TextStyle.Subhead, ink.Text);
-            var undo = LinkButton("UndoButton", card, "Undo", ink);
-            Size(undo, width: 56f, height: 40f);
-            Icon("Chevron", card, Icons.ExpandLess, 24f, ink.Faint);
-
-            SerializedWiring.Set(screen, "openButton", open);
-            SerializedWiring.Set(screen, "spinner", spinner.gameObject);
-            SerializedWiring.Set(screen, "questionText", question);
-            SerializedWiring.Set(screen, "answerText", answer);
-            SerializedWiring.Set(screen, "undoButton", undo);
-            return card.gameObject;
         }
     }
 }

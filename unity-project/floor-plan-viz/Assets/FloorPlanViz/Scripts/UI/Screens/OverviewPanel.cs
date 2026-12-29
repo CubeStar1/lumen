@@ -35,12 +35,13 @@ namespace FloorPlanViz.UI
             furnitureMenuButton.onClick.AddListener(() => FurnitureMenuRequested?.Invoke((RectTransform)furnitureMenuButton.transform));
         }
 
-        /// <param name="coverHeight">How tall the picture at the top is.</param>
+        /// <param name="coverHeight">How tall the picture at the top is, or 0 for none.</param>
         public void Arrange(float coverHeight)
         {
             var rect = (RectTransform)cover.transform;
+            cover.gameObject.SetActive(coverHeight > 0f);
             rect.sizeDelta = new Vector2(rect.sizeDelta.x, coverHeight);
-            body.offsetMax = new Vector2(body.offsetMax.x, -coverHeight - PlanHeader.UnderCover);
+            body.offsetMax = new Vector2(body.offsetMax.x, coverHeight > 0f ? -coverHeight - PlanHeader.UnderCover : -PlanHeader.Height);
         }
 
         /// <param name="focus">Which part of a picture that is too tall to keep: 0 for its foot, 1 for its top.</param>

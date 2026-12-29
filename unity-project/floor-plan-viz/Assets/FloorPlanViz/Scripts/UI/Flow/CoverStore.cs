@@ -17,7 +17,7 @@ namespace FloorPlanViz.UI
         const int Height = 600;
 
         /// <summary>Goes up when pictures are to be taken differently, so that those already kept are taken again.</summary>
-        const int Look = 2;
+        const int Look = 3;
 
         sealed class Cover
         {
@@ -45,7 +45,7 @@ namespace FloorPlanViz.UI
         {
             if (covers.TryGetValue(plan.Id, out var known))
                 return known.Picture;
-            var name = files.Has(FileName(plan)) ? FileName(plan) : files.Find($"{plan.Id}_");
+            var name = files.Has(FileName(plan)) ? FileName(plan) : files.Find($"{plan.Id}_", $"_{Look}");
             if (name == null || await files.LoadAsync(name, cancellation) is not { } picture)
                 return null;
             covers[plan.Id] = new Cover { Version = name == FileName(plan) ? Version(plan) : 0, Picture = picture };

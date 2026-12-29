@@ -1,3 +1,4 @@
+using FloorPlanViz.Rendering;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -37,6 +38,7 @@ namespace FloorPlanViz.Editor
             var tabletop = AssetDatabase.LoadAssetAtPath<UniversalRendererData>($"{folder}/{name}_Renderer.asset");
             var lifeSize = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(lifeSizePath);
             ConfigureRenderer(tabletop, TabletopContact);
+            RendererFeatures.GetOrAdd<ViewCopy>(tabletop);
             ConfigureRenderer(lifeSize, LifeSizeContact);
             ConfigureAsset(AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>($"{folder}/{name}_RPAsset.asset"), tabletop, lifeSize);
         }

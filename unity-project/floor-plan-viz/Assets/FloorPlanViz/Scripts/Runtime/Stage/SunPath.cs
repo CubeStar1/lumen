@@ -27,12 +27,19 @@ namespace FloorPlanViz.Stage
 
         [SerializeField] Transform viewer;
 
+        readonly Dictionary<LineRenderer, float> widths = new();
         SunReport report;
         List<SunPoint> daytime;
         float radius;
 
         /// <summary>How far from the middle of the stage it reaches.</summary>
         public float Reach { get; private set; }
+
+        /// <summary>Whoever looks at it, whom the sun and the letters turn to.</summary>
+        public Transform Viewer
+        {
+            set => viewer = value;
+        }
 
         public void Show(FloorPlanModel model, SunReport shown)
         {
@@ -87,9 +94,21 @@ namespace FloorPlanViz.Stage
             line.SetPositions(all);
         }
 
+        /// <summary>Keeps the lines in proportion to the stage, whose size they don't take on by themselves.</summary>
+        void Thicken()
+        {
+            foreach (var line in new[] { horizon, passed, ahead })
+            {
+                if (!widths.TryGetValue(line, out var width))
+                    widths[line] = width = line.widthMultiplier;
+                line.widthMultiplier = width * transform.parent.lossyScale.x;
+            }
+        }
+
         /// <summary>Turns the sun and the letters to whoever is looking.</summary>
         void LateUpdate()
         {
+            Thicken();
             disc.rotation = viewer.rotation;
             var turn = Quaternion.Euler(90f, viewer.eulerAngles.y, 0f);
             foreach (var letter in letters)

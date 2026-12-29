@@ -27,6 +27,9 @@ namespace FloorPlanViz.UI
         /// <summary>What the second of two blur levels is multiplied by to go in one number with the first.</summary>
         const float LevelStep = 16f;
 
+        /// <summary>The least that a panel is washed out over a busy picture.</summary>
+        const float BusyWash = 0.72f;
+
         [SerializeField] GlassLook look;
         [SerializeField] float radius = 22f;
         [SerializeField] GlassBackdrop backdrop;
@@ -133,7 +136,8 @@ namespace FloorPlanViz.UI
             var half = rect.size / 2f;
             var corner = Mathf.Min(radius, half.x, half.y);
             var bend = new Vector4(corner, recipe.Bevel, recipe.Bend, behind != null ? BlurLevel(recipe.Frost) + LevelStep * BlurLevel(Haze) : -recipe.Solid);
-            var wash = Mathf.Lerp(recipe.Wash, recipe.DuskWash, Dusk);
+            var clear = look == GlassLook.Panel && backdrop != null && backdrop.IsBusy ? Mathf.Max(recipe.Wash, BusyWash) : recipe.Wash;
+            var wash = Mathf.Lerp(clear, recipe.DuskWash, Dusk);
             var finish = new Vector4(Pack(wash, recipe.Calm), recipe.ShineAt(Dusk), recipe.Shadow, Pack(Color.Lerp(tint ?? recipe.Tint, recipe.DuskTint, Dusk)));
             var reach = half + Vector2.one * Margin;
             for (var i = 0; i < 4; i++)

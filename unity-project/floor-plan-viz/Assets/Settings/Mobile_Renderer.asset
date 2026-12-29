@@ -66,7 +66,8 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: -2097701239310082550}
   - {fileID: -8466107322178192190}
-  m_RendererFeatureMap: 0a9e0642d677e3e2c23c3cef3e58828al
+  - {fileID: 4439093623531086867}
+  m_RendererFeatureMap: 0a9e0642d677e3e2c23c3cef3e58828a13a4459b21d49a3dl
   xrSystemData: {fileID: 0}
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
   m_AssetVersion: 3
@@ -95,3 +96,16 @@ MonoBehaviour:
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 0
   m_TileOnlyMode: 0
+--- !u!114 &4439093623531086867
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4168ac964eff92744be5ebf3555fafd4, type: 3}
+  m_Name: ViewCopy
+  m_EditorClassIdentifier: FloorPlanViz.Runtime::FloorPlanViz.Rendering.ViewCopy
+  m_Active: 1

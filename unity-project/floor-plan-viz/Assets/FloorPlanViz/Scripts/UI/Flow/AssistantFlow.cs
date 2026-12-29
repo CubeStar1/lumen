@@ -9,7 +9,7 @@ using UnityEngine;
 namespace FloorPlanViz.UI
 {
     /// <summary>
-    /// Changes to the open plan by conversation: carries messages between the assistant and wherever the plan is on show, puts changed plans
+    /// Changes to the open plan by conversation: carries messages between the assistant and the page the plan is on, puts changed plans
     /// up, and goes back and forth between versions.
     /// </summary>
     public sealed class AssistantFlow
@@ -17,7 +17,6 @@ namespace FloorPlanViz.UI
         readonly PlanApiClient api;
         readonly RequestRunner requests;
         readonly PlanDetailScreen detail;
-        readonly ArExperience ar;
         readonly PlanStage stage;
         readonly PromptDialog promptDialog;
         readonly Toast toast;
@@ -36,29 +35,25 @@ namespace FloorPlanViz.UI
         /// <summary>The open plan has been changed, or taken back to another version.</summary>
         public event Action PlanChanged;
 
-        public AssistantFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, ArExperience ar, PlanStage stage,
-            ChangePictures pictures, PromptDialog promptDialog, Toast toast)
+        public AssistantFlow(PlanApiClient api, RequestRunner requests, PlanDetailScreen detail, PlanStage stage, ChangePictures pictures,
+            PromptDialog promptDialog, Toast toast)
         {
-            (this.api, this.requests, this.detail, this.ar, this.stage) = (api, requests, detail, ar, stage);
+            (this.api, this.requests, this.detail, this.stage) = (api, requests, detail, stage);
             (this.pictures, this.promptDialog, this.toast) = (pictures, promptDialog, toast);
             conversation = new Conversation(api);
             conversation.Changed += ShowConversation;
             conversation.Answered += TakeAnswer;
             conversation.Undelivered += ReturnMessage;
-            foreach (var view in new[] { detail.Chat, ar.Chat.View })
-            {
-                view.Said += Say;
-                view.StopRequested += conversation.Stop;
-                view.VersionRequested += GoTo;
-                view.CompareRequested += Compare;
-            }
+            detail.Chat.Said += Say;
+            detail.Chat.StopRequested += conversation.Stop;
+            detail.Chat.VersionRequested += GoTo;
+            detail.Chat.CompareRequested += Compare;
             detail.Chat.Illustrate = pictures.OfAsync;
             detail.Versions.Load = pictures.OfAsync;
             detail.ChatsRequested += ShowChats;
             detail.NewChatRequested += StartNewChat;
             detail.ChatPicked += PickChat;
             detail.ChatDeleteRequested += AskToDelete;
-            ar.Chat.NewRequested += StartNewChat;
             detail.VersionsRequested += ShowVersions;
             detail.VersionPicked += LookAt;
             detail.VersionsClosed += EndLook;
@@ -68,7 +63,7 @@ namespace FloorPlanViz.UI
             detail.CompareBar.Done += EndLook;
         }
 
-        /// <summary>Picks up the conversation about a plan that has just been put on show, on its page or in AR.</summary>
+        /// <summary>Picks up the conversation about a plan that has just been put on show.</summary>
         public void Open(PlanDocument opened)
         {
             if (document == opened)
@@ -114,7 +109,7 @@ namespace FloorPlanViz.UI
                 ReturnMessage(text, null);
                 return;
             }
-            var (level, room) = ar.IsActive ? (ar.LevelInView, null) : detail.Subject;
+            var (level, room) = detail.Subject;
             conversation.Say(text, level, room);
         }
 
@@ -134,8 +129,6 @@ namespace FloorPlanViz.UI
                 return;
             var messages = conversation.Messages;
             detail.ShowChat(messages, version);
-            ar.Chat.Show(messages, version);
-            ar.SetWorking(conversation.IsWorking);
             if (stage.HasModel)
                 stage.Model.Effects.IsScanning = conversation.IsWorking;
         }
@@ -157,7 +150,7 @@ namespace FloorPlanViz.UI
                 if (document != asked)
                     return;
                 Take(saved);
-                if (answer.Changes.Count == 1 && answer.Changes[0].Room is { } room && !ar.IsActive)
+                if (answer.Changes.Count == 1 && answer.Changes[0].Room is { } room)
                     detail.GoToRoom(answer.Changes[0].Level, room);
             }
             catch (OperationCanceledException)
@@ -174,7 +167,7 @@ namespace FloorPlanViz.UI
             if (reason != null)
                 toast.Show(reason, ToastKind.Error);
             if (text != null)
-                (ar.IsActive ? ar.Chat.View : detail.Chat).Composer.Fill(text);
+                detail.Chat.Composer.Fill(text);
         }
 
         /// <summary>Puts up the plan as the server has it after a change.</summary>
@@ -182,10 +175,7 @@ namespace FloorPlanViz.UI
         {
             document.Take(saved);
             version = saved.Version;
-            if (ar.IsActive)
-                ar.Rebuild(document.Plan);
-            else
-                detail.Refresh(document);
+            detail.Refresh(document);
             ShowConversation();
             PlanChanged?.Invoke();
         }
@@ -230,8 +220,7 @@ namespace FloorPlanViz.UI
             if (IsInTheWay())
                 return;
             conversation.StartNew();
-            if (!ar.IsActive)
-                detail.OpenChat();
+            detail.OpenChat();
         }
 
         void PickChat(ChatSummary chat)

@@ -12,6 +12,8 @@ namespace FloorPlanViz.UI
         const float Margin = 12f;
         const float Reach = 4f;
 
+        [Tooltip("The part of the page with the eye in it, which this covers though it is in front of the panel.")]
+        [SerializeField] RectTransform area;
         [SerializeField] Button eyeButton;
         [SerializeField] RectTransform corner;
         [SerializeField] RectTransform card;
@@ -20,9 +22,16 @@ namespace FloorPlanViz.UI
         [SerializeField] ToggleSwitch roof;
         [SerializeField] ToggleSwitch labels;
         [SerializeField] ToggleSwitch spread;
+        [SerializeField] ToggleSwitch thumbs;
         [SerializeField] Button resetButton;
 
+        bool isInside;
+        bool isInAr;
+
         public event Action Changed;
+
+        /// <summary>The model is to be walked with the thumbs, or on the viewer's own feet.</summary>
+        public event Action<bool> ThumbsChanged;
         public event Action ResetRequested;
 
         /// <summary>Puts the eye at the top right or the bottom right of the picture, with its card growing out of it from there.</summary>
@@ -54,10 +63,33 @@ namespace FloorPlanViz.UI
             }
         }
 
+        /// <summary>Whether the model stands in the real room, where its rooms are named from the start, as they are tapped to open them.</summary>
+        public bool IsInAr
+        {
+            set => labels.IsOn = isInAr = value;
+        }
+
+        /// <summary>Whether the model is walked in, in AR, where there is less to switch.</summary>
+        public bool IsInside
+        {
+            set
+            {
+                isInside = value;
+                Row(thumbs).SetActive(value);
+                foreach (var row in new[] { Row(roof), Row(labels), resetButton.transform.parent.gameObject })
+                    row.SetActive(!value);
+            }
+        }
+
         /// <summary>Has to be called before anything else, as the menu is switched off until it is first opened.</summary>
         public void Prepare()
         {
-            eyeButton.onClick.AddListener(() => SetVisible(!IsVisible));
+            eyeButton.onClick.AddListener(() =>
+            {
+                var place = (RectTransform)transform;
+                (place.offsetMin, place.offsetMax) = (area.offsetMin, area.offsetMax);
+                SetVisible(!IsVisible);
+            });
             dismissArea.onClick.AddListener(() => SetVisible(false));
             resetButton.onClick.AddListener(() =>
             {
@@ -66,11 +98,13 @@ namespace FloorPlanViz.UI
             });
             foreach (var option in new[] { furniture, roof, labels, spread })
                 option.Changed += _ => Changed?.Invoke();
+            thumbs.Changed += on => ThumbsChanged?.Invoke(on);
+            IsInside = false;
         }
 
         public void Restore()
         {
-            (furniture.IsOn, roof.IsOn, labels.IsOn, spread.IsOn) = (true, false, false, false);
+            (furniture.IsOn, roof.IsOn, labels.IsOn, spread.IsOn, thumbs.IsOn) = (true, false, isInAr, false, true);
             Cut(false);
         }
 
@@ -79,7 +113,7 @@ namespace FloorPlanViz.UI
         public void Apply(FloorPlanModel model, bool isOpen)
         {
             Row(furniture).SetActive(model.HasFurniture);
-            Row(spread).SetActive(model.Levels.Count > 1);
+            Row(spread).SetActive(model.Levels.Count > 1 && !isInside);
             model.RoofVisible = roof.IsOn && !isOpen;
             model.FurnitureVisible = furniture.IsOn;
             model.LabelsVisible = labels.IsOn;

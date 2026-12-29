@@ -58,7 +58,7 @@ namespace FloorPlanViz.Editor
             var levels = Segmented("Levels", area, Track.Glass, vertical: true);
             var left = new Vector2(0f, 0.5f);
             Place((RectTransform)levels.transform, left, left, left, new Vector2(16f, 0f), Vector2.zero);
-            var (menu, eye) = Menu(area);
+            var (menu, eye) = Menu(area, screen.transform);
             var compare = CompareBar(area);
             var look = VersionBar(area);
             var photoFrame = PhotoBuilder.Frame(area);
@@ -71,9 +71,12 @@ namespace FloorPlanViz.Editor
             talk.GetComponentInChildren<TMP_Text>().color = Theme.Accent;
             SerializedWiring.Set(screen, "talkButton", talk);
 
+            menu.transform.SetAsLastSibling();
+
             var edge = Place(Node("Edge", screen.transform), Vector2.zero, Vector2.up, Vector2.zero, Vector2.zero, new Vector2(EdgeWidth, -NavHeight));
             HitArea(edge);
             SerializedWiring.Set(edge.gameObject.AddComponent<EdgeSwipe>(), "stack", stack);
+            SerializedWiring.Set(screen, "edge", edge.gameObject);
 
             SerializedWiring.Set(screen, "doorPill", doorPill);
             SerializedWiring.Set(screen, "levelPicker", levels);
@@ -189,7 +192,6 @@ namespace FloorPlanViz.Editor
         {
             var rect = Place(Node("NavBar", area), Vector2.up, Vector2.one, new Vector2(0.5f, 1f), Vector2.zero, new Vector2(0f, NavHeight));
             OwnCanvas(rect);
-            var right = new Vector2(1f, 0.5f);
             var left = new Vector2(0f, 0.5f);
             var pill = Place(Node("PlanPill", rect), left, left, left, new Vector2(16f, 0f), Vector2.one * FloatingControl);
             var sheet = Glass(pill, GlassLook.Control, Corner.Round);
@@ -211,12 +213,9 @@ namespace FloorPlanViz.Editor
             var modes = Segmented("Modes", rect, Track.Glass);
             foreach (var picker in new[] { views, modes })
                 Place((RectTransform)picker.transform, Middle, Middle, Middle, Vector2.zero, new Vector2(234f, FloatingControl));
-            var ar = TextButton("ArButton", rect, "View in AR", ButtonStyle.GlassPrimary, Icons.ViewInAr, FloatingControl);
-            Place((RectTransform)ar.transform, right, right, right, new Vector2(-16f, 0f), new Vector2(136f, FloatingControl));
-            var words = ar.GetComponentsInChildren<TMP_Text>()[1];
-            words.fontSize = 15f;
-            var layout = words.transform.parent.GetComponent<HorizontalLayoutGroup>();
-            (layout.padding, layout.spacing) = (Pad(8, 10, 0, 0), 6f);
+            var (ar, words) = EndButton("ArButton", rect, "View in AR", ButtonStyle.GlassPrimary);
+            var (model, modelWords) = EndButton("ModelButton", rect, "View in 3D", ButtonStyle.GlassSecondary);
+            model.gameObject.SetActive(false);
 
             var bar = rect.gameObject.AddComponent<StageBar>();
             SerializedWiring.Set(bar, "backButton", back);
@@ -229,14 +228,29 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(bar, "modePicker", modes);
             SerializedWiring.Set(bar, "arButton", ar);
             SerializedWiring.Set(bar, "arText", words);
+            SerializedWiring.Set(bar, "modelButton", model);
+            SerializedWiring.Set(bar, "modelText", modelWords);
             return bar;
         }
 
+        /// <summary>The button at the end of the bar over the picture.</summary>
+        static (Button button, TMP_Text words) EndButton(string name, Transform bar, string label, ButtonStyle style)
+        {
+            var right = new Vector2(1f, 0.5f);
+            var button = TextButton(name, bar, label, style, Icons.ViewInAr, FloatingControl);
+            Place((RectTransform)button.transform, right, right, right, new Vector2(-16f, 0f), new Vector2(136f, FloatingControl));
+            var words = button.GetComponentsInChildren<TMP_Text>()[1];
+            words.fontSize = 15f;
+            var layout = words.transform.parent.GetComponent<HorizontalLayoutGroup>();
+            (layout.padding, layout.spacing) = (Pad(8, 10, 0, 0), 6f);
+            return (button, words);
+        }
+
         /// <summary>The eye on the picture and the card of switches it grows into.</summary>
-        static (ModelMenu menu, RectTransform eye) Menu(Transform area)
+        static (ModelMenu menu, RectTransform eye) Menu(RectTransform area, Transform page)
         {
             var eye = Floating("EyeButton", area, Icons.Visibility, FloatingControl, 23f, Vector2.right, Vector2.zero);
-            var menu = Page<ModelMenu>("ModelMenu", area);
+            var menu = Page<ModelMenu>("ModelMenu", page);
             var dismiss = Stretch(Node("Dismiss", menu.transform));
             var dismissArea = Pressable(dismiss, HitArea(dismiss), 1f);
             var corner = Place(Node("Corner", menu.transform), Vector2.right, Vector2.right, Middle, Vector2.zero, Vector2.zero);
@@ -249,11 +263,15 @@ namespace FloorPlanViz.Editor
             SerializedWiring.Set(menu, "roof", Option(card, Icons.Roofing, "Roof"));
             SerializedWiring.Set(menu, "labels", Option(card, Icons.Label, "Room names"));
             SerializedWiring.Set(menu, "spread", Option(card, Icons.Layers, "Spread the floors"));
-            Spacer(card, 6f);
-            Separator(card, 18f);
-            Spacer(card, 6f);
-            var reset = OverlayBuilder.MenuItem("ResetButton", card, Icons.RestartAlt, "Reset the view").GetComponent<Button>();
+            SerializedWiring.Set(menu, "thumbs", Option(card, Icons.Gamepad, "Thumbstick"));
+            var end = Node("End", card);
+            Column(end, Pad(0), 0f);
+            Spacer(end, 6f);
+            Separator(end, 18f);
+            Spacer(end, 6f);
+            var reset = OverlayBuilder.MenuItem("ResetButton", end, Icons.RestartAlt, "Reset the view").GetComponent<Button>();
 
+            SerializedWiring.Set(menu, "area", area);
             SerializedWiring.Set(menu, "eyeButton", eye);
             SerializedWiring.Set(menu, "dismissArea", dismissArea);
             SerializedWiring.Set(menu, "resetButton", reset);
@@ -377,6 +395,9 @@ namespace FloorPlanViz.Editor
         {
             var (panel, content, scroll) = frames.Tab<RoomPanel>("Room");
             Spacer(content, 12f);
+            var walk = TextButton("WalkButton", content, "Walk in here", ButtonStyle.Primary, Icons.Walk, FloatingControl);
+            walk.gameObject.SetActive(false);
+            Spacer(content, 12f);
             var facts = ListCard("Facts", content);
             var sun = Fact(facts, "Sunlight", Icons.Sun, Theme.Hex(0xFFE3A8));
             var vastu = Fact(facts, "Vastu", Icons.Explore, Theme.Hex(0xD9CCF0));
@@ -387,6 +408,7 @@ namespace FloorPlanViz.Editor
             var piece = FurnitureItem(furniture);
             var empty = Label("Empty", Copy("EmptyCopy", content), "Nothing in this room yet.", TextStyle.Subhead, Theme.SecondaryLabel);
 
+            SerializedWiring.Set(panel, "walkButton", walk);
             SerializedWiring.Set(panel, "sunRow", sun);
             SerializedWiring.Set(panel, "vastuRow", vastu);
             SerializedWiring.Set(panel, "furnitureCard", furniture.gameObject);

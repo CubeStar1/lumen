@@ -55,6 +55,10 @@ namespace FloorPlanViz.Editor
             var words = cover.GetComponentInChildren<TMP_Text>();
             Icon("Chevron", words.transform.parent, Icons.ChevronRight, 18f, Color.white);
 
+            var fold = Icon("FoldMark", home, Icons.ExpandMore, 26f, Theme.Brand);
+            Place(fold.rectTransform, corner, corner, Vector2.one * 0.5f, new Vector2(-34f, -37f), Vector2.one * 28f);
+
+            SerializedWiring.Set(header, "foldMark", fold.rectTransform);
             SerializedWiring.Set(header, "home", home.gameObject);
             SerializedWiring.Set(header, "titleLine", line);
             SerializedWiring.Set(header, "titleButton", button);

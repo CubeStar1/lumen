@@ -3,6 +3,20 @@
 Last updated: 2026-12-25. Read alongside [PLAN.md](PLAN.md), which has the design, data contract and milestones.
 
 
+## V25: The whole plan page in AR (2026-12-29)
+
+- **One stage, one page.** AR no longer builds a model or screens of its own. `PlanStage` (`PlanStage.Room.cs`) sets its scenery, with the
+  model, compass and sun path, on the placement spot and is seen through the AR camera. `PlanDetailScreen` (`.Room.cs`) lies over the camera
+  view with the same tabs, chat, versions and renders. `ArExperience` only runs the session and moves the model; `ArHud` only finds the surface.
+- **Layout.** `DetailLayout` has a `Card` shape for AR: tabs and Lumen at the foot, the tab's bar over them, and the panel folded to its header
+  in the corner. A conversation takes the whole side, with the message box under it. A phone keeps its sheet, lowered to the header.
+- **Touch.** Drag the model to move it, drag beside it to turn it, pinch and twist to resize and turn, double tap to reset, tap a room to open it.
+- **Walk in** is the Renders tab's inside view. The eye has a Thumbstick switch: off puts the model around the viewer to walk on foot.
+- **Glass.** The `ViewCopy` renderer feature keeps a half-size copy of the AR camera's picture for the glass to bend.
+- **Pink stills on iPad.** `PlanStage.Develop` reads from a single-sample copy, as reading a multisampled film gave magenta on iOS.
+- Removed `ModelGestures`, `ViewModeController` and `ArChat`.
+- **Not verified on a device:** the pink fix, frame rate, the glass over a real camera feed, and touch in AR.
+
 ## V24: One way back, and calmer dark glass (2026-12-29)
 
 - `UiKit.BackButton`: one round glass button for every page inside the panel (rooms, renders, Versions, Chats, choices),

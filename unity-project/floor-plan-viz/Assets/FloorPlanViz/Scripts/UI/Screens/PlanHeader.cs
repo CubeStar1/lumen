@@ -47,6 +47,9 @@ namespace FloorPlanViz.UI
         [SerializeField] Button coverButton;
         [SerializeField] TMP_Text coverText;
 
+        [Tooltip("Shows that the panel can be opened up, or folded.")]
+        [SerializeField] RectTransform foldMark;
+
         [Header("One place in it")]
         [SerializeField] GameObject place;
         [SerializeField] Button backButton;
@@ -102,12 +105,20 @@ namespace FloorPlanViz.UI
         }
 
         /// <param name="sheet">Whether the panel is a phone's sheet.</param>
-        /// <param name="coverHeight">How tall the picture at the top of the first tab is.</param>
-        public void Arrange(bool sheet, float coverHeight)
+        /// <param name="coverHeight">How tall the picture at the top of the first tab is, or 0 for none.</param>
+        /// <param name="folds">Whether the panel is a card that folds up to just this header.</param>
+        public void Arrange(bool sheet, float coverHeight, bool folds)
         {
+            foldMark.gameObject.SetActive(folds);
             (isSheet, cover) = (sheet, coverHeight);
             placed = -1f;
             Title();
+        }
+
+        /// <summary>How far a panel that folds is open, from 0 to 1.</summary>
+        public float Unfolded
+        {
+            set => foldMark.localRotation = Quaternion.Euler(0f, 0f, 180f * value);
         }
 
         public void MarkTab(PlanTab open)
@@ -128,7 +139,8 @@ namespace FloorPlanViz.UI
             titleText.text = isSheet ? planName : Tabs[(int)tab];
             var opens = isSheet && hasMenu;
             titleArrow.SetActive(opens);
-            titleButton.interactable = opens;
+            // Without anything to open, a tap goes on to the sheet's handle beneath.
+            titleButton.enabled = opens;
         }
 
         public void ShowHome(IReadOnlyList<Fact> facts)
@@ -153,7 +165,7 @@ namespace FloorPlanViz.UI
         /// <summary>Has the title glide between the foot of the cover and the top of the panel as tabs change.</summary>
         void Update()
         {
-            var goal = tab == PlanTab.Overview ? 1f : 0f;
+            var goal = tab == PlanTab.Overview && cover > 0f ? 1f : 0f;
             coverButton.gameObject.SetActive(goal > 0f);
             if (placed < 0f || !home.activeInHierarchy)
                 (raised, speed) = (goal, 0f);

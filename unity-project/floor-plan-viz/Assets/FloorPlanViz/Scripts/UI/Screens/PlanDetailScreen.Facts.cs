@@ -29,8 +29,8 @@ namespace FloorPlanViz.UI
 
         void ArrangePanel()
         {
-            var height = layout.IsSheet ? PhoneCoverHeight : CoverHeight;
-            header.Arrange(layout.IsSheet, height);
+            var height = IsInAr ? 0f : layout.IsSheet ? PhoneCoverHeight : CoverHeight;
+            header.Arrange(layout.IsSheet, height, folds: layout.IsCard);
             overview.Arrange(height);
             photos.IsNarrow = layout.IsSheet;
         }
@@ -139,7 +139,7 @@ namespace FloorPlanViz.UI
         /// <summary>Takes the model's picture for the cover as soon as nothing else is going on with it.</summary>
         void TakePortrait()
         {
-            if (!needsPortrait || coverPhoto != null || Tab != PlanTab.Overview || picked != null || Selected != View.Model || !preview.IsReady)
+            if (IsInAr || !needsPortrait || coverPhoto != null || Tab != PlanTab.Overview || picked != null || Selected != View.Model || !preview.IsReady)
                 return;
             if (portrait == null)
                 portrait = new RenderTexture(PortraitWidth, Mathf.RoundToInt(PortraitWidth * CoverHeight / DetailLayout.MaxPanel), 24, RenderTextureFormat.ARGB32)

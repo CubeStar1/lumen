@@ -27,9 +27,13 @@ namespace FloorPlanViz.UI
         {
             var isLooking = compareBar.IsVisible || versionBar.IsVisible;
             var hasRoom = Selected != View.Original && !isLooking && !(layout.IsSheet && chatPanel.IsVisible);
-            modelMenu.IsAvailable = hasRoom && Selected == View.Model && !sun.IsShown && !photos.IsShown && !direction.IsOpen;
+            var isWalking = IsInAr && photos.IsInside && photos.Current == null;
+            modelMenu.IsInside = isWalking;
+            modelMenu.Place(!layout.IsSheet, layout.IsSheet ? EyeSide : stageBar.Beside, !layout.IsSheet ? EyeTop : isWalking ? EyeOverBar : EyeFoot);
+            modelMenu.IsAvailable = hasRoom && Selected == View.Model && !sun.IsShown && (!photos.IsShown || isWalking) && !direction.IsOpen;
             doorPill.gameObject.SetActive(hasRoom && vastu != null && !direction.IsOpen && picked == null && !isAtDoor);
-            ViewPicker.gameObject.SetActive(!photos.IsShown);
+            ViewPicker.gameObject.SetActive(!photos.IsShown && !IsInAr);
+            layout.IsAsking = direction.IsOpen;
             levelPicker.gameObject.SetActive(IsBuilding && photos.Current == null);
             preview.IsCovered = photos.Current != null;
             zoom.ShowsStill = Selected == View.Model && photos.Current == null;

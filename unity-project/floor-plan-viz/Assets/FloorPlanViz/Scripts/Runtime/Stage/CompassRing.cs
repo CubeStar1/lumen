@@ -34,6 +34,12 @@ namespace FloorPlanViz.Stage
 
         public bool IsShown => gameObject.activeSelf;
 
+        /// <summary>Whoever looks at it, whom the letters turn to.</summary>
+        public Transform Viewer
+        {
+            set => viewer = value;
+        }
+
         /// <summary>How far from the middle of the stage it reaches.</summary>
         public float Reach { get; private set; }
 

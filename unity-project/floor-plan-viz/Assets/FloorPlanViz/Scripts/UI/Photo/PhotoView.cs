@@ -25,6 +25,7 @@ namespace FloorPlanViz.UI
         List<Photo> ordered = new();
         string room;
         bool isTaking;
+        bool wantsInside;
 
         /// <summary>Photos have been brought up, put away, or begun to be taken from somewhere else.</summary>
         public event Action Changed;
@@ -72,6 +73,29 @@ namespace FloorPlanViz.UI
         public bool IsNarrow
         {
             set => shutter.Reel.IsNarrow = value;
+        }
+
+        /// <summary>Whether the page is over the camera's view of the room.</summary>
+        public bool IsInAr
+        {
+            set
+            {
+                walk.IsOnFoot = false;
+                shutter.IsInAr = value;
+                ShowControls();
+            }
+        }
+
+        /// <summary>Whether the inside is walked on the viewer's own feet rather than with the thumbs.</summary>
+        public bool IsOnFoot
+        {
+            set
+            {
+                walk.IsOnFoot = value;
+                if (IsInside)
+                    InsideRequested?.Invoke();
+                ShowControls();
+            }
         }
 
         IEnumerable<PhotoStrip> Strips => new[] { roomStrip, panel.Strip };
@@ -136,6 +160,8 @@ namespace FloorPlanViz.UI
         /// <param name="isInside">Whether to start from inside the model.</param>
         public void Begin(bool isInside)
         {
+            isInside |= wantsInside;
+            wantsInside = false;
             if (!isTaking)
             {
                 isTaking = true;
@@ -257,6 +283,12 @@ namespace FloorPlanViz.UI
 
         void ShowMode()
         {
+            if (!isTaking)
+            {
+                wantsInside = shutter.IsInside;
+                TabRequested?.Invoke();
+                return;
+            }
             if (IsInside)
                 InsideRequested?.Invoke();
             else
@@ -291,7 +323,7 @@ namespace FloorPlanViz.UI
         void ShowControls()
         {
             shutter.Show(isTaking, Current);
-            walkControls.SetActive(IsChoosing && IsInside);
+            walkControls.SetActive(IsChoosing && IsInside && !walk.IsOnFoot);
         }
 
         static void SetVisible(AppScreen screen, bool visible, bool cut)

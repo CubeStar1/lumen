@@ -27,6 +27,9 @@ namespace FloorPlanViz.UI
         const float EyeSide = 16f;
         const float EyeFoot = 34f;
 
+        /// <summary>The same where the bar for renders has the foot of a phone's picture to itself.</summary>
+        const float EyeOverBar = 98f;
+
         /// <summary>How high above the foot of the page the floor plan starts, to clear the controls there.</summary>
         public const float OutlineFoot = 100f;
 
@@ -42,6 +45,9 @@ namespace FloorPlanViz.UI
         static readonly string[] ViewsWithOriginal = { "3D", "Plan", "Original" };
 
         [SerializeField] DetailLayout layout;
+
+        [Tooltip("The strip that the page is dragged away by.")]
+        [SerializeField] GameObject edge;
         [SerializeField] PlanHeader header;
 
         [Header("Picture")]
@@ -203,12 +209,16 @@ namespace FloorPlanViz.UI
             modelMenu.Prepare();
             modelMenu.Changed += DressModel;
             modelMenu.ResetRequested += ShowWhole;
+            modelMenu.ThumbsChanged += on => photos.IsOnFoot = !on;
             doorPill.ChangeRequested += () => DirectionRequested?.Invoke();
             preview.Built += OnBuilt;
             preview.Tapped += room =>
             {
-                if (!photos.IsShown && !direction.IsOpen)
-                    Pick(room);
+                if (photos.IsShown || direction.IsOpen)
+                    return;
+                Pick(room);
+                if (room == null && layout.IsCard)
+                    layout.LowerSheet();
             };
             preview.DoubleTapped += ShowWhole;
             outline.Tapped += room =>
@@ -219,7 +229,6 @@ namespace FloorPlanViz.UI
             layout.Arranged += () =>
             {
                 stageBar.Arrange(eye: !layout.IsSheet);
-                modelMenu.Place(!layout.IsSheet, layout.IsSheet ? EyeSide : stageBar.Beside, layout.IsSheet ? EyeFoot : EyeTop);
                 ArrangePanel();
                 ShowControls();
             };
@@ -556,6 +565,8 @@ namespace FloorPlanViz.UI
         public void ShowVersions(VersionLog log, int? seen)
         {
             versionsPanel.Show(log, seen);
+            if (layout.IsCard && seen == null)
+                layout.RaiseSheet();
             ShowSubject();
         }
 
@@ -751,7 +762,8 @@ namespace FloorPlanViz.UI
         protected override void Update()
         {
             base.Update();
-            var isCovered = Selected == View.Original || (Selected == View.Model && (preview.IsReady || zoom.Still != null));
+            header.Unfolded = layout.Raised;
+            var isCovered = IsInAr || Selected == View.Original || (Selected == View.Model && (preview.IsReady || zoom.Still != null));
             outlineGroup.alpha = Mathf.MoveTowards(outlineGroup.alpha, isCovered ? 0f : 1f, Time.unscaledDeltaTime * OutlineFade);
             outlineGroup.blocksRaycasts = !isCovered;
             preview.IsDark = (photos.IsInside && ShowsDarkRoom) || photos.Current is { View: PhotoVantage.Inside };
@@ -811,7 +823,9 @@ namespace FloorPlanViz.UI
             Focus();
             ShowControls();
             ShowSubject();
-            if (choice != null)
+            if (choice != null && layout.IsCard && !photos.IsShown)
+                layout.RaiseSheet();
+            else if (choice != null)
                 layout.LowerSheet();
             if (!chatPanel.IsVisible)
                 ShowPlace();

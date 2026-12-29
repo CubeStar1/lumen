@@ -15,7 +15,7 @@ namespace FloorPlanViz.Stage
     /// The 3D scene outside AR. It fills the screen while a plan is being made, from the photo to the finished model, and afterwards draws that
     /// model into a texture for the plan's page, from outside or, at life size, as someone standing in it sees it.
     /// </summary>
-    public sealed class PlanStage : MonoBehaviour
+    public sealed partial class PlanStage : MonoBehaviour
     {
         const float ModelSize = 1f;
         const float RevealSeconds = 2.6f;
@@ -103,18 +103,22 @@ namespace FloorPlanViz.Stage
         public StageCamera Camera => stageCamera;
 
         /// <summary>Whether the model is being seen from inside, at life size.</summary>
-        public bool IsInside => visitor != null;
+        public bool IsInside => visitor != null || IsAround;
 
         /// <summary>The model is about to go, or to be seen from outside again, while someone stands in it.</summary>
         public event Action Emptied;
 
-        /// <summary>The camera the live picture is drawn with.</summary>
-        Camera Viewer => visitor != null ? visitor : stageCamera.View;
+        /// <summary>The camera the stage is seen through.</summary>
+        Camera Viewer => visitor != null ? visitor : IsInRoom ? room : stageCamera.View;
 
         /// <summary>Stops redrawing the preview, so the page can scroll without paying for it.</summary>
         public bool IsPaused
         {
-            set => Viewer.enabled = scenery.activeSelf && model != null && !value;
+            set
+            {
+                if (!ShowsRoom)
+                    Viewer.enabled = scenery.activeSelf && model != null && !value;
+            }
         }
 
         void Awake() => Hide();
@@ -192,10 +196,15 @@ namespace FloorPlanViz.Stage
             SetMood(isWorking: false);
             SetSky(SkyTone.Day);
             Resize(width, height);
-            stageCamera.View.targetTexture = preview;
             stageCamera.Raise = 0f;
             stageCamera.Clear = clear;
-            stageCamera.View.enabled = true;
+            if (IsInRoom)
+                ShowPlainLight();
+            else
+            {
+                stageCamera.View.targetTexture = preview;
+                stageCamera.View.enabled = true;
+            }
             if (!keepsView)
             {
                 stageCamera.Drift = PreviewDrift;
@@ -212,7 +221,8 @@ namespace FloorPlanViz.Stage
         {
             Resize(width, height);
             stageCamera.Clear = clear;
-            Viewer.targetTexture = preview;
+            if (!ShowsRoom)
+                Viewer.targetTexture = preview;
             if (visitor != null)
                 ClearView.Apply(visitor, clear);
         }
@@ -225,14 +235,13 @@ namespace FloorPlanViz.Stage
         {
             HideCompass();
             HideSun();
-            stageCamera.View.enabled = false;
+            Viewer.enabled = false;
             stageCamera.View.targetTexture = null;
             visitor = eyes;
             visitor.targetTexture = preview;
             ClearView.Apply(visitor, stageCamera.Clear);
-            Seat(1f);
-            model.BaseVisible = false;
-            model.SetOccupant(eyes.transform);
+            PutAway();
+            Dress(eyes.transform);
             surroundings.ShowGarden(model.transform, model.Light);
             Physics.SyncTransforms();
         }
@@ -240,16 +249,26 @@ namespace FloorPlanViz.Stage
         /// <summary>Puts the model back on the stage, to be seen from outside as it was before.</summary>
         public void ComeOut()
         {
-            if (visitor == null)
+            if (!IsInside)
                 return;
-            visitor.targetTexture = null;
-            ClearView.Apply(visitor, ClearView.Whole);
-            visitor.enabled = false;
-            visitor = null;
+            IsAround = false;
+            if (visitor != null)
+            {
+                visitor.targetTexture = null;
+                ClearView.Apply(visitor, ClearView.Whole);
+                visitor.enabled = false;
+                visitor = null;
+            }
             Emptied?.Invoke();
-            surroundings.ShowStudio();
-            stageCamera.View.targetTexture = preview;
-            stageCamera.View.enabled = scenery.activeSelf;
+            ShowPlainLight();
+            Lay();
+            if (IsInRoom)
+                room.enabled = true;
+            else
+            {
+                stageCamera.View.targetTexture = preview;
+                stageCamera.View.enabled = scenery.activeSelf;
+            }
             if (model == null)
                 return;
             model.SetOccupant(null);
@@ -261,9 +280,11 @@ namespace FloorPlanViz.Stage
         /// <summary>Takes a picture of just what the clear part of the live one shows, with about this many pixels, as a JPEG.</summary>
         public async Awaitable<byte[]> Capture(int pixels, CancellationToken cancellation)
         {
-            var viewer = Viewer;
-            var clear = stageCamera.Clear;
-            var size = Vector2.Scale(clear.size, new Vector2(preview.width, preview.height));
+            var isThroughRoom = ShowsRoom;
+            var viewer = isThroughRoom ? stageCamera.View : Viewer;
+            var clear = isThroughRoom ? ClearView.Whole : stageCamera.Clear;
+            var seen = isThroughRoom ? new Vector2(room.pixelWidth, room.pixelHeight) : new Vector2(preview.width, preview.height);
+            var size = Vector2.Scale(clear.size, seen);
             size *= Mathf.Sqrt(pixels / (size.x * size.y));
             var film = Film(Mathf.RoundToInt(size.x), Mathf.RoundToInt(size.y));
             try
@@ -273,8 +294,10 @@ namespace FloorPlanViz.Stage
                     SetPaper(Paper);
                 viewer.targetTexture = film;
                 ClearView.Apply(viewer, ClearView.Whole);
+                if (isThroughRoom)
+                    StandIn();
                 RenderPipeline.SubmitRenderRequest(viewer, new UniversalRenderPipeline.SingleCameraRequest { destination = film });
-                viewer.targetTexture = preview;
+                viewer.targetTexture = isThroughRoom ? null : preview;
                 ClearView.Apply(viewer, clear);
                 if (!IsInside)
                     SetSky(SkyTone.Day);
@@ -355,14 +378,14 @@ namespace FloorPlanViz.Stage
                 return;
             sunlight = null;
             sunPath.Hide();
-            surroundings.ShowStudio();
+            ShowPlainLight();
             SetSky(SkyTone.Day);
         }
 
         void SetSky(SkyTone tone)
         {
             sky = tone;
-            StageSky.Show(tone);
+            StageSky.Show(ShowsRoom ? Pale : tone);
             stageCamera.View.clearFlags = CameraClearFlags.Skybox;
         }
 
@@ -413,7 +436,7 @@ namespace FloorPlanViz.Stage
             camera.targetTexture = screen;
             model.IsLidded = false;
             (model.LabelsVisible, model.VisibleUpTo) = (labels, upTo);
-            surroundings.ShowStudio();
+            ShowPlainLight();
             SetSky(before);
             return true;
         }
@@ -473,7 +496,7 @@ namespace FloorPlanViz.Stage
             if (model == null)
                 return null;
             Physics.SyncTransforms();
-            return Physics.Raycast(stageCamera.View.ViewportPointToRay(viewport), out var hit, Reach)
+            return Physics.Raycast(Viewer.ViewportPointToRay(viewport), out var hit, Reach)
                 ? model.RoomAt(hit.point, hit.normal, hit.transform)
                 : null;
         }
@@ -567,7 +590,7 @@ namespace FloorPlanViz.Stage
             var (screen, before) = (camera.targetTexture, sky);
             around.ForEach(o => o.SetActive(false));
             live.gameObject.SetActive(false);
-            if (sunlight != null)
+            if (sunlight != null || IsInRoom)
                 surroundings.ShowStudio();
             try
             {
@@ -594,6 +617,8 @@ namespace FloorPlanViz.Stage
                 around.ForEach(o => o.SetActive(true));
                 if (sunlight != null)
                     MoveSun(sun);
+                else if (IsInRoom)
+                    ShowPlainLight();
             }
         }
 
@@ -610,12 +635,30 @@ namespace FloorPlanViz.Stage
         /// <summary>Turns what has been drawn on a film into a picture that can be kept.</summary>
         static async Awaitable<Texture2D> Develop(RenderTexture film, CancellationToken cancellation)
         {
-            var pixels = await AsyncGPUReadback.RequestAsync(film, 0, TextureFormat.RGBA32);
-            cancellation.ThrowIfCancellationRequested();
-            var picture = new Texture2D(film.width, film.height, TextureFormat.RGBA32, false) { name = "Plan picture", wrapMode = TextureWrapMode.Clamp };
-            picture.LoadRawTextureData(pixels.GetData<byte>());
-            picture.Apply(false);
-            return picture;
+            var print = Print(film);
+            try
+            {
+                var pixels = await AsyncGPUReadback.RequestAsync(print, 0, TextureFormat.RGBA32);
+                cancellation.ThrowIfCancellationRequested();
+                var picture = new Texture2D(print.width, print.height, TextureFormat.RGBA32, false) { name = "Plan picture", wrapMode = TextureWrapMode.Clamp };
+                picture.LoadRawTextureData(pixels.GetData<byte>());
+                picture.Apply(false);
+                return picture;
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(print);
+            }
+        }
+
+        /// <summary>Copies a film to a texture with a single sample for each pixel. Reading a film itself gives plain magenta on iOS.</summary>
+        static RenderTexture Print(RenderTexture film)
+        {
+            var print = RenderTexture.GetTemporary(new RenderTextureDescriptor(film.width, film.height, RenderTextureFormat.ARGB32, 0) { sRGB = true });
+            var active = RenderTexture.active;
+            Graphics.Blit(film, print);
+            RenderTexture.active = active;
+            return print;
         }
 
         /// <summary>Draws the stage once, now, without switching its camera on.</summary>
@@ -713,7 +756,7 @@ namespace FloorPlanViz.Stage
         {
             model = built;
             model.LabelsVisible = false;
-            model.LabelViewer = stageCamera.View;
+            model.LabelViewer = Viewer;
             Seat(ScaleOf(geometry));
         }
 
@@ -774,7 +817,8 @@ namespace FloorPlanViz.Stage
         {
             if (preview == null)
                 return;
-            Viewer.targetTexture = null;
+            if (!ShowsRoom)
+                Viewer.targetTexture = null;
             preview.Release();
             Destroy(preview);
         }

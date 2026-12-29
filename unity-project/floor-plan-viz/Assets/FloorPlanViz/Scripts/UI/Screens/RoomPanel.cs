@@ -4,12 +4,15 @@ using FloorPlanViz.Data;
 using FloorPlanViz.Geometry;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace FloorPlanViz.UI
 {
     /// <summary>Everything about the one room that is picked out: its sun, its place by Vastu, its photos and its furniture.</summary>
     public sealed class RoomPanel : AppScreen
     {
+        [Tooltip("The way into the room, in AR.")]
+        [SerializeField] Button walkButton;
         [SerializeField] FactRow sunRow;
         [SerializeField] FactRow vastuRow;
         [SerializeField] GameObject furnitureCard;
@@ -23,8 +26,15 @@ namespace FloorPlanViz.UI
         /// <summary>One of the page's other tabs is wanted, for the same room.</summary>
         public event Action<PlanTab> TabRequested;
 
+        /// <summary>Whether the room can be walked into from here.</summary>
+        public bool IsInAr
+        {
+            set => walkButton.gameObject.SetActive(value);
+        }
+
         void Awake()
         {
+            walkButton.onClick.AddListener(() => TabRequested?.Invoke(PlanTab.Renders));
             sunRow.Tapped += () => TabRequested?.Invoke(PlanTab.Sunlight);
             vastuRow.Tapped += () => TabRequested?.Invoke(PlanTab.Vastu);
         }

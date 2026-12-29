@@ -7,7 +7,7 @@ using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
 namespace FloorPlanViz.AR
 {
-    /// <summary>Taps and two-finger gestures on the AR view, ignoring touches that land on UI.</summary>
+    /// <summary>Taps on the AR view, but for those that land on UI.</summary>
     public static class ScreenInput
     {
         /// <summary>How far the mouse may move during a click, in pixels.</summary>
@@ -35,39 +35,12 @@ namespace FloorPlanViz.AR
             return pressedOnView && Mouse.current.leftButton.wasReleasedThisFrame && Vector2.Distance(position, pressedAt) < ClickSlack;
         }
 
-        /// <summary>The mouse's stand-ins for two fingers: how far it is dragged sideways, in pixels, and turns of its wheel.</summary>
-        public static bool TryGetMouse(out float drag, out float wheel)
-        {
-            drag = wheel = 0f;
-            var mouse = Mouse.current;
-            if (mouse == null)
-                return false;
-            ReadPress();
-            var position = mouse.position.ReadValue();
-            if (pressedOnView && mouse.leftButton.isPressed && Vector2.Distance(position, pressedAt) >= ClickSlack)
-                drag = mouse.delta.ReadValue().x;
-            wheel = IsOverUi(position) ? 0f : Mathf.Clamp(mouse.scroll.ReadValue().y, -1f, 1f);
-            return drag != 0f || wheel != 0f;
-        }
-
         static void ReadPress()
         {
             if (Mouse.current is not { } mouse || !mouse.leftButton.wasPressedThisFrame)
                 return;
             pressedAt = mouse.position.ReadValue();
             pressedOnView = !IsOverUi(pressedAt);
-        }
-
-        public static bool TryGetTwoFingers(out Vector2 first, out Vector2 second)
-        {
-            if (Touch.activeTouches.Count == 2)
-            {
-                first = Touch.activeTouches[0].screenPosition;
-                second = Touch.activeTouches[1].screenPosition;
-                return true;
-            }
-            first = second = default;
-            return false;
         }
 
         static bool IsOverUi(Vector2 screenPosition)

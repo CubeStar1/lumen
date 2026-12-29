@@ -22,8 +22,8 @@ namespace FloorPlanViz.UI
 
         public bool Has(string name) => File.Exists(PathOf(name));
 
-        /// <summary>The name of any one picture that starts like this, or null.</summary>
-        public string Find(string start) => Path.GetFileNameWithoutExtension(Directory.EnumerateFiles(folder, $"{start}*.jpg").FirstOrDefault());
+        /// <summary>The name of any one picture that starts and ends like this, or null.</summary>
+        public string Find(string start, string end) => Path.GetFileNameWithoutExtension(Directory.EnumerateFiles(folder, $"{start}*{end}.jpg").FirstOrDefault());
 
         /// <summary>Reads a picture. Null if there is none, or it can't be read, in which case it is thrown away.</summary>
         public async Awaitable<Texture2D> LoadAsync(string name, CancellationToken cancellation)

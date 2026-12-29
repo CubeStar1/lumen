@@ -54,6 +54,7 @@ namespace FloorPlanViz.Editor
             view.fieldOfView = 36f;
             view.nearClipPlane = 0.05f;
             view.farClipPlane = 30f;
+            view.cullingMask = ~(1 << VirtualRoom.Layer);
             view.GetUniversalAdditionalCameraData().renderPostProcessing = true;
             return camera.GetComponent<StageCamera>();
         }

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FloorPlanViz.Editor
 {
-    /// <summary>The colours a conversation is set in: on a page's panel, or on dark glass over the camera view.</summary>
+    /// <summary>The colours a conversation is set in, on a page's panel.</summary>
     sealed class ChatInk
     {
         public Color Text { get; private set; }
@@ -13,7 +13,6 @@ namespace FloorPlanViz.Editor
         public Color Bubble { get; private set; }
         public Color Link { get; private set; }
         public Color StopDisc { get; private set; }
-        public bool IsGlass { get; private set; }
 
         public static readonly ChatInk OnPaper = new()
         {
@@ -24,18 +23,6 @@ namespace FloorPlanViz.Editor
             Bubble = Theme.Accent,
             Link = Theme.Accent,
             StopDisc = Theme.Label,
-        };
-
-        public static readonly ChatInk OnGlass = new()
-        {
-            Text = Theme.OnGlass,
-            Faint = Theme.OnGlass.WithAlpha(0.65f),
-            Line = Theme.OnGlass.WithAlpha(0.1f),
-            Tile = Theme.OnGlass.WithAlpha(0.08f),
-            Bubble = Theme.Accent,
-            Link = Theme.Hologram,
-            StopDisc = Theme.OnGlass.WithAlpha(0.3f),
-            IsGlass = true,
         };
     }
 }

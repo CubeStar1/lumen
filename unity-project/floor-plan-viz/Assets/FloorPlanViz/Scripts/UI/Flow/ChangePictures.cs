@@ -21,7 +21,7 @@ namespace FloorPlanViz.UI
         const int Height = 600;
 
         /// <summary>Goes up when pictures are to be taken differently, so that those already kept are taken again.</summary>
-        const int Look = 1;
+        const int Look = 2;
 
         readonly PlanApiClient api;
         readonly PlanStage stage;

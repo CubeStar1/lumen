@@ -35,9 +35,16 @@ namespace FloorPlanViz.UI
         [SerializeField] Button arButton;
         [SerializeField] TMP_Text arText;
 
+        [Tooltip("What takes the AR button's place while in AR, to go back to the picture of the model.")]
+        [SerializeField] Button modelButton;
+        [SerializeField] TMP_Text modelText;
+
         bool hasEye;
+        bool isInAr;
 
         public event Action BackRequested;
+
+        /// <summary>Into AR is wanted, or out of it.</summary>
         public event Action ArRequested;
 
         /// <summary>What can be done with the plan is wanted, beside its name.</summary>
@@ -52,7 +59,20 @@ namespace FloorPlanViz.UI
         {
             backButton.onClick.AddListener(() => BackRequested?.Invoke());
             nameButton.onClick.AddListener(() => MenuRequested?.Invoke(pill));
-            arButton.onClick.AddListener(() => ArRequested?.Invoke());
+            foreach (var button in new[] { arButton, modelButton })
+                button.onClick.AddListener(() => ArRequested?.Invoke());
+        }
+
+        /// <summary>Whether the page is over the camera's view of the room.</summary>
+        public bool IsInAr
+        {
+            set
+            {
+                isInAr = value;
+                arButton.gameObject.SetActive(!isInAr);
+                modelButton.gameObject.SetActive(isInAr);
+                Arrange(hasEye);
+            }
         }
 
         /// <param name="hasMenu">Whether there is anything to be done with the plan yet.</param>
@@ -76,7 +96,9 @@ namespace FloorPlanViz.UI
             var isNarrow = width < Narrow;
             var button = isNarrow ? NarrowButton : WideButton;
             arText.text = isNarrow ? "AR" : "View in AR";
-            ((RectTransform)arButton.transform).sizeDelta = new Vector2(button, Control);
+            modelText.text = isNarrow ? "3D" : "View in 3D";
+            foreach (var end in new[] { arButton, modelButton })
+                ((RectTransform)end.transform).sizeDelta = new Vector2(button, Control);
 
             var size = new Vector2(isNarrow ? NarrowPicker : Picker, Control);
             var right = Side + button + (hasEye ? Control + Gap : 0f);

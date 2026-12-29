@@ -53,6 +53,9 @@ namespace FloorPlanViz.UI
         /// <summary>Whether the picture changes all the time, and has to be softened anew for every frame.</summary>
         public bool IsLive { private get; set; }
 
+        /// <summary>Whether there is a lot to see in the picture, as in a real room, so that panels with much to read on them are to be milkier.</summary>
+        public bool IsBusy { get; set; }
+
         /// <summary>
         /// Whether all glass over the picture is smoky, so a page keeps to one tone, or null for each sheet to go by what is behind it.
         /// </summary>

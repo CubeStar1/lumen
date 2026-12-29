@@ -29,9 +29,6 @@ namespace FloorPlanViz.AR
 
         [SerializeField] Camera view;
 
-        [Tooltip("The camera this one takes over from, if any.")]
-        [SerializeField] Camera arView;
-
         [SerializeField] VirtualJoystick joystick;
         [SerializeField] LookPad lookPad;
 
@@ -69,18 +66,12 @@ namespace FloorPlanViz.AR
             spawn = feet;
             spawnHeading = heading;
             gameObject.SetActive(true);
-            if (arView != null)
-                arView.enabled = false;
             Respawn();
         }
 
         public void End()
         {
-            if (!IsActive)
-                return;
             gameObject.SetActive(false);
-            if (arView != null)
-                arView.enabled = true;
         }
 
         void Update()

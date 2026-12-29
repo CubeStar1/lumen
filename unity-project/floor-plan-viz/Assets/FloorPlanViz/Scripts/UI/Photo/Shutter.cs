@@ -13,6 +13,7 @@ namespace FloorPlanViz.UI
     public sealed class Shutter : MonoBehaviour
     {
         static readonly string[] Modes = { "From above", "Stand inside" };
+        static readonly string[] ArModes = { "Table", "Walk in" };
 
         [SerializeField] SegmentedControl modePicker;
         [SerializeField] PhotoReel reel;
@@ -24,6 +25,7 @@ namespace FloorPlanViz.UI
 
         float? workingSince;
         PhotoQuality workingQuality;
+        bool isInAr;
 
         public event Action ModeChanged;
         public event Action RenderRequested;
@@ -31,6 +33,16 @@ namespace FloorPlanViz.UI
         public PhotoReel Reel => reel;
 
         public bool IsInside => modePicker.Selected == 1;
+
+        /// <summary>Whether the page is in AR, where the switch between outside and inside is there on every tab.</summary>
+        public bool IsInAr
+        {
+            set
+            {
+                isInAr = value;
+                modePicker.SetSegments(value ? ArModes : Modes, modePicker.Selected);
+            }
+        }
 
         /// <summary>Has to be called before anything else, as the bar is switched off until it is first needed.</summary>
         public void Prepare()
@@ -45,7 +57,7 @@ namespace FloorPlanViz.UI
         public void Show(bool isShown, Photo photo)
         {
             gameObject.SetActive(isShown);
-            modePicker.gameObject.SetActive(isShown && photo == null);
+            modePicker.gameObject.SetActive((isShown || isInAr) && photo == null);
             renderText.text = photo == null ? "Render" : photo.IsCurrent ? "Render again" : "New render";
         }
 

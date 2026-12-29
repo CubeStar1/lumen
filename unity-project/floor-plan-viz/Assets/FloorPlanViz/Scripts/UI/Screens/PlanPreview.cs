@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using FloorPlanViz.Data;
 using FloorPlanViz.Model;
+using FloorPlanViz.Rendering;
 using FloorPlanViz.Stage;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -13,7 +14,7 @@ namespace FloorPlanViz.UI
 {
     /// <summary>
     /// The live 3D model on a plan's page. One finger turns and tilts it, two fingers move closer or away, a tap picks a room and a double tap
-    /// goes back to the whole model.
+    /// goes back to the whole model. In AR the camera's view of the room is in its place, and fingers move the model itself.
     /// </summary>
     [RequireComponent(typeof(RawImage), typeof(CanvasGroup), typeof(GlassBackdrop))]
     public sealed class PlanPreview : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IInitializePotentialDragHandler, IDragHandler, IScrollHandler
@@ -89,6 +90,12 @@ namespace FloorPlanViz.UI
                 stage.HideCompass();
         }
 
+        /// <summary>What takes the model in hand while it stands in the real room.</summary>
+        public IModelHandling Handling { private get; set; }
+
+        /// <summary>Has the picture drawn again after the stage has been in the room, or before it goes there.</summary>
+        public void Renew() => drawnSize = Vector2.zero;
+
         /// <summary>Whether the glass over the picture is dark, as it is inside a room.</summary>
         public bool IsDark
         {
@@ -148,7 +155,13 @@ namespace FloorPlanViz.UI
         /// <summary>Draws a room of the model as it looks with the sun at a point.</summary>
         public void PictureRoom(int level, RoomData room, SunPoint sun, RenderTexture film) => stage.PictureRoom(level, room, sun, film);
 
-        public void ShowWhole() => stage.ResetView();
+        public void ShowWhole()
+        {
+            if (stage.ShowsRoom)
+                Handling.Straighten();
+            else
+                stage.ResetView();
+        }
 
         RectTransform Area => (RectTransform)transform;
 
@@ -209,9 +222,11 @@ namespace FloorPlanViz.UI
         {
             if (isShown && wanted != null && prepared != wanted && !stack.IsMoving)
                 Begin();
-            var isSeen = isShown && !IsCovered && image.enabled;
-            glass.Source = photo.enabled ? photo.texture : isSeen ? image.texture : StageSky.Day;
-            glass.IsLive = isSeen && !stack.IsMoving;
+            var isThroughRoom = stage.ShowsRoom;
+            var isSeen = isShown && !IsCovered && image.enabled && !isThroughRoom;
+            glass.Source = photo.enabled ? photo.texture : isSeen ? image.texture : isThroughRoom ? ViewCopy.Picture : StageSky.Day;
+            glass.IsBusy = isThroughRoom && !photo.enabled;
+            glass.IsLive = (isSeen && !stack.IsMoving) || (isThroughRoom && !photo.enabled);
             if (image.enabled && !stack.IsMoving)
                 strength = Mathf.MoveTowards(strength, 1f, Time.unscaledDeltaTime / FadeSeconds);
             // While the page moves, the window it is in shows the last picture of the model.
@@ -298,6 +313,8 @@ namespace FloorPlanViz.UI
             }
             pressedAt = at;
             stage.Camera.Drift = 0f;
+            if (stage.ShowsRoom && fingers.Count == 1)
+                Handling.Take(stage.RoomAt(Rect.PointToNormalized(Area.rect, at)) != null);
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -307,9 +324,18 @@ namespace FloorPlanViz.UI
             var at = Locate(eventData);
             isTap &= (at - pressedAt).magnitude < TapDistance;
             var spread = Spread();
+            var slant = Slant();
             fingers[eventData.pointerId] = at;
             if (isTap)
                 return;
+            if (stage.ShowsRoom)
+            {
+                if (fingers.Count == 1)
+                    Handling.Drag(Area.TransformPoint(before), Area.TransformPoint(at));
+                else if (spread > 1f)
+                    Handling.Pinch(Spread() / spread, Mathf.DeltaAngle(Slant(), slant));
+                return;
+            }
             if (fingers.Count > 1)
             {
                 if (spread > 1f)
@@ -326,6 +352,8 @@ namespace FloorPlanViz.UI
         {
             if (!fingers.Remove(eventData.pointerId) || fingers.Count > 0)
                 return;
+            if (stage.ShowsRoom)
+                Handling.Let();
             if (isTap)
                 tapWaitsUntil = Time.unscaledTime + DoubleTapSeconds;
             else
@@ -334,8 +362,14 @@ namespace FloorPlanViz.UI
 
         public void OnScroll(PointerEventData eventData)
         {
+            var turns = Mathf.Clamp(eventData.scrollDelta.y, -1f, 1f);
+            if (stage.ShowsRoom)
+            {
+                Handling.Scroll(turns);
+                return;
+            }
             stage.Camera.Drift = 0f;
-            stage.Camera.Approach(Mathf.Pow(WheelStep, Mathf.Clamp(eventData.scrollDelta.y, -1f, 1f)));
+            stage.Camera.Approach(Mathf.Pow(WheelStep, turns));
         }
 
         /// <summary>How far apart the fingers are.</summary>
@@ -343,6 +377,15 @@ namespace FloorPlanViz.UI
         {
             var centre = fingers.Values.Aggregate(Vector2.zero, (sum, finger) => sum + finger) / fingers.Count;
             return fingers.Values.Sum(finger => (finger - centre).magnitude);
+        }
+
+        /// <summary>Which way the line between two fingers lies, in degrees.</summary>
+        float Slant()
+        {
+            if (fingers.Count != 2)
+                return 0f;
+            var across = fingers.OrderBy(f => f.Key).Select(f => f.Value).ToArray();
+            return Mathf.Atan2(across[1].y - across[0].y, across[1].x - across[0].x) * Mathf.Rad2Deg;
         }
 
         Vector2 Locate(PointerEventData eventData)

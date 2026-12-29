@@ -7,7 +7,8 @@ namespace FloorPlanViz.UI
     /// <summary>
     /// Lays a plan's details over its picture, which fills the screen: beside the model on a wide screen, below it on an upright tablet, and on
     /// a phone on a sheet that can be pulled up over it. The tabs, the panel and the message box are sheets of glass of their own, one under the
-    /// other. On a phone the tabs are at the foot, in place of the message box, which comes up for a conversation.
+    /// other. On a phone the tabs are at the foot, in place of the message box, which comes up for a conversation. In AR they are there on any
+    /// screen, within reach of the thumbs that hold it, and the panel is folded up to its header to leave the room in view.
     /// </summary>
     public sealed class DetailLayout : MonoBehaviour
     {
@@ -26,6 +27,9 @@ namespace FloorPlanViz.UI
             Side,
             Stacked,
             Sheet,
+
+            /// <summary>A card in the corner that folds open, in AR.</summary>
+            Card,
         }
 
         const float WideScreen = 900f;
@@ -54,6 +58,14 @@ namespace FloorPlanViz.UI
         const float Gap = 8f;
 
         public const float TabsHeight = 60f;
+
+        /// <summary>The margins of a card, the same as those of the controls beside it.</summary>
+        const float CardMargin = 16f;
+        const float CardTabs = 380f;
+
+        /// <summary>How tall a bar at the foot of the picture is, and how far it is above that foot.</summary>
+        const float FootBar = 60f;
+        const float FootBarOffset = 34f;
 
         [Tooltip("The part of the picture that the panel leaves clear, with the controls around it.")]
         [SerializeField] RectTransform stage;
@@ -89,6 +101,8 @@ namespace FloorPlanViz.UI
         float dragSpeed;
         bool isHeld;
         bool isChatting;
+        bool isInAr;
+        bool isAsking;
         float dockHeight;
 
         /// <summary>The margins around the tabs, the panel and the message box.</summary>
@@ -100,6 +114,39 @@ namespace FloorPlanViz.UI
         /// <summary>Whether the panel is a sheet over the model, as on a phone.</summary>
         public bool IsSheet => shape == Shape.Sheet;
 
+        /// <summary>Whether the panel is a card that folds.</summary>
+        public bool IsCard => shape == Shape.Card;
+
+        /// <summary>How far a sheet is pulled up or a card is open, from 0 to 1.</summary>
+        public float Raised => raised;
+
+        /// <summary>Whether the page lies over the camera's view of the room.</summary>
+        public bool IsInAr
+        {
+            set
+            {
+                if (isInAr == value)
+                    return;
+                isInAr = value;
+                raised = goal = speed = 0f;
+                Apply();
+            }
+        }
+
+        /// <summary>Whether the panel has a question that is to be seen, along with the model.</summary>
+        public bool IsAsking
+        {
+            set
+            {
+                if (isAsking == value)
+                    return;
+                isAsking = value;
+                if (IsCard)
+                    goal = value ? 1f : 0f;
+                Apply();
+            }
+        }
+
         /// <summary>Gives the panel more of a phone's screen, for a conversation.</summary>
         public bool IsChatting
         {
@@ -108,13 +155,27 @@ namespace FloorPlanViz.UI
                 if (isChatting == value)
                     return;
                 isChatting = value;
+                if (IsCard)
+                    raised = goal = speed = 0f;
                 Apply();
             }
         }
 
         float StageShare => isChatting ? ChatStage : SheetStage;
 
-        float LoweredTop => size.y * StageShare - SheetOverlap;
+        /// <summary>Whether a phone's sheet shows only its header while it is down, as the room matters more.</summary>
+        bool IsPeeking => isInAr && !isChatting && !isAsking;
+
+        float LoweredTop => IsPeeking ? size.y - column.Bottom - TabsHeight - Gap - PlanHeader.Height : size.y * StageShare - SheetOverlap;
+
+        /// <summary>Whether the tabs are at the foot of the page.</summary>
+        bool HasTabsBelow => shape is Shape.Sheet or Shape.Card;
+
+        /// <summary>Whether the panel can be pulled or folded. A card stays open for a conversation, which takes room to read.</summary>
+        bool CanFold => HasTabsBelow && !(IsCard && isChatting);
+
+        /// <summary>How far the panel's edge goes from its lowest to its highest, up being positive.</summary>
+        float Travel => shape == Shape.Sheet ? LoweredTop - RaisedTop : PlanHeader.Height - CardHeight(1f);
 
         void Awake() => canvas = GetComponentInParent<Canvas>().rootCanvas;
 
@@ -122,17 +183,22 @@ namespace FloorPlanViz.UI
         public void LowerSheet() => goal = 0f;
 
         /// <summary>Pulls a phone's sheet all the way up, to make room for the keyboard.</summary>
-        public void RaiseSheet() => goal = 1f;
+        public void RaiseSheet()
+        {
+            if (!IsCard || CanFold)
+                goal = 1f;
+        }
 
-        public void HoldSheet() => isHeld = shape == Shape.Sheet;
+        public void HoldSheet() => isHeld = CanFold;
 
         public void DragSheet(float pixels)
         {
             if (!isHeld)
                 return;
-            var points = pixels / canvas.scaleFactor;
+            var travel = Travel;
+            var points = pixels / canvas.scaleFactor * Mathf.Sign(travel);
             dragSpeed = Mathf.Lerp(dragSpeed, points / Mathf.Max(Time.unscaledDeltaTime, 0.001f), 0.4f);
-            raised = Mathf.Clamp01(raised + points / (LoweredTop - RaisedTop));
+            raised = Mathf.Clamp01(raised + points / Mathf.Max(Mathf.Abs(travel), 1f));
             PlacePanel();
         }
 
@@ -147,7 +213,7 @@ namespace FloorPlanViz.UI
 
         public void ToggleSheet()
         {
-            if (shape == Shape.Sheet)
+            if (CanFold)
                 goal = 1f - goal;
         }
 
@@ -162,7 +228,7 @@ namespace FloorPlanViz.UI
             raised = Motion.Spring(raised, goal, ref speed, SheetResponse, Mathf.Min(Time.unscaledDeltaTime, 1f / 30f));
             if (Motion.IsSettled(raised, goal, speed, 0.001f))
                 (raised, speed) = (goal, 0f);
-            if (shape == Shape.Sheet)
+            if (HasTabsBelow)
                 PlacePanel();
         }
 
@@ -170,17 +236,19 @@ namespace FloorPlanViz.UI
         {
             Fill();
             size = ((RectTransform)transform).rect.size;
-            shape = size.x >= WideScreen || size.x > size.y ? Shape.Side : Format.IsPhoneWidth(size.x) ? Shape.Sheet : Shape.Stacked;
+            var isPhone = Format.IsPhoneWidth(size.x);
+            shape = isInAr ? isPhone ? Shape.Sheet : Shape.Card : size.x >= WideScreen || size.x > size.y ? Shape.Side : isPhone ? Shape.Sheet : Shape.Stacked;
             var isSheet = shape == Shape.Sheet;
             foreach (var grabber in grabbers)
                 grabber.SetActive(isSheet);
             foreach (var control in stageControls)
                 control.localScale = Vector3.one * (isSheet ? PhoneControls : 1f);
             tabs.gameObject.SetActive(!isSheet || !isChatting);
-            talkButton.gameObject.SetActive(isSheet && !isChatting);
-            dock.gameObject.SetActive(!isSheet || isChatting);
-            var height = size.y * (isSheet ? StageShare : StackedStage);
-            if (shape == Shape.Side)
+            talkButton.gameObject.SetActive(HasTabsBelow && !isChatting);
+            dock.gameObject.SetActive(!HasTabsBelow || isChatting);
+            if (IsCard)
+                PlaceCard();
+            else if (shape == Shape.Side)
             {
                 var width = Mathf.Clamp(size.x * PanelShare, MinPanel, MaxPanel);
                 var right = Clear(Margin, inset.right);
@@ -190,19 +258,48 @@ namespace FloorPlanViz.UI
             }
             else
             {
-                PlaceStage(0f, 0f, size.y - height);
                 column = isSheet
                     ? new Margins(SheetMargin, SheetMargin, 0f, Mathf.Max(SheetMargin, Mathf.Min(inset.bottom, FootClearance)) - inset.bottom)
-                    : new Margins(Clear(Margin, inset.left), Clear(Margin, inset.right), height, Clear(Margin, inset.bottom));
+                    : new Margins(Clear(Margin, inset.left), Clear(Margin, inset.right), size.y * StackedStage, Clear(Margin, inset.bottom));
+                PlaceStage(0f, 0f, size.y - (isSheet ? LoweredTop + SheetOverlap : size.y * StackedStage));
             }
-            PlaceBars(isSheet);
+            PlaceBars();
             PlacePanel();
             Arranged?.Invoke();
         }
 
-        void PlaceBars(bool isSheet)
+        /// <summary>
+        /// Leaves the whole picture clear but for the bars at its foot, with the panel in its top corner. A conversation has all of that side, with the
+        /// message box under it.
+        /// </summary>
+        void PlaceCard()
         {
-            if (!isSheet)
+            var (top, foot) = (Clear(Margin, inset.top), Clear(CardMargin, inset.bottom));
+            var width = Mathf.Clamp(size.x * PanelShare, MinPanel, MaxPanel);
+            var right = Clear(CardMargin, inset.right);
+            column = new Margins(size.x - width - right, right, top, foot);
+            PlaceStage(top, isChatting ? width + right : 0f, foot + TabsHeight + Gap - FootBarOffset);
+        }
+
+        /// <summary>How tall a card is when it is open this far.</summary>
+        float CardHeight(float open)
+        {
+            var under = column.Bottom + TabsHeight + Gap + FootBar + Gap;
+            return Mathf.Lerp(PlanHeader.Height, size.y - column.Top - TabsHeight - Gap - under, open);
+        }
+
+        void PlaceBars()
+        {
+            if (IsCard)
+            {
+                var clear = isChatting ? column.Left : size.x;
+                var side = (clear - CardTabs - (isChatting ? 0f : Gap + TabsHeight)) / 2f;
+                Span(tabs, side, size.x - side - CardTabs, 0f, column.Bottom, TabsHeight);
+                Span(dock, column.Left, column.Right, 0f, column.Bottom, dock.sizeDelta.y);
+                talkButton.anchoredPosition = new Vector2(-side, column.Bottom);
+                return;
+            }
+            if (shape != Shape.Sheet)
             {
                 Span(tabs, column.Left, column.Right, 1f, -column.Top, TabsHeight);
                 Span(dock, column.Left, column.Right, 0f, column.Bottom, dock.sizeDelta.y);
@@ -217,6 +314,18 @@ namespace FloorPlanViz.UI
         void PlacePanel()
         {
             dockHeight = dock.rect.height;
+            if (IsCard && isChatting)
+            {
+                Divide(panel, column.Left, column.Top, column.Right, column.Bottom + dockHeight + Gap);
+                return;
+            }
+            if (IsCard)
+            {
+                var height = CardHeight(raised);
+                var over = column.Top + TabsHeight + Gap;
+                Divide(panel, column.Left, over, column.Right, size.y - over - height);
+                return;
+            }
             var isSheet = shape == Shape.Sheet;
             var top = isSheet ? Mathf.Lerp(LoweredTop, RaisedTop, raised) : column.Top + TabsHeight + Gap;
             Divide(panel, column.Left, top, column.Right, column.Bottom + (dock.gameObject.activeSelf ? dockHeight : TabsHeight) + Gap);

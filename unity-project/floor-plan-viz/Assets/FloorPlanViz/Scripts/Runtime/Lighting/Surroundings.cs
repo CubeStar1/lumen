@@ -43,6 +43,7 @@ namespace FloorPlanViz.Lighting
         float studioBias;
         float studioNormalBias;
         bool isSunlit;
+        bool isInRoom;
         Color estimate = Color.white;
 
         /// <summary>Whether the garden is showing, so estimates of the real room's light no longer apply.</summary>
@@ -65,14 +66,14 @@ namespace FloorPlanViz.Lighting
             set
             {
                 estimate = value;
-                if (!IsGarden && !isSunlit)
+                if (isInRoom && !IsGarden && !isSunlit)
                     ApplyStudioLight();
             }
         }
 
         public void ShowStudio()
         {
-            IsGarden = isSunlit = false;
+            IsGarden = isSunlit = isInRoom = false;
             lawn.gameObject.SetActive(false);
             grading.enabled = false;
             sun.transform.rotation = studioRotation;
@@ -87,6 +88,8 @@ namespace FloorPlanViz.Lighting
         public void ShowRoom()
         {
             ShowStudio();
+            isInRoom = true;
+            ApplyStudioLight();
             if (VirtualRoom.Current is not { } room)
                 return;
             isSunlit = true;
@@ -144,9 +147,10 @@ namespace FloorPlanViz.Lighting
 
         void ApplyStudioLight()
         {
-            sun.color = studioColour * estimate;
+            var light = isInRoom ? estimate : Color.white;
+            sun.color = studioColour * light;
             sun.intensity = studioIntensity;
-            Shader.SetGlobalVector(TintId, new Vector4(estimate.r, estimate.g, estimate.b, 1f));
+            Shader.SetGlobalVector(TintId, new Vector4(light.r, light.g, light.b, 1f));
         }
 
         static void SetShadowDistance(float distance)

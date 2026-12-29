@@ -13,14 +13,12 @@ namespace FloorPlanViz.Editor
         {
             var hud = Page<ArHud>("ArHud", root);
             var rect = (RectTransform)hud.transform;
-            var walkControls = WalkControls(rect, new Vector2(100f, 190f));
-
             var close = SmokeButton("CloseButton", rect, Icons.Close, FloatingControl, 24f);
             Place((RectTransform)close.transform, Vector2.up, Vector2.up, Vector2.up, new Vector2(16f, -8f), Vector2.one * 44f);
 
-            var (titlePill, title) = Pill("TitlePill", rect, TextStyle.Headline, new Vector2(0f, -8f), FloatingControl);
+            var (_, title) = Pill("TitlePill", rect, TextStyle.Headline, new Vector2(0f, -8f), FloatingControl);
             title.text = "Plan";
-            var (hintPill, hint) = Pill("HintPill", rect, TextStyle.Subhead, new Vector2(0f, -62f), -1f);
+            var (_, hint) = Pill("HintPill", rect, TextStyle.Subhead, new Vector2(0f, -62f), -1f);
             hint.textWrappingMode = TextWrappingModes.Normal;
 
             var placing = Place(Node("PlacingControls", rect), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 28f), new Vector2(190f, LargeButton));
@@ -28,41 +26,11 @@ namespace FloorPlanViz.Editor
             var place = TextButton("PlaceButton", placing, "Place model", ButtonStyle.Primary, Icons.ViewInAr);
             Stretch((RectTransform)place.transform);
 
-            var toolbar = Place(Node("Toolbar", rect), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, 20f), Vector2.zero);
-            Glass(toolbar, GlassLook.Smoke, Corner.Panel).raycastTarget = true;
-            Row(toolbar, Pad(10, 10, 9, 7), 2f, TextAnchor.MiddleCenter);
-            FitContent(toolbar, horizontal: true, vertical: true);
-            var roof = ToolbarItem(toolbar, "Roof");
-            var furniture = ToolbarItem(toolbar, "Furniture");
-            var labels = ToolbarItem(toolbar, "Labels");
-            var mode = ToolbarItem(toolbar, "Mode");
-            var controls = ToolbarItem(toolbar, "Controls");
-            var reset = ToolbarItem(toolbar, "Reset");
-            var explode = ToolbarItem(toolbar, "Explode");
-            var edit = ToolbarItem(toolbar, "Edit");
-
-            var levels = Segmented("Levels", rect, Track.Smoke, vertical: true);
-            Place((RectTransform)levels.transform, new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-12f, 40f), Vector2.zero);
-
-            SerializedWiring.Set(hud, "chat", ChatBuilder.InAr(rect));
             SerializedWiring.Set(hud, "closeButton", close);
             SerializedWiring.Set(hud, "titleText", title);
-            SerializedWiring.Set(hud, "hintPill", hintPill);
             SerializedWiring.Set(hud, "hintText", hint);
-            SerializedWiring.Set(hud, "placingControls", placing.gameObject);
             SerializedWiring.Set(hud, "placeButton", place);
             SerializedWiring.Set(hud, "placeGroup", placeGroup);
-            SerializedWiring.Set(hud, "toolbar", toolbar.gameObject);
-            SerializedWiring.Set(hud, "roofButton", roof);
-            SerializedWiring.Set(hud, "furnitureButton", furniture);
-            SerializedWiring.Set(hud, "labelsButton", labels);
-            SerializedWiring.Set(hud, "modeButton", mode);
-            SerializedWiring.Set(hud, "resetButton", reset);
-            SerializedWiring.Set(hud, "editButton", edit);
-            SerializedWiring.Set(hud, "explodeButton", explode);
-            SerializedWiring.Set(hud, "controlsButton", controls);
-            SerializedWiring.Set(hud, "walkControls", walkControls);
-            SerializedWiring.Set(hud, "levelPicker", levels);
             return hud;
         }
 
